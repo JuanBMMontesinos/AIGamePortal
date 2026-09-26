@@ -27,6 +27,7 @@ import {
   BarChart3,
   Share2,
   Terminal,
+  Cpu,
 } from "lucide-react";
 import { DiscordSettings, FreeGameHistory } from "@/types/database";
 import { DiscordAdminKPIs } from "@/lib/data/discord-admin";
@@ -303,6 +304,14 @@ export function AdminDiscordView({
           >
             <Terminal className="w-3.5 h-3.5 text-cyan-400" />
             <span>Logs & IA</span>
+          </a>
+
+          <a
+            href="/admin/chaves-ia"
+            className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white hover:border-zinc-700 transition-colors flex items-center gap-1.5"
+          >
+            <Cpu className="w-3.5 h-3.5 text-purple-400" />
+            <span>Chaves de IA</span>
           </a>
 
           <button

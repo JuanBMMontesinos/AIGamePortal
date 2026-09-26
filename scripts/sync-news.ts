@@ -502,7 +502,7 @@ async function scrapeArticle(item: Parser.Item, feedConfig: FeedConfig): Promise
 
 // Modelos candidatos ordenados por preferência e disponibilidade
 const EMBEDDING_MODELS = ["gemini-embedding-001", "text-embedding-004", "gemini-embedding-2"];
-const GENERATION_MODELS = ["gemini-3.6-flash", "gemini-flash-latest", "gemini-1.5-flash"];
+const GENERATION_MODELS = ["gemini-3.8-flash", "gemini-2.0-flash", "gemini-3.6-flash", "gemini-flash-latest", "gemini-1.5-flash"];
 
 /**
  * Gera vetor denso de 768 dimensões com suporte resiliente a múltiplos modelos

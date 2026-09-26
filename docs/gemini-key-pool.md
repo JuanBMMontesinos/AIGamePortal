@@ -1,11 +1,11 @@
-# Gemini API Key Pool: Arquitetura, Rotação e Failover de Cotas (Fases 1 e 2)
+# Gemini API Key Pool: Arquitetura, Rotação, Supabase e Painel Administrativo (Fases 1, 2 e 3)
 
 ## 1. Visão Geral e Motivação
 
-O portal **Made By AI Games** utiliza modelos da família Gemini para três etapas críticas da esteira editorial:
+O portal **Made By AI Games** utiliza modelos da família Google Gemini para três etapas críticas da esteira editorial autônoma:
 1. **Deduplicação Semântica**: Geração de embeddings vetoriais de 768 dimensões com `gemini-embedding-001` e `text-embedding-004`.
-2. **Redação Jornalística e SEO**: Reescrita e estruturação de matérias com `gemini-3.6-flash`, `gemini-flash-latest` e `gemini-1.5-flash`.
-3. **Clustering de Game Hubs**: Avaliação e sugestão de centrais temáticas de jogos com `gemini-2.5-flash` e `gemini-1.5-flash`.
+2. **Redação Jornalística e SEO**: Reescrita e estruturação de matérias com `gemini-3.8-flash`, `gemini-2.0-flash`, `gemini-flash-latest` e `gemini-1.5-flash`.
+3. **Clustering de Game Hubs**: Avaliação e sugestão de centrais temáticas de jogos com `gemini-3.8-flash`, `gemini-2.0-flash` e `gemini-1.5-flash`.
 
 No plano gratuito (*Free Tier*) do Google AI Studio, cada projeto/conta possui limites rigorosos:
 - **15 RPM** (*Requests Per Minute*): Picos de tráfego ou processamento em lote rápido resultam em erro `HTTP 429 Too Many Requests`.
@@ -13,39 +13,66 @@ No plano gratuito (*Free Tier*) do Google AI Studio, cada projeto/conta possui l
 
 Quando o sistema utilizava uma chave única estática (`GEMINI_API_KEY`), o esgotamento dessa cota causava o erro `GEMINI_QUOTA_EXCEEDED` e abortava a ingestão das notícias pendentes.
 
-Com o **Gemini API Key Pool (`lib/services/gemini-pool.ts`)**, o portal passa a suportar **múltiplas contas/chaves gerenciadas tanto pelo Supabase quanto por variáveis de ambiente**, distribuindo a carga de forma equilibrada via Round-Robin e aplicando **failover automático instantâneo** quando qualquer cota é atingida.
+Com o **Gemini API Key Pool**, o portal passou por uma evolução em 3 fases complementares:
+- **Fase 1 (Core)**: Pool com balanceamento circular Round-Robin, failover de cota instantâneo sem perda de matéria, isolamento de chave com cooldown curto (65s) vs diário (até 00:00 UTC) e mascaramento de credenciais.
+- **Fase 2 (Banco de Dados)**: Migração no Supabase (`gemini_api_keys`) com proteção DevSecOps via Row Level Security (RLS), telemetria em tempo real para erros 429 e sincronização de estatísticas acumuladas ao final de cada rodada do cron.
+- **Fase 3 (Painel Administrativo)**: Interface web em `/admin/chaves-ia` com login seguro, KPIs em tempo real, cadastro de novas contas sem tocar em código, teste de conectividade com medição de latência (*Ping*), reativação manual de chaves em cooldown e navegação integrada em todo o portal administrativo.
 
 ---
 
-## 2. Diagrama de Funcionamento e Resiliência
+## 2. Diagrama de Arquitetura Completo (Fases 1, 2 e 3)
 
 ```mermaid
 flowchart TD
-    Init[Inicialização do Pipeline] --> SourceCheck{Supabase Disponível?}
-    SourceCheck -->|Sim| LoadDB[fromSupabaseOrEnv: Busca chaves ativas em gemini_api_keys]
-    SourceCheck -->|Não ou Tabela Vazia| LoadENV[fromEnv: Fallback para GEMINI_API_KEYS / GEMINI_API_KEY]
-    LoadDB --> PoolReady[Pool Inicializado com Estado e Prioridades]
-    LoadENV --> PoolReady
+    subgraph AdminPortal["Área Administrativa (/admin/chaves-ia)"]
+        UI[Interface Visual Gamer/Dark Mode]
+        KPIs[KPI Cards: Total, Ativas, Cooldown, Sucesso %]
+        Ping[Teste de Ping: Latência e Modelo]
+        Reset[Reset Cooldown: Individual ou Global]
+        AddKey[Adicionar Nova Chave Google]
+        ApiAdmin[Rota API: /api/admin/gemini-keys]
+        
+        UI --> KPIs
+        UI --> Ping
+        UI --> Reset
+        UI --> AddKey
+        Ping --> ApiAdmin
+        Reset --> ApiAdmin
+        AddKey --> ApiAdmin
+    end
 
-    PoolReady --> Req[Requisição: Redação, Embedding ou Game Hub]
-    Req --> Manager[GeminiPool: executeWithRetry]
-    Manager --> Refresh[Atualiza status de chaves expiradas em cooldown]
-    Refresh --> Select[Seleciona próxima chave saudável via Round-Robin]
-    Select --> Call[Dispara chamada na API Google GenAI]
-    
-    Call -->|Sucesso 200 OK| OK[Incrementa totalSuccesses e retorna resultado]
-    Call -->|Erro de Quota 429| QuotaCheck{Tipo de Erro 429?}
-    
-    QuotaCheck -->|RPM: Limite por Minuto| CooldownRPM[Cooldown curto: 65s]
-    QuotaCheck -->|RPD: Cota Diária 1500| CooldownRPD[Cooldown longo: até 00:00 UTC]
-    
-    CooldownRPM --> SyncRealtime[Atualiza status da chave no Supabase em tempo real]
-    CooldownRPD --> SyncRealtime
-    SyncRealtime --> Switch[Isola chave e seleciona próxima chave disponível do pool]
-    Switch --> Call
-    
-    OK --> EndJob[Fim da Rodada do Pipeline]
-    EndJob --> Persist[persistTelemetryToSupabase: Grava estatísticas consolidadas no DB]
+    subgraph Database["Supabase PostgreSQL 15+"]
+        DBTable[(Tabela: gemini_api_keys)]
+        RLS[RLS: Acesso Restrito a service_role]
+        DBTable --- RLS
+    end
+
+    subgraph Pipeline["Pipeline de Ingestão Autônomo (scripts/sync-news.ts)"]
+        InitCron[GitHub Actions Cron / Manual]
+        Pool[GeminiPool: fromSupabaseOrEnv]
+        RR[Seleção Round-Robin entre Chaves Sadias]
+        CallAI[Google GenAI API: generateContent / embedContent]
+        Check429{Erro de Quota 429?}
+        CooldownRPM[Cooldown RPM: 65s]
+        CooldownRPD[Cooldown RPD: até 00:00 UTC]
+        RealtimeSync[Sincronização Status 429 em Tempo Real]
+        EndTelemetry[persistTelemetryToSupabase: Consolida Estatísticas]
+        
+        InitCron --> Pool
+        Pool --> RR
+        RR --> CallAI
+        CallAI -->|Erro 429| Check429
+        Check429 -->|Minuto| CooldownRPM
+        Check429 -->|Diário| CooldownRPD
+        CooldownRPM --> RealtimeSync
+        CooldownRPD --> RealtimeSync
+        RealtimeSync --> RR
+        CallAI -->|200 OK| NextArticle[Próxima Matéria]
+        NextArticle --> EndTelemetry
+    end
+
+    ApiAdmin <-->|service_role| DBTable
+    Pool <-->|Carrega chaves & atualiza status| DBTable
 ```
 
 ---
@@ -60,11 +87,13 @@ flowchart TD
    - **Limite de Minuto (RPM)**: Chave suspensa por 65 segundos e reativada automaticamente na mesma rodada.
    - **Limite Diário (RPD)**: Chave suspensa até o próximo reset de cota do Google AI Studio (00:00 UTC).
 4. **Failover Imediato sem Perda de Matéria**: Se a requisição de redação falhar por cota, o gerenciador repete a chamada na próxima chave **sem descartar o artigo**.
-5. **Sincronização em Tempo Real**:
+5. **Sincronização em Tempo Real e Persistência**:
    - Quando uma chave atinge cota 429, seu status no Supabase é atualizado de forma assíncrona não-bloqueante.
    - Ao final da sincronização, `persistTelemetryToSupabase` grava o histórico completo de sucessos e erros acumulados.
 6. **Mascaramento Seguro de Chaves (`maskApiKey`)**:
-   - Chaves nunca são expostas integralmente no terminal ou nos logs (`AIzaSyDu...1AAA`).
+   - Chaves nunca são expostas integralmente no terminal, logs ou no frontend (`AIzaSyDu...1AAA`).
+7. **Detecção e Atualização de Modelos**:
+   - Com a descontinuação de versões prévias pelo Google AI Studio, o sistema foi atualizado para priorizar `gemini-3.8-flash` e `gemini-2.0-flash`.
 
 ---
 
@@ -75,7 +104,7 @@ A migration [supabase/migrations/20260926000001_gemini_api_keys.sql](file:///d:/
 ```sql
 CREATE TABLE IF NOT EXISTS public.gemini_api_keys (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    label TEXT NOT NULL,                                     -- Nome amigável da conta
+    label TEXT NOT NULL,                                     -- Nome amigável da conta (ex: "Conta Google 01 - AI Studio")
     api_key TEXT NOT NULL,                                   -- Chave de API completa (AIzaSy...)
     is_active BOOLEAN NOT NULL DEFAULT true,                 -- Liga/desliga manual
     priority INTEGER NOT NULL DEFAULT 1,                     -- Ordem de prioridade (1 = maior)
@@ -96,27 +125,59 @@ CREATE TABLE IF NOT EXISTS public.gemini_api_keys (
 ```
 
 ### 4.1 Blindagem de Segurança (DevSecOps / RLS)
-- RLS habilitado.
+- Row Level Security (RLS) estritamente ativado.
 - Permissões de `anon` e `authenticated` foram totalmente revogadas.
-- Acesso exclusivo concedido à role `service_role` (utilizada pelo GitHub Actions e APIs do portal).
-
-### 4.2 Cadastrando Novas Chaves via SQL (Supabase SQL Editor)
-Para adicionar novas contas diretamente no Supabase:
-
-```sql
-INSERT INTO public.gemini_api_keys (label, api_key, priority, is_active)
-VALUES
-    ('Conta Google 01 - Principal', 'AIzaSyA_ChaveRealConta1...', 1, true),
-    ('Conta Google 02 - Backup Dev', 'AIzaSyB_ChaveRealConta2...', 2, true),
-    ('Conta Google 03 - Pessoal', 'AIzaSyC_ChaveRealConta3...', 3, true)
-ON CONFLICT DO NOTHING;
-```
+- Acesso exclusivo concedido à role `service_role` (utilizada pelo GitHub Actions e APIs internas autenticadas do portal).
 
 ---
 
-## 5. Como Configurar no GitHub Actions e Vercel
+## 5. Painel Administrativo de Chaves (`/admin/chaves-ia` - Fase 3)
 
-### 5.1 No GitHub Actions
+O painel visual administrativo fornece controle total sobre o pool de inteligência artificial sem necessidade de alterar arquivos de ambiente ou executar scripts SQL manuais.
+
+### 5.1 Acesso e Autenticação
+- **URL**: `/admin/chaves-ia`
+- **Autenticação**: Protegido por sessão com cookie HttpOnly `admin_session` e validação com `ADMIN_SECRET_KEY`.
+- Se o usuário não estiver autenticado, é apresentado o formulário de login integrado com proteção contra força bruta.
+
+### 5.2 Indicadores e Métricas Executivas (KPIs)
+O topo da página exibe cards estilizados com o padrão Cyberpunk/Gamer do portal:
+- **Total de Chaves**: Quantidade total de chaves registradas (identificando quantas vêm do Supabase e quantas de variáveis de ambiente).
+- **Chaves Saudáveis (Healthy)**: Indicador de prontidão para receber tráfego.
+- **Em Cooldown**: Contagem de chaves com pausa temporária por limite de RPM (15 req/min) ou RPD (1.500 req/dia), exibindo contagem regressiva em segundos.
+- **Taxa de Sucesso (%)**: Percentual consolidado de requisições concluídas com sucesso versus erros de quota.
+
+### 5.3 Ações Administrativas na Interface
+1. **Adicionar Nova Chave**:
+   - Modal de cadastro com label amigável, chave de API (validada contra prefixos comuns e comprimento mínimo) e prioridade (1 a 5).
+   - Validação imediata: executa teste de ping opcional antes de salvar.
+2. **Teste de Conectividade (Ping)**:
+   - Botão de raio (*Zap*) que realiza uma chamada rápida com timeout de 8 segundos no Google AI Studio.
+   - Retorna a **latência em milissegundos**, o **modelo utilizado** (`gemini-3.8-flash`) e confirma se a chave está válida e funcional.
+3. **Reset de Cooldown (Individual ou Global)**:
+   - Permite desbloquear imediatamente uma chave em cooldown ou todas as chaves de uma só vez ("Resetar Todos os Cooldowns").
+4. **Ativação / Desativação Manual**:
+   - Interruptor instantâneo para desativar temporariamente uma conta sem excluí-la do banco.
+5. **Edição e Exclusão**:
+   - Ajuste de prioridade e rótulo, ou remoção permanente da tabela com confirmação de segurança.
+
+### 5.4 Endpoints da Rota `/api/admin/gemini-keys`
+
+| Método | Ação / Parâmetros | Descrição |
+| :--- | :--- | :--- |
+| `GET` | — | Retorna lista de chaves com chaves mascaradas (`masked_key`), tempos restantes de cooldown e KPIs consolidados. |
+| `POST` | `action: "ping"`, `id` ou `api_key` | Testa a conectividade no Google AI Studio, medindo latência e identificando modelo. |
+| `POST` | `action: "reset_all"` | Reseta o cooldown de todas as chaves do pool de volta para `healthy`. |
+| `POST` | `label`, `api_key`, `priority` | Cadastra uma nova chave no Supabase com status inicial `healthy`. |
+| `PATCH` | `id`, `action: "reset_cooldown"` | Desbloqueia manualmente uma chave específica em cooldown. |
+| `PATCH` | `id`, `is_active`, `priority`, `label` | Atualiza parâmetros operacionais da chave no banco. |
+| `DELETE`| `id` | Remove a chave permanentemente do banco de dados. |
+
+---
+
+## 6. Como Configurar no GitHub Actions e Vercel
+
+### 6.1 No GitHub Actions
 1. No repositório GitHub, acesse: **Settings > Secrets and variables > Actions > Repository secrets**.
 2. Defina `GEMINI_API_KEYS` (separadas por vírgula) como contingência caso o banco esteja indisponível:
    ```text
@@ -131,33 +192,31 @@ ON CONFLICT DO NOTHING;
      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
    ```
 
-### 5.2 Na Vercel
+### 6.2 Na Vercel
 1. No painel do projeto na Vercel, acesse: **Settings > Environment Variables**.
-2. Adicione `GEMINI_API_KEYS` para ambientes de Produção e Preview.
+2. Adicione `GEMINI_API_KEYS` e `ADMIN_SECRET_KEY` para ambientes de Produção e Preview.
 
 ---
 
-## 6. Telemetria e Validação
+## 7. Telemetria e Validação Operacional
 
 Durante a execução do pipeline ([scripts/sync-news.ts](file:///d:/IAProjects/AIGamePortal/scripts/sync-news.ts)), a origem e status de cada chave são exibidos no console e salvos no banco:
 
 ```text
-📦 [GeminiPool] Carregadas 3 chave(s) ativa(s) do Supabase (tabela gemini_api_keys).
+📦 [GeminiPool] Carregadas 10 chave(s) ativa(s) do Supabase (tabela gemini_api_keys).
 
-🤖 [GeminiPool] Inicializado com sucesso (3 chave(s) de API ativa(s)):
+🤖 [GeminiPool] Inicializado com sucesso (10 chave(s) de API ativa(s)):
    - Conta Google 01 - Principal [Status: healthy] [Fonte: Supabase DB]
-   - Conta Google 02 - Backup Dev [Status: healthy] [Fonte: Supabase DB]
-   - Conta Google 03 - Pessoal [Status: healthy] [Fonte: Supabase DB]
-...
+   - Conta Google 02 - Secundária [Status: healthy] [Fonte: Supabase DB]
+   ...
 🤖 Telemetria do Pool de Chaves Gemini:
-   Total de chaves: 3 | Saudáveis: 3 | Em Cooldown: 0 | Esgotadas Diárias: 0
-   - Conta Google 01 - Principal: 15 sucesso(s), 0 erro(s) [healthy]
-   - Conta Google 02 - Backup Dev: 14 sucesso(s), 0 erro(s) [healthy]
-   - Conta Google 03 - Pessoal: 14 sucesso(s), 0 erro(s) [healthy]
-💾 [GeminiPool] Telemetria de 3 chave(s) sincronizada com sucesso no Supabase.
+   Total de chaves: 10 | Saudáveis: 10 | Em Cooldown: 0 | Esgotadas Diárias: 0
+   - Conta Google 01 - Principal: 8 sucesso(s), 0 erro(s) [healthy]
+   - Conta Google 02 - Secundária: 7 sucesso(s), 0 erro(s) [healthy]
+💾 [GeminiPool] Telemetria de 10 chave(s) sincronizada com sucesso no Supabase.
 ```
 
-### 6.1 Testes Automatizados (29 Testes Unitários e de Integração)
+### 7.1 Testes Automatizados (29 Testes Unitários e de Integração)
 
 O script [scripts/test-gemini-pool.ts](file:///d:/IAProjects/AIGamePortal/scripts/test-gemini-pool.ts) valida:
 1. Mascaramento e segurança de chaves (`maskApiKey`).
@@ -179,10 +238,16 @@ node -r tsx scripts/test-gemini-pool.ts
 
 ---
 
-## 7. Próxima Etapa: Painel Administrativo (Fase 3)
+## 8. Guia de Resolução de Problemas (Troubleshooting)
 
-Com a tabela `gemini_api_keys` estruturada e o pool conectado ao Supabase, a **Fase 3** criará o painel visual no Admin (`/admin/chaves-ia` ou integrado em `/admin/logs`):
-- Interface para adicionar e revogar chaves sem precisar de SQL.
-- Badges visuais em tempo real: 🟢 Saudável, 🟡 Cooldown, 🔴 Esgotada, ⚪ Desativada.
-- Botão "Testar Chave (Ping)" para testar a conectividade no Google AI Studio.
-- Botão "Resetar Cooldown" para desbloqueio manual imediato.
+### 8.1 "This model models/gemini-2.5-flash is no longer available to new users"
+- **Causa**: O Google AI Studio descontinua versões intermediárias de flash para novas contas.
+- **Solução**: O sistema foi atualizado para utilizar primariamente `gemini-3.8-flash` e `gemini-2.0-flash`. Ambos estão configurados como preferenciais em [lib/services/gemini-pool.ts](file:///d:/IAProjects/AIGamePortal/lib/services/gemini-pool.ts), [scripts/sync-news.ts](file:///d:/IAProjects/AIGamePortal/scripts/sync-news.ts) e [lib/services/hub-matcher.ts](file:///d:/IAProjects/AIGamePortal/lib/services/hub-matcher.ts).
+
+### 8.2 Todas as Chaves Entraram em Cooldown Simultaneamente
+- **Sintoma**: Erro `GeminiAllKeysExhaustedError: Todas as 10 chave(s) do pool do Gemini estão temporariamente indisponíveis`.
+- **Ação Rápida**: Acesse `/admin/chaves-ia` e clique em **Resetar Todos os Cooldowns** ou aguarde 65 segundos caso tenha sido um pico de RPM. Se forem chaves com cota diária esgotada (RPD), o painel indicará claramente `exhausted_daily` com o reset programado para 00:00 UTC.
+
+### 8.3 Chave Adicionada via Painel Não Aparece no Script Local
+- **Causa**: O script local `sync:news` precisa de `SUPABASE_SERVICE_ROLE_KEY` e `SUPABASE_URL` no `.env.local` para consultar o banco de dados.
+- **Solução**: Certifique-se de que o `.env.local` contém as credenciais de serviço válidas. Caso contrário, o script recorrerá ao fallback de variáveis de ambiente (`GEMINI_API_KEYS`).

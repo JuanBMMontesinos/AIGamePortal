@@ -167,7 +167,7 @@ export async function suggestGameHubWithGemini(
   content: string,
   gameMetadata?: Record<string, any>
 ): Promise<SuggestedHubOutput | null> {
-  const models = ["gemini-2.5-flash", "gemini-1.5-flash"];
+  const models = ["gemini-3.8-flash", "gemini-2.0-flash", "gemini-2.5-flash", "gemini-flash-latest", "gemini-1.5-flash"];
 
   const prompt = `
 Você é o Arquiteto de Informação e Especialista em SEO de Games do Made By AI Games.

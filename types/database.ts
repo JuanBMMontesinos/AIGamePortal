@@ -315,6 +315,8 @@ export interface GeminiApiKeyAdminView {
   total_errors: number;
   last_used_at: string | null;
   last_error_message: string | null;
+  last_error_at: string | null;
+  has_key?: boolean;
   created_at: string;
   updated_at: string;
 }

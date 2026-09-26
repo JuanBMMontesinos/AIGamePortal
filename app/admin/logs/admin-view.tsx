@@ -489,6 +489,14 @@ export function AdminLogsView({
               <Terminal className="w-4 h-4 text-cyan-300" />
               Central de Logs & IA
             </Link>
+
+            <Link
+              href="/admin/chaves-ia"
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+            >
+              <Cpu className="w-4 h-4 text-purple-400" />
+              Chaves de IA
+            </Link>
           </div>
 
           <div className="flex items-center gap-2">

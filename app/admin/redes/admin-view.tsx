@@ -23,6 +23,7 @@ import {
   Info,
   Zap,
   Terminal,
+  Cpu,
 } from "lucide-react";
 import { SocialSettings } from "@/types/database";
 import { SocialAdminKPIs } from "@/lib/data/social-admin";
@@ -279,6 +280,14 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
           >
             <Terminal className="w-3.5 h-3.5 text-cyan-400" />
             <span>Logs & IA</span>
+          </a>
+
+          <a
+            href="/admin/chaves-ia"
+            className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white hover:border-zinc-700 transition-colors flex items-center gap-1.5"
+          >
+            <Cpu className="w-3.5 h-3.5 text-purple-400" />
+            <span>Chaves de IA</span>
           </a>
 
           <button

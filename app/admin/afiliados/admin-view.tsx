@@ -26,6 +26,7 @@ import {
   MessageSquare,
   Share2,
   Terminal,
+  Cpu,
 } from "lucide-react";
 import { AffiliateAdminItem, AffiliateKPIs } from "@/lib/data/affiliates";
 
@@ -246,6 +247,14 @@ export function AdminAffiliatesView({
             >
               <Terminal className="w-4 h-4 text-cyan-400" />
               Logs & IA
+            </Link>
+
+            <Link
+              href="/admin/chaves-ia"
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+            >
+              <Cpu className="w-4 h-4 text-purple-400" />
+              Chaves de IA
             </Link>
           </div>
 
