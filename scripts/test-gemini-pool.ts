@@ -132,6 +132,113 @@ async function runGeminiPoolTests() {
     "Lança GeminiAllKeysExhaustedError quando todas as chaves atingem quota"
   );
 
+  // TESTE 7: Carregamento a partir do Supabase (Mock)
+  console.log("\n📌 7. Testando Carregamento de Chaves do Supabase (fromSupabaseOrEnv):");
+  const mockDbRows = [
+    {
+      id: "uuid-key-db-1",
+      label: "Conta Google 01 - DB",
+      api_key: "AIzaSyFromSupabaseKey111",
+      is_active: true,
+      priority: 1,
+      status: "healthy",
+      cooldown_until: null,
+      total_successes: 42,
+      total_errors: 1,
+      last_used_at: new Date().toISOString(),
+    },
+    {
+      id: "uuid-key-db-2",
+      label: "Conta Google 02 - DB",
+      api_key: "AIzaSyFromSupabaseKey222",
+      is_active: true,
+      priority: 2,
+      status: "healthy",
+      cooldown_until: null,
+      total_successes: 10,
+      total_errors: 0,
+      last_used_at: null,
+    },
+  ];
+
+  let queriedTable = "";
+  const mockSupabase: any = {
+    from: (table: string) => {
+      queriedTable = table;
+      return {
+        select: () => ({
+          eq: (field: string, val: any) => ({
+            order: (f1: string, opts1: any) => ({
+              order: (f2: string, opts2: any) => {
+                return Promise.resolve({ data: mockDbRows, error: null });
+              },
+            }),
+          }),
+        }),
+      };
+    },
+  };
+
+  const poolFromDb = await GeminiPool.fromSupabaseOrEnv(mockSupabase, { logKeyRotation: false });
+  assert(queriedTable === "gemini_api_keys", "Consultou a tabela gemini_api_keys no Supabase");
+  assert(poolFromDb.size === 2, "Carregou exatamente 2 chaves do banco de dados");
+
+  const statusDb = poolFromDb.getStatus();
+  assert(statusDb.keys[0].source === "database", "Origem da chave identificada como database");
+  assert(statusDb.keys[0].dbId === "uuid-key-db-1", "ID do banco de dados preservado na chave");
+  assert(statusDb.keys[0].totalSuccesses === 42, "Métricas prévias de sucesso preservadas do banco");
+
+  // TESTE 8: Sincronização de Telemetria de Volta para o Supabase
+  console.log("\n📌 8. Testando Persistência de Telemetria (persistTelemetryToSupabase):");
+  const updatedRecords: Record<string, any> = {};
+  const mockSupabaseWithUpdate: any = {
+    from: () => ({
+      update: (payload: any) => ({
+        eq: (field: string, id: string) => {
+          updatedRecords[id] = payload;
+          return Promise.resolve({ error: null });
+        },
+      }),
+    }),
+  };
+
+  // Executa uma operação para gerar telemetria
+  await poolFromDb.execute(async () => "Operação com chave do banco");
+  await poolFromDb.persistTelemetryToSupabase(mockSupabaseWithUpdate);
+
+  assert(
+    Boolean(updatedRecords["uuid-key-db-1"]),
+    "Atualizou registro da chave 1 no Supabase com novo estado"
+  );
+  assert(
+    updatedRecords["uuid-key-db-1"].total_successes === 43,
+    "Incrementou total_successes acumulados no payload do Supabase (42 -> 43)"
+  );
+  assert(
+    updatedRecords["uuid-key-db-1"].status === "healthy",
+    "Persistiu status healthy da chave"
+  );
+
+  // TESTE 9: Fallback para Variáveis de Ambiente quando Supabase está vazio
+  console.log("\n📌 9. Testando Fallback para Variáveis de Ambiente:");
+  process.env.GEMINI_API_KEYS = "AIzaSyEnvKeyOne111,AIzaSyEnvKeyTwo222";
+  const mockEmptySupabase: any = {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          order: () => ({
+            order: () => Promise.resolve({ data: [], error: null }),
+          }),
+        }),
+      }),
+    }),
+  };
+
+  const poolFallback = await GeminiPool.fromSupabaseOrEnv(mockEmptySupabase, { logKeyRotation: false });
+  assert(poolFallback.size === 2, "Fallback carregou chaves de GEMINI_API_KEYS com sucesso");
+  const fallbackStatus = poolFallback.getStatus();
+  assert(fallbackStatus.keys[0].source === "environment", "Identificou origem como environment no fallback");
+
   console.log("\n====================================================================");
   console.log(`📊 RESULTADO DOS TESTES: ${passedTests}/${totalTests} PASSARAM`);
   console.log("====================================================================");

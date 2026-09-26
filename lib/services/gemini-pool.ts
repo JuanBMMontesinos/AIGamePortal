@@ -1,12 +1,29 @@
 import { GoogleGenAI } from "@google/genai";
+import { SupabaseClient } from "@supabase/supabase-js";
 
 export type GeminiKeyStatus = "healthy" | "cooling_down" | "exhausted_daily" | "disabled";
 
+export interface GeminiKeyInitOptions {
+  key: string;
+  label?: string;
+  dbId?: string | null;
+  priority?: number;
+  status?: GeminiKeyStatus;
+  cooldownUntil?: number | null;
+  totalSuccesses?: number;
+  totalErrors?: number;
+  lastUsedAt?: number | null;
+  source?: "database" | "environment";
+}
+
 export interface GeminiKeyEntry {
   id: string;
+  dbId: string | null;
   key: string;
   maskedKey: string;
   label: string;
+  priority: number;
+  source: "database" | "environment";
   client: GoogleGenAI;
   status: GeminiKeyStatus;
   cooldownUntil: number | null; // Timestamp em milissegundos
@@ -19,8 +36,11 @@ export interface GeminiKeyEntry {
 
 export interface GeminiKeyStatusSummary {
   id: string;
+  dbId: string | null;
   label: string;
   maskedKey: string;
+  priority: number;
+  source: "database" | "environment";
   status: GeminiKeyStatus;
   cooldownRemainingSeconds: number | null;
   totalSuccesses: number;
@@ -45,6 +65,7 @@ export interface GeminiPoolOptions {
   waitIfShortCooldown?: boolean;
   maxWaitMs?: number;
   logKeyRotation?: boolean;
+  supabaseClient?: SupabaseClient | null;
 }
 
 export interface GeminiExecuteOptions {
@@ -131,27 +152,109 @@ export function classifyGeminiError(error: any): {
 
 /**
  * Gerenciador resiliente de pool de chaves da Gemini API
- * Distribui requisições via Round-Robin e realiza failover automático em caso de 429.
+ * Distribui requisições via Round-Robin, realiza failover automático em caso de 429
+ * e sincroniza estado/telemetria com o banco de dados Supabase.
  */
 export class GeminiPool {
   private entries: GeminiKeyEntry[] = [];
   private currentIndex: number = 0;
-  private options: Required<GeminiPoolOptions>;
+  private options: Required<Omit<GeminiPoolOptions, "supabaseClient">> & {
+    supabaseClient?: SupabaseClient | null;
+  };
 
   constructor(
-    rawKeys: Array<string | { key: string; label?: string }>,
+    rawKeys: Array<string | GeminiKeyInitOptions>,
     options?: GeminiPoolOptions
   ) {
     this.options = {
-      rpmCooldownMs: options?.rpmCooldownMs ?? 65_000, // 65s para janela de 1 minuto
+      rpmCooldownMs: options?.rpmCooldownMs ?? 65_000,
       rpdCooldownMs: options?.rpdCooldownMs ?? getMsUntilMidnightUtc(),
       maxRetriesPerOperation: options?.maxRetriesPerOperation ?? 5,
       waitIfShortCooldown: options?.waitIfShortCooldown ?? false,
       maxWaitMs: options?.maxWaitMs ?? 70_000,
       logKeyRotation: options?.logKeyRotation ?? true,
+      supabaseClient: options?.supabaseClient ?? null,
     };
 
     this.registerKeys(rawKeys);
+  }
+
+  /**
+   * Construtor resiliente e inteligente:
+   * 1. Consulta chaves ativas diretamente da tabela `gemini_api_keys` do Supabase.
+   * 2. Se existirem chaves cadastradas, inicializa o pool com IDs e estados do banco.
+   * 3. Caso a tabela esteja vazia ou o banco indisponível, aplica fallback para variáveis de ambiente.
+   */
+  public static async fromSupabaseOrEnv(
+    supabase?: SupabaseClient | null,
+    options?: GeminiPoolOptions
+  ): Promise<GeminiPool> {
+    if (supabase) {
+      try {
+        const { data, error } = await supabase
+          .from("gemini_api_keys")
+          .select("*")
+          .eq("is_active", true)
+          .order("priority", { ascending: true })
+          .order("created_at", { ascending: true });
+
+        if (!error && data && data.length > 0) {
+          const keysToInit: GeminiKeyInitOptions[] = data.map((row: any) => {
+            const cooldownUntil = row.cooldown_until ? new Date(row.cooldown_until).getTime() : null;
+            let status: GeminiKeyStatus = "healthy";
+
+            if (row.status === "cooling_down" || row.status === "exhausted_daily") {
+              if (cooldownUntil && cooldownUntil > Date.now()) {
+                status = row.status;
+              }
+            } else if (row.status === "disabled") {
+              status = "disabled";
+            }
+
+            return {
+              key: row.api_key,
+              label: row.label,
+              dbId: row.id,
+              priority: typeof row.priority === "number" ? row.priority : 1,
+              status,
+              cooldownUntil,
+              totalSuccesses: row.total_successes || 0,
+              totalErrors: row.total_errors || 0,
+              lastUsedAt: row.last_used_at ? new Date(row.last_used_at).getTime() : null,
+              source: "database",
+            };
+          });
+
+          console.log(
+            `📦 [GeminiPool] Carregadas ${keysToInit.length} chave(s) ativa(s) do Supabase (tabela gemini_api_keys).`
+          );
+
+          return new GeminiPool(keysToInit, {
+            ...options,
+            supabaseClient: supabase,
+          });
+        }
+
+        if (error) {
+          console.warn(
+            `⚠️ [GeminiPool] Falha ao consultar chaves no Supabase (${error.message}). Aplicando fallback para variáveis de ambiente.`
+          );
+        } else {
+          console.log(
+            `ℹ️ [GeminiPool] Tabela gemini_api_keys vazia no Supabase. Aplicando fallback para variáveis de ambiente.`
+          );
+        }
+      } catch (err: any) {
+        console.warn(
+          `⚠️ [GeminiPool] Exceção ao consultar Supabase: ${err?.message || err}. Aplicando fallback para variáveis de ambiente.`
+        );
+      }
+    }
+
+    return GeminiPool.fromEnv({
+      ...options,
+      supabaseClient: supabase,
+    });
   }
 
   /**
@@ -181,7 +284,7 @@ export class GeminiPool {
 
     if (keyStrings.length === 0) {
       throw new Error(
-        "❌ [GeminiPool] Nenhuma chave Gemini configurada. Defina GEMINI_API_KEYS (separadas por vírgula) ou GEMINI_API_KEY no ambiente."
+        "❌ [GeminiPool] Nenhuma chave Gemini configurada. Defina GEMINI_API_KEYS ou GEMINI_API_KEY no ambiente ou cadastre na tabela gemini_api_keys."
       );
     }
 
@@ -191,7 +294,7 @@ export class GeminiPool {
   /**
    * Registra as chaves de API no pool interno
    */
-  private registerKeys(rawKeys: Array<string | { key: string; label?: string }>): void {
+  private registerKeys(rawKeys: Array<string | GeminiKeyInitOptions>): void {
     const seen = new Set<string>();
 
     for (let i = 0; i < rawKeys.length; i++) {
@@ -203,23 +306,36 @@ export class GeminiPool {
       }
       seen.add(keyString);
 
+      const isObj = typeof item === "object";
+      const dbId = isObj && item.dbId ? item.dbId : null;
+      const priority = isObj && typeof item.priority === "number" ? item.priority : 1;
+      const source = isObj && item.source ? item.source : "environment";
+      const initialStatus = isObj && item.status ? item.status : "healthy";
+      const cooldownUntil = isObj && item.cooldownUntil ? item.cooldownUntil : null;
+      const totalSuccesses = isObj && item.totalSuccesses ? item.totalSuccesses : 0;
+      const totalErrors = isObj && item.totalErrors ? item.totalErrors : 0;
+      const lastUsedAt = isObj && item.lastUsedAt ? item.lastUsedAt : null;
+
       const label =
-        typeof item === "object" && item.label
+        isObj && item.label
           ? item.label
           : `Chave #${this.entries.length + 1} (${maskApiKey(keyString)})`;
 
       this.entries.push({
         id: `gemini-key-${this.entries.length + 1}`,
+        dbId,
         key: keyString,
         maskedKey: maskApiKey(keyString),
         label,
+        priority,
+        source,
         client: new GoogleGenAI({ apiKey: keyString }),
-        status: "healthy",
-        cooldownUntil: null,
-        totalSuccesses: 0,
-        totalErrors: 0,
+        status: initialStatus,
+        cooldownUntil,
+        totalSuccesses,
+        totalErrors,
         consecutiveErrors: 0,
-        lastUsedAt: null,
+        lastUsedAt,
       });
     }
 
@@ -267,14 +383,13 @@ export class GeminiPool {
   }
 
   /**
-   * Retorna um cliente do GoogleGenAI diretamente (útil para retrocompatibilidade onde o pool não é injetado)
+   * Retorna um cliente do GoogleGenAI diretamente (para retrocompatibilidade)
    */
   public getPrimaryClient(): GoogleGenAI {
     const healthy = this.getHealthyEntries();
     if (healthy.length > 0) {
       return healthy[0].client;
     }
-    // Se nenhuma estiver saudável, retorna a primeira com menor cooldown
     return this.entries[0].client;
   }
 
@@ -318,7 +433,6 @@ export class GeminiPool {
 
       // Se todas as chaves estiverem em cooldown/esgotadas
       if (!targetEntry) {
-        // Encontra o menor cooldown restante
         const activeCooldowns = this.entries
           .filter((e) => e.cooldownUntil && e.cooldownUntil > Date.now())
           .map((e) => e.cooldownUntil! - Date.now())
@@ -350,7 +464,6 @@ export class GeminiPool {
         targetEntry.lastUsedAt = Date.now();
         const result = await operation(targetEntry.client, targetEntry);
 
-        // Sucesso na operação
         targetEntry.totalSuccesses++;
         targetEntry.consecutiveErrors = 0;
         targetEntry.lastErrorMessage = null;
@@ -368,9 +481,8 @@ export class GeminiPool {
           isQuota: classification.isQuota,
         });
 
-        // Caso o erro NÃO seja de cota (ex: erro de parâmetro, JSON ou rede não recuperável por troca de chave)
+        // Erro não relacionado a cota (ex: parâmetro, JSON inválido ou rede irremediável)
         if (!classification.isQuota) {
-          // Se for filtro de segurança (SAFETY) ou erro não transitório, propaga imediatamente
           throw error;
         }
 
@@ -392,6 +504,24 @@ export class GeminiPool {
           );
         }
 
+        // Sincronização em tempo real não-bloqueante no Supabase caso a chave seja gerenciada no banco
+        if (targetEntry.dbId && this.options.supabaseClient) {
+          void Promise.resolve(
+            this.options.supabaseClient
+              .from("gemini_api_keys")
+              .update({
+                status: targetEntry.status,
+                cooldown_until: targetEntry.cooldownUntil
+                  ? new Date(targetEntry.cooldownUntil).toISOString()
+                  : null,
+                last_error_message: targetEntry.lastErrorMessage,
+                last_error_at: new Date().toISOString(),
+                total_errors: targetEntry.totalErrors,
+              })
+              .eq("id", targetEntry.dbId)
+          ).catch(() => {});
+        }
+
         const remainingHealthy = this.getHealthyEntries().length;
         if (remainingHealthy > 0) {
           console.log(
@@ -408,6 +538,59 @@ export class GeminiPool {
       null,
       this.entries.length
     );
+  }
+
+  /**
+   * Persiste e sincroniza as métricas acumuladas (sucessos, erros, status e última utilização)
+   * de volta na tabela `gemini_api_keys` do Supabase.
+   */
+  public async persistTelemetryToSupabase(supabase?: SupabaseClient | null): Promise<void> {
+    const client = supabase || this.options.supabaseClient;
+    if (!client) {
+      return;
+    }
+
+    const dbEntries = this.entries.filter((e) => e.dbId);
+    if (dbEntries.length === 0) {
+      return;
+    }
+
+    try {
+      await Promise.all(
+        dbEntries.map(async (entry) => {
+          const updatePayload: Record<string, any> = {
+            status: entry.status,
+            cooldown_until: entry.cooldownUntil ? new Date(entry.cooldownUntil).toISOString() : null,
+            total_successes: entry.totalSuccesses,
+            total_errors: entry.totalErrors,
+            total_requests: entry.totalSuccesses + entry.totalErrors,
+            last_used_at: entry.lastUsedAt ? new Date(entry.lastUsedAt).toISOString() : null,
+            last_error_message: entry.lastErrorMessage || null,
+          };
+
+          if (entry.lastErrorMessage) {
+            updatePayload.last_error_at = new Date().toISOString();
+          }
+
+          const { error } = await client
+            .from("gemini_api_keys")
+            .update(updatePayload)
+            .eq("id", entry.dbId!);
+
+          if (error) {
+            console.warn(
+              `⚠️ [GeminiPool] Erro ao sincronizar telemetria da chave ${entry.label} no Supabase: ${error.message}`
+            );
+          }
+        })
+      );
+
+      console.log(
+        `💾 [GeminiPool] Telemetria de ${dbEntries.length} chave(s) sincronizada com sucesso no Supabase.`
+      );
+    } catch (err: any) {
+      console.warn(`⚠️ [GeminiPool] Falha ao persistir telemetria no Supabase: ${err?.message || err}`);
+    }
   }
 
   /**
@@ -433,8 +616,11 @@ export class GeminiPool {
       const remainingMs = e.cooldownUntil && e.cooldownUntil > now ? e.cooldownUntil - now : null;
       return {
         id: e.id,
+        dbId: e.dbId,
         label: e.label,
         maskedKey: e.maskedKey,
+        priority: e.priority,
+        source: e.source,
         status: e.status,
         cooldownRemainingSeconds: remainingMs ? Math.ceil(remainingMs / 1000) : null,
         totalSuccesses: e.totalSuccesses,

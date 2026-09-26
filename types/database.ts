@@ -275,9 +275,93 @@ export interface LogFilterParams {
   offset?: number;
 }
 
+export type GeminiApiKeyDbStatus =
+  | "healthy"
+  | "cooling_down"
+  | "exhausted_daily"
+  | "disabled"
+  | "invalid";
+
+export interface GeminiApiKeyRow {
+  id: string;
+  label: string;
+  api_key: string;
+  is_active: boolean;
+  priority: number;
+  status: GeminiApiKeyDbStatus;
+  cooldown_until: string | null;
+  daily_requests_count: number;
+  total_requests: number;
+  total_successes: number;
+  total_errors: number;
+  last_used_at: string | null;
+  last_error_message: string | null;
+  last_error_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GeminiApiKeyAdminView {
+  id: string;
+  label: string;
+  masked_key: string;
+  is_active: boolean;
+  priority: number;
+  status: GeminiApiKeyDbStatus;
+  cooldown_until: string | null;
+  daily_requests_count: number;
+  total_requests: number;
+  total_successes: number;
+  total_errors: number;
+  last_used_at: string | null;
+  last_error_message: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Database {
   public: {
     Tables: {
+      gemini_api_keys: {
+        Row: GeminiApiKeyRow;
+        Insert: {
+          id?: string;
+          label: string;
+          api_key: string;
+          is_active?: boolean;
+          priority?: number;
+          status?: GeminiApiKeyDbStatus;
+          cooldown_until?: string | null;
+          daily_requests_count?: number;
+          total_requests?: number;
+          total_successes?: number;
+          total_errors?: number;
+          last_used_at?: string | null;
+          last_error_message?: string | null;
+          last_error_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          label?: string;
+          api_key?: string;
+          is_active?: boolean;
+          priority?: number;
+          status?: GeminiApiKeyDbStatus;
+          cooldown_until?: string | null;
+          daily_requests_count?: number;
+          total_requests?: number;
+          total_successes?: number;
+          total_errors?: number;
+          last_used_at?: string | null;
+          last_error_message?: string | null;
+          last_error_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       ai_system_logs: {
         Row: AISystemLog;
         Insert: {

@@ -1031,24 +1031,27 @@ export async function runNewsSync() {
     process.exit(1);
   }
 
-  // 2. Inicialização do Pool de IA Gemini com suporte a múltiplas chaves e failover 429
+  // 2. Inicialização do Cliente do Banco de Dados Supabase
+  const supabase: SupabaseClient = createClient(supabaseUrl, supabaseKey, {
+    auth: { persistSession: false },
+  });
+
+  // 3. Inicialização Inteligente do Pool de IA Gemini (Supabase com fallback para ENV)
   let ai: GeminiPool;
   try {
-    ai = GeminiPool.fromEnv({ waitIfShortCooldown: true });
+    ai = await GeminiPool.fromSupabaseOrEnv(supabase, { waitIfShortCooldown: true });
     const poolStatus = ai.getStatus();
     console.log(`\n🤖 [GeminiPool] Inicializado com sucesso (${poolStatus.totalKeys} chave(s) de API ativa(s)):`);
     for (const key of poolStatus.keys) {
-      console.log(`   - ${key.label} [Status: ${key.status}]`);
+      const srcBadge = key.source === "database" ? "[Fonte: Supabase DB]" : "[Fonte: Variáveis de Ambiente]";
+      console.log(`   - ${key.label} [Status: ${key.status}] ${srcBadge}`);
     }
   } catch (poolErr: any) {
     console.error(`❌ ERRO CRÍTICO NO POOL GEMINI: ${poolErr?.message || poolErr}`);
     process.exit(1);
   }
 
-  // 3. Inicialização dos Clientes de Banco e RSS
-  const supabase: SupabaseClient = createClient(supabaseUrl, supabaseKey, {
-    auth: { persistSession: false },
-  });
+  // 4. Inicialização do Parser RSS
   const parser = new Parser({
     headers: {
       "User-Agent":
@@ -1561,6 +1564,10 @@ export async function runNewsSync() {
     const cdInfo = k.cooldownRemainingSeconds ? ` (Cooldown: ${k.cooldownRemainingSeconds}s)` : "";
     console.log(`   - ${k.label}: ${k.totalSuccesses} sucesso(s), ${k.totalErrors} erro(s) [${k.status}]${cdInfo}`);
   }
+
+  // 5. Persistência de telemetria e estado das chaves no Supabase
+  await ai.persistTelemetryToSupabase(supabase);
+
   console.log("====================================================================\n");
 }
 
