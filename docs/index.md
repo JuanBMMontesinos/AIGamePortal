@@ -116,7 +116,10 @@ d:/IAProjects/AIGamePortal/
 │   │       └── page.tsx                # Página completa do artigo + JSON-LD
 │   ├── transparencia-editorial/
 │   │   └── page.tsx                    # Manifesto de transparência e IA
+│   ├── apple-icon.png                  # Apple Touch Icon iOS/Safari (180x180, fundo #0a0a0e)
+│   ├── favicon.ico                     # Favicon multi-resolução RGBA (16x16, 32x32, 48x48)
 │   ├── globals.css                     # Variáveis de tema e tipografia rica
+│   ├── icon.png                        # Ícone PNG transparente para navegadores/Google Search (192x192)
 │   ├── layout.tsx                      # RootLayout (Header, Footer, ThemeProvider)
 │   ├── loading.tsx                     # Skeleton screens de transição
 │   ├── not-found.tsx                   # Página 404 personalizada gamer

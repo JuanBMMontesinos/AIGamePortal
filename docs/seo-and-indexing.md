@@ -222,7 +222,23 @@ export default function robots(): MetadataRoute.Robots {
 
 ---
 
-## 6. Checklist de Homologação para a Redação e Agentes de IA
+## 6. Favicons e Ícones de Identidade Visual (App Router)
+
+O **Next.js 15 App Router** descobre automaticamente os arquivos de ícone colocados na raiz de `app/`, injetando as tags `<link>` correspondentes com hash de cache-busting no `<head>` de todas as páginas (sem necessidade de configuração manual em `app/layout.tsx`):
+
+| Arquivo | Rota Pública | Formato / Dimensões | Finalidade |
+| :--- | :--- | :--- | :--- |
+| `app/favicon.ico` | `/favicon.ico` | ICO multi-frame RGBA (`16x16`, `32x32`, `48x48` com payload PNG) | Compatibilidade universal com navegadores desktop e abas. |
+| `app/icon.png` | `/icon.png` | PNG RGBA transparente (`192x192`) | Múltiplo exato de `48px` recomendado pelo Google Search e abas modernas. |
+| `app/apple-icon.png` | `/apple-icon.png` | PNG (`180x180`, emblema centralizado sobre `#0a0a0e`) | Ícone dedicado para favoritos e tela inicial no iOS/iPadOS (`apple-touch-icon`). |
+
+### Diretrizes de Arte e Manutenção
+- **Identidade Visual**: Emblema circular metálico escuro (`gunmetal`) com aro duplo em neon ciano e magenta-roxo e cérebro cibernético com núcleo de microchip ao centro, sem textos para preservar legibilidade em `16x16` e `32x32`.
+- **Evitar Conflito de Rotas**: **Não** duplicar `public/favicon.ico`, pois isso gera conflito de roteamento com `app/favicon.ico` no Next.js App Router.
+
+---
+
+## 7. Checklist de Homologação para a Redação e Agentes de IA
 
 Antes de publicar ou alterar a rotina de notícias, valide os seguintes pontos:
 1. **Dimensões da Imagem**: A imagem de capa possui pelo menos **1200px de largura** e proporção aproximada de 16:9?
