@@ -22,7 +22,7 @@ const supabaseServiceKey =
   process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 const resendApiKey = process.env.RESEND_API_KEY || "";
 const resendFromEmail =
-  process.env.RESEND_FROM_EMAIL || "Made By AI Games <newsletter@madebyaigames.com>";
+  process.env.RESEND_FROM_EMAIL || "Made By AI Games <newsletter@madebyai.work>";
 const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.com").replace(/\/+$/, "");
 
 // Parse de argumentos CLI

@@ -137,7 +137,7 @@ export async function POST(request: NextRequest) {
     }
 
     const resend = new Resend(resendApiKey);
-    const from = process.env.RESEND_FROM_EMAIL || "Made By AI Games <newsletter@madebyaigames.com>";
+    const from = process.env.RESEND_FROM_EMAIL || "Made By AI Games <newsletter@madebyai.work>";
 
     const { data, error } = await resend.emails.send({
       from,
