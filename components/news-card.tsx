@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Clock, Calendar, Zap, Sparkles } from "lucide-react";
 import { Post } from "@/types/database";
-import { calculateReadingTime, formatRelativeTime, isValidImageUrl } from "@/lib/utils";
+import { calculateReadingTime, formatRelativeTime, isValidImageUrl, sanitizePlatformTags } from "@/lib/utils";
 
 import { ShareButtons } from "@/components/share-buttons";
 
@@ -20,7 +20,7 @@ export function NewsCard({ post, priority = false }: NewsCardProps) {
   const relativeDate = formatRelativeTime(post.published_at);
   const categoryName = post.categories?.name || "Geral";
   const categorySlug = post.categories?.slug || "geral";
-  const platforms = post.game_metadata?.platforms || [];
+  const platforms = sanitizePlatformTags(post.game_metadata?.platforms);
   const quickTldr = post.tldr && post.tldr.length > 0 ? post.tldr[0] : null;
   const hasValidImage = isValidImageUrl(post.cover_image_url);
   const showImage = hasValidImage && !imgError;

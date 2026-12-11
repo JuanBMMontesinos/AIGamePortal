@@ -1,7 +1,25 @@
 import * as React from "react";
+import { isUnconfirmedPlaceholder } from "@/lib/utils";
 
 interface MarkdownContentProps {
   content: string;
+}
+
+function parseTableRow(rowLine: string): string[] {
+  const trimmed = rowLine.trim().replace(/^\|/, "").replace(/\|$/, "");
+  return trimmed.split("|").map((cell) => cell.trim());
+}
+
+function isMarkdownTableBlock(block: string): boolean {
+  const lines = block
+    .split(/\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length < 2) return false;
+  if (!lines[0].includes("|")) return false;
+  // Second line must be a separator row like | --- | :---: |
+  const sepCells = parseTableRow(lines[1]);
+  return sepCells.length > 0 && sepCells.every((cell) => /^:?-{2,}:?$/.test(cell));
 }
 
 export function MarkdownContent({ content }: MarkdownContentProps) {
@@ -58,6 +76,63 @@ export function MarkdownContent({ content }: MarkdownContentProps) {
                 return <li key={itemIdx}>{renderInline(itemText)}</li>;
               })}
             </ul>
+          );
+        }
+
+        // Markdown Table
+        if (isMarkdownTableBlock(trimmed)) {
+          const lines = trimmed
+            .split(/\n/)
+            .map((line) => line.trim())
+            .filter(Boolean);
+          const headers = parseTableRow(lines[0]);
+          const bodyRows = lines.slice(2).map(parseTableRow);
+
+          return (
+            <div
+              key={idx}
+              className="my-6 overflow-x-auto rounded-2xl border border-zinc-200 dark:border-gamer-800 bg-white dark:bg-gamer-900/70 shadow-sm"
+            >
+              <table className="w-full text-left border-collapse text-sm sm:text-base">
+                <thead>
+                  <tr className="border-b border-zinc-200 dark:border-gamer-800 bg-zinc-50 dark:bg-gamer-850/80">
+                    {headers.map((header, hIdx) => (
+                      <th
+                        key={hIdx}
+                        className="px-4 py-3 text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-300 whitespace-nowrap"
+                      >
+                        {renderInline(header)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100 dark:divide-gamer-800/70">
+                  {bodyRows.map((row, rIdx) => (
+                    <tr
+                      key={rIdx}
+                      className="hover:bg-zinc-50/70 dark:hover:bg-gamer-850/40 transition-colors"
+                    >
+                      {headers.map((_, cIdx) => {
+                        const rawCell = row[cIdx] ?? "";
+                        const cleanCell = isUnconfirmedPlaceholder(rawCell) ? "—" : rawCell;
+                        return (
+                          <td
+                            key={cIdx}
+                            className="px-4 py-3 text-zinc-700 dark:text-zinc-200 align-top"
+                          >
+                            {cleanCell === "—" ? (
+                              <span className="text-zinc-400 dark:text-zinc-500">—</span>
+                            ) : (
+                              renderInline(cleanCell)
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           );
         }
 

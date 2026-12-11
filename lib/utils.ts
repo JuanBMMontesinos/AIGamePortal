@@ -64,6 +64,72 @@ export function calculateReadingTime(text: string): number {
   return Math.max(1, minutes);
 }
 
+const UNCONFIRMED_PLACEHOLDER_PATTERNS: readonly RegExp[] = [
+  /informa[çc][ãa]o\s+(?:ainda\s+)?n[ãa]o\s+confirmad/i,
+  /n[ãa]o\s+(?:confirmad|divulgad|especificad|informad|anunciad|aplic[áa]vel|dispon[íi]vel)/i,
+  /sem\s+(?:informa[çc][ãa]o|confirma[çc][ãa]o|data|plataforma)/i,
+  /ainda\s+n[ãa]o\s+(?:confirmad|divulgad|anunciad|definid)/i,
+  /est[uú]dio\/distribuidora/i,
+  /^a\s+(?:confirmar|definir|anunciar)$/i,
+];
+
+const EXACT_UNCONFIRMED_VALUES = new Set([
+  "-",
+  "—",
+  "–",
+  "n/a",
+  "na",
+  "tba",
+  "tbd",
+  "indefinido",
+  "indefinida",
+  "desconhecido",
+  "desconhecida",
+]);
+
+/**
+ * Identifies unconfirmed/generic AI fallback strings that should not leak into UI badges or table cells.
+ */
+export function isUnconfirmedPlaceholder(value?: string | null): boolean {
+  if (!value || typeof value !== "string") return true;
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  if (EXACT_UNCONFIRMED_VALUES.has(trimmed.toLowerCase())) return true;
+  return UNCONFIRMED_PLACEHOLDER_PATTERNS.some((pattern) => pattern.test(trimmed));
+}
+
+/**
+ * Returns `fallback` when `value` is empty or matches an unconfirmed AI placeholder; otherwise returns trimmed `value`.
+ */
+export function sanitizeMetadataText(value?: string | null, fallback: string = ""): string {
+  if (isUnconfirmedPlaceholder(value)) return fallback;
+  return value!.trim();
+}
+
+/**
+ * Filters out unconfirmed placeholders and sentence-length strings from platform tag arrays, deduplicating case-insensitively.
+ */
+export function sanitizePlatformTags(
+  platforms?: string[] | null,
+  maxLength: number = 28
+): string[] {
+  if (!Array.isArray(platforms) || platforms.length === 0) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const item of platforms) {
+    if (typeof item !== "string") continue;
+    const trimmed = item.trim();
+    if (!trimmed || trimmed.length > maxLength || isUnconfirmedPlaceholder(trimmed)) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(trimmed);
+  }
+
+  return result;
+}
+
 export function getMetacriticColor(score: number | null | undefined): {
   bg: string;
   text: string;

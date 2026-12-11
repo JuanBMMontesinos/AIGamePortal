@@ -21,7 +21,15 @@ import {
 } from "lucide-react";
 import { getGameHubBySlug, getAllGameHubSlugs, getPostsByGameHub } from "@/lib/data/api";
 import { getActiveAffiliateProducts } from "@/lib/data/affiliates";
-import { formatDate, formatRelativeTime, getSiteUrl, isValidImageUrl, calculateReadingTime } from "@/lib/utils";
+import {
+  formatDate,
+  formatRelativeTime,
+  getSiteUrl,
+  isValidImageUrl,
+  calculateReadingTime,
+  sanitizeMetadataText,
+  sanitizePlatformTags,
+} from "@/lib/utils";
 import { AffiliateProduct } from "@/types/database";
 import { ShareButtons } from "@/components/share-buttons";
 
@@ -223,6 +231,10 @@ export default async function GameHubPage({ params }: GameHubPageProps) {
 
   const hasValidBanner = isValidImageUrl(hub.banner_image_url);
   const hasValidCover = isValidImageUrl(hub.cover_image_url);
+  const cleanPlatforms = sanitizePlatformTags(hub.platforms);
+  const cleanDeveloper = sanitizeMetadataText(hub.developer, "—");
+  const cleanPublisher = sanitizeMetadataText(hub.publisher, "—");
+  const cleanReleaseDate = sanitizeMetadataText(hub.release_date, "—");
 
   return (
     <div className="min-w-0 pb-20">
@@ -312,11 +324,11 @@ export default async function GameHubPage({ params }: GameHubPageProps) {
               <div className="mt-3 flex flex-wrap items-center justify-center md:justify-start gap-x-4 gap-y-1 text-sm text-zinc-300 font-medium">
                 <span className="flex items-center gap-1.5">
                   <Building2 className="w-4 h-4 text-brand-cyan" />
-                  Desenvolvedora: <strong className="text-white">{hub.developer}</strong>
+                  Desenvolvedora: <strong className="text-white">{cleanDeveloper}</strong>
                 </span>
                 <span className="hidden sm:inline text-zinc-600">•</span>
                 <span>
-                  Publicadora: <strong className="text-white">{hub.publisher}</strong>
+                  Publicadora: <strong className="text-white">{cleanPublisher}</strong>
                 </span>
               </div>
 
@@ -346,12 +358,12 @@ export default async function GameHubPage({ params }: GameHubPageProps) {
                 {/* Data de Lançamento */}
                 <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800/90 text-zinc-200 border border-zinc-700/80 text-xs font-semibold backdrop-blur-md">
                   <Calendar className="w-3.5 h-3.5 text-brand-purple" />
-                  <span>Lançamento: {hub.release_date}</span>
+                  <span>Lançamento: {cleanReleaseDate}</span>
                 </div>
 
                 {/* Badges de Plataformas */}
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {hub.platforms.map((plat) => (
+                  {cleanPlatforms.map((plat) => (
                     <span
                       key={plat}
                       className="px-2.5 py-1 text-xs font-bold rounded-lg bg-gamer-850 text-zinc-200 border border-gamer-700/80"
@@ -526,15 +538,15 @@ export default async function GameHubPage({ params }: GameHubPageProps) {
                 </div>
                 <div className="border-t border-zinc-100 dark:border-gamer-800 pt-2 flex justify-between items-start gap-2">
                   <dt className="text-zinc-500 dark:text-zinc-400 font-medium">Desenvolvedora</dt>
-                  <dd className="font-semibold text-zinc-800 dark:text-zinc-200 text-right">{hub.developer}</dd>
+                  <dd className="font-semibold text-zinc-800 dark:text-zinc-200 text-right">{cleanDeveloper}</dd>
                 </div>
                 <div className="border-t border-zinc-100 dark:border-gamer-800 pt-2 flex justify-between items-start gap-2">
                   <dt className="text-zinc-500 dark:text-zinc-400 font-medium">Publicadora</dt>
-                  <dd className="font-semibold text-zinc-800 dark:text-zinc-200 text-right">{hub.publisher}</dd>
+                  <dd className="font-semibold text-zinc-800 dark:text-zinc-200 text-right">{cleanPublisher}</dd>
                 </div>
                 <div className="border-t border-zinc-100 dark:border-gamer-800 pt-2 flex justify-between items-start gap-2">
                   <dt className="text-zinc-500 dark:text-zinc-400 font-medium">Data de Lançamento</dt>
-                  <dd className="font-bold text-zinc-900 dark:text-white text-right">{hub.release_date}</dd>
+                  <dd className="font-bold text-zinc-900 dark:text-white text-right">{cleanReleaseDate}</dd>
                 </div>
                 <div className="border-t border-zinc-100 dark:border-gamer-800 pt-2 flex justify-between items-start gap-2">
                   <dt className="text-zinc-500 dark:text-zinc-400 font-medium">Metacritic</dt>
@@ -551,14 +563,18 @@ export default async function GameHubPage({ params }: GameHubPageProps) {
                 <div className="border-t border-zinc-100 dark:border-gamer-800 pt-2">
                   <dt className="text-zinc-500 dark:text-zinc-400 font-medium mb-1.5">Plataformas Confirmadas</dt>
                   <dd className="flex flex-wrap gap-1.5">
-                    {hub.platforms.map((plat) => (
-                      <span
-                        key={plat}
-                        className="px-2 py-0.5 text-[11px] font-bold rounded bg-zinc-100 dark:bg-gamer-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-gamer-700"
-                      >
-                        {plat}
-                      </span>
-                    ))}
+                    {cleanPlatforms.length > 0 ? (
+                      cleanPlatforms.map((plat) => (
+                        <span
+                          key={plat}
+                          className="px-2 py-0.5 text-[11px] font-bold rounded bg-zinc-100 dark:bg-gamer-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-gamer-700"
+                        >
+                          {plat}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-xs font-semibold text-zinc-400">—</span>
+                    )}
                   </dd>
                 </div>
               </dl>

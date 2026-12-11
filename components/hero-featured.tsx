@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Clock, Calendar, ArrowRight, Zap, Sparkles } from "lucide-react";
 import { Post } from "@/types/database";
-import { calculateReadingTime, formatRelativeTime, isValidImageUrl } from "@/lib/utils";
+import { calculateReadingTime, formatRelativeTime, isValidImageUrl, sanitizePlatformTags } from "@/lib/utils";
 
 import { ShareButtons } from "@/components/share-buttons";
 
@@ -18,7 +18,7 @@ export function HeroFeatured({ post }: HeroFeaturedProps) {
   const readingTime = calculateReadingTime(post.content);
   const relativeDate = formatRelativeTime(post.published_at);
   const categoryName = post.categories?.name || "Geral";
-  const platforms = post.game_metadata?.platforms || [];
+  const platforms = sanitizePlatformTags(post.game_metadata?.platforms);
   const hasValidImage = isValidImageUrl(post.cover_image_url);
   const showImage = hasValidImage && !imgError;
 

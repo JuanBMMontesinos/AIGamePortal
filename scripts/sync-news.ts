@@ -27,7 +27,13 @@ import { publishToSocialNetworks } from "../lib/services/social-publisher";
 import { matchOrSuggestGameHub } from "../lib/services/hub-matcher";
 import { sendDiscordNewsAlert } from "../lib/services/discord-notifier";
 import { enrichGameMetadata } from "../lib/services/game-enricher";
-import { getSiteUrl, isValidImageUrl, isAllowedImageHost } from "../lib/utils";
+import {
+  getSiteUrl,
+  isValidImageUrl,
+  isAllowedImageHost,
+  sanitizeMetadataText,
+  sanitizePlatformTags,
+} from "../lib/utils";
 import { logAITask, logAISuccess, logAIFailure } from "../lib/services/logger";
 
 // ============================================================================
@@ -216,10 +222,11 @@ Sua missão é atuar como um jornalista gamer profissional de elite, transforman
 - REGRA PARA INFORMAÇÕES AUSENTES OU INCERTAS:
   Se qualquer dado relevante (como data de lançamento, preço oficial, plataformas disponíveis, resolução/taxa de quadros ou requisitos de PC) NÃO estiver expressamente confirmado no texto original raspado:
   - É EXPRESSAMENTE PROIBIDO inventar, deduzir por conta própria ou presumir dados de versões anteriores.
-  - No corpo do texto ('content') e nas tabelas, você DEVE declarar explicitamente a seguinte frase padronizada:
-    "Informação ainda não confirmada oficialmente pelo estúdio/distribuidora."
-  - No campo JSON 'release_date', se a data não estiver clara e confirmada, preencha estritamente com a string:
-    "Não divulgada oficialmente"
+  - Em tabelas Markdown ("Ficha Técnica Rápida"), preencha células sem confirmação oficial EXCLUSIVAMENTE com "—" (travessão). Nunca repita frases longas nas células da tabela.
+  - No corpo corrido do texto ('content'), quando for necessário indicar ausência de confirmação, redija de forma natural e concisa.
+  - No objeto JSON 'game_metadata':
+    * Use [] (array vazio) em 'platforms' se nenhuma plataforma estiver confirmada (NUNCA insira frases explicativas dentro de 'platforms').
+    * Use "" (string vazia) em 'game_name', 'developer', 'publisher' e 'release_date' quando o dado não estiver confirmado ou não se aplicar (ex: matérias gerais de indústria).
 
 ======================================================================
 3. PROTOCOLO DE FACT-CHECKING & CLASSIFICAÇÃO DE CONFIABILIDADE (FASE 2)
@@ -1491,15 +1498,22 @@ export async function runNewsSync() {
         // --------------------------------------------------------------------
         // Enriquecimento Estruturado de Metadados (Item 3: RAWG / OpenCritic)
         // --------------------------------------------------------------------
+        const initialGameName = sanitizeMetadataText(generated.game_metadata?.game_name);
         let enrichedGameMetadata: GameMetadata = {
-          ...generated.game_metadata,
+          game_name: initialGameName,
+          platforms: sanitizePlatformTags(generated.game_metadata?.platforms),
+          release_date: sanitizeMetadataText(generated.game_metadata?.release_date) || null,
+          developer: sanitizeMetadataText(generated.game_metadata?.developer) || null,
+          publisher: sanitizeMetadataText(generated.game_metadata?.publisher) || null,
+          metacritic_score: null,
+          genre: null,
         };
-        if (generated.game_metadata?.game_name) {
-          console.log(`     🎲 [Enriquecimento API] Validando dados para "${generated.game_metadata.game_name}"...`);
+        if (initialGameName) {
+          console.log(`     🎲 [Enriquecimento API] Validando dados para "${initialGameName}"...`);
           try {
             enrichedGameMetadata = await enrichGameMetadata(
-              generated.game_metadata.game_name,
-              generated.game_metadata
+              initialGameName,
+              enrichedGameMetadata
             );
           } catch (enrichErr: any) {
             console.warn(`     ⚠️ Aviso no enriquecedor de metadados: ${enrichErr?.message || enrichErr}`);
@@ -1510,15 +1524,26 @@ export async function runNewsSync() {
                 level: "warn",
                 status: "failed",
                 task_completed: false,
-                message: `Falha não-bloqueante no enriquecimento para "${generated.game_metadata.game_name}": ${enrichErr?.message || enrichErr}`,
+                message: `Falha não-bloqueante no enriquecimento para "${initialGameName}": ${enrichErr?.message || enrichErr}`,
                 error: enrichErr,
                 metadata: {
-                  game_name: generated.game_metadata.game_name,
+                  game_name: initialGameName,
                 },
               });
             } catch {}
           }
         }
+
+        // Sanitização final de metadados antes de associar Hub e salvar no Supabase
+        enrichedGameMetadata = {
+          game_name: sanitizeMetadataText(enrichedGameMetadata.game_name) || undefined,
+          platforms: sanitizePlatformTags(enrichedGameMetadata.platforms),
+          release_date: sanitizeMetadataText(enrichedGameMetadata.release_date) || null,
+          developer: sanitizeMetadataText(enrichedGameMetadata.developer) || null,
+          publisher: sanitizeMetadataText(enrichedGameMetadata.publisher) || null,
+          metacritic_score: enrichedGameMetadata.metacritic_score ?? null,
+          genre: sanitizeMetadataText(enrichedGameMetadata.genre) || null,
+        };
 
         // --------------------------------------------------------------------
         // Auto-Clustering de Tópicos & Hubs de Jogos Permanentes (Fase 4)

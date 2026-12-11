@@ -28,6 +28,9 @@ function isStandardParagraph(block: string): boolean {
   // Ignora blocos de código fenced (```)
   if (trimmed.startsWith("```")) return false;
 
+  // Ignora tabelas Markdown (| col | col |)
+  if (trimmed.startsWith("|")) return false;
+
   // Ignora divisores horizontais (--- ou ***)
   if (/^([-*_]){3,}$/.test(trimmed)) return false;
 

@@ -7,7 +7,12 @@ import robots from "../app/robots";
 import { generateMetadata } from "../app/noticias/[slug]/page";
 import { buildNewsArticleGraph } from "../lib/seo/structured-data";
 import { MOCK_POSTS } from "../lib/data/mock-news";
-import { getSiteUrl } from "../lib/utils";
+import {
+  getSiteUrl,
+  isUnconfirmedPlaceholder,
+  sanitizeMetadataText,
+  sanitizePlatformTags,
+} from "../lib/utils";
 import { sanitizeDiscoverTitle } from "./sync-news";
 
 async function verify() {
@@ -154,6 +159,39 @@ async function verify() {
     }
   }
   console.log("✓ sanitizeDiscoverTitle removeu todos os prefixos de rumor/vazamento.");
+
+  console.log("\n=== 9. TESTANDO SANITIZAÇÃO DE METADADOS E PLATAFORMAS ===");
+  if (
+    !isUnconfirmedPlaceholder("Informação ainda não confirmada oficialmente pelo estúdio/distribuidora.") ||
+    !isUnconfirmedPlaceholder("Não divulgada oficialmente") ||
+    !isUnconfirmedPlaceholder("N/A") ||
+    isUnconfirmedPlaceholder("PlayStation 5")
+  ) {
+    throw new Error("isUnconfirmedPlaceholder falhou na detecção de placeholders!");
+  }
+  if (
+    sanitizeMetadataText("Informação ainda não confirmada oficialmente pelo estúdio/distribuidora.", "—") !== "—" ||
+    sanitizeMetadataText("2026-11-19") !== "2026-11-19"
+  ) {
+    throw new Error("sanitizeMetadataText falhou!");
+  }
+  const cleanPlatforms = sanitizePlatformTags([
+    "PlayStation 5",
+    "Informação ainda não confirmada oficialmente pelo estúdio/distribuidora.",
+    "pc",
+    "PC",
+    "Xbox Series X|S",
+    "Uma frase muito longa explicando que ainda não há confirmação oficial",
+  ]);
+  if (
+    cleanPlatforms.length !== 3 ||
+    cleanPlatforms[0] !== "PlayStation 5" ||
+    cleanPlatforms[1] !== "pc" ||
+    cleanPlatforms[2] !== "Xbox Series X|S"
+  ) {
+    throw new Error(`sanitizePlatformTags retornou resultado inesperado: ${JSON.stringify(cleanPlatforms)}`);
+  }
+  console.log("✓ Helpers de sanitização de metadados e plataformas validados.");
 
   console.log("\nTODOS OS TESTES DE SEO FORAM CONCLUÍDOS COM SUCESSO!");
 }

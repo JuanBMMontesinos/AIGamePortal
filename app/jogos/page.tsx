@@ -3,7 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Gamepad2, Sparkles, Calendar, Layers, ShieldCheck, ChevronRight, Award } from "lucide-react";
 import { getGameHubs, getLatestPosts } from "@/lib/data/api";
-import { getSiteUrl, isValidImageUrl } from "@/lib/utils";
+import { getSiteUrl, isValidImageUrl, sanitizeMetadataText, sanitizePlatformTags } from "@/lib/utils";
 
 export const revalidate = 3600; // ISR revalidate fallback a cada 1 hora
 
@@ -135,6 +135,9 @@ export default async function JogosPage() {
 
             const hasValidBanner = isValidImageUrl(hub.banner_image_url);
             const hasValidCover = isValidImageUrl(hub.cover_image_url);
+            const cleanPlatforms = sanitizePlatformTags(hub.platforms);
+            const cleanDeveloper = sanitizeMetadataText(hub.developer, "—");
+            const cleanReleaseDate = sanitizeMetadataText(hub.release_date, "—");
 
             return (
               <article
@@ -212,12 +215,12 @@ export default async function JogosPage() {
 
                         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
                           <span className="font-semibold text-zinc-700 dark:text-zinc-300">
-                            {hub.developer}
+                            {cleanDeveloper}
                           </span>
                           <span>•</span>
                           <span className="flex items-center gap-1">
                             <Calendar className="w-3 h-3 text-zinc-400" />
-                            {hub.release_date}
+                            {cleanReleaseDate}
                           </span>
                         </div>
                       </div>
@@ -225,7 +228,7 @@ export default async function JogosPage() {
 
                     {/* Plataformas */}
                     <div className="flex flex-wrap items-center gap-1.5 mb-3">
-                      {hub.platforms.slice(0, 4).map((plat) => (
+                      {cleanPlatforms.slice(0, 4).map((plat) => (
                         <span
                           key={plat}
                           className="px-2 py-0.5 text-[11px] font-bold rounded bg-zinc-100 dark:bg-gamer-800 text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-gamer-700"
@@ -233,9 +236,9 @@ export default async function JogosPage() {
                           {plat}
                         </span>
                       ))}
-                      {hub.platforms.length > 4 && (
+                      {cleanPlatforms.length > 4 && (
                         <span className="text-[10px] font-semibold text-zinc-400">
-                          +{hub.platforms.length - 4}
+                          +{cleanPlatforms.length - 4}
                         </span>
                       )}
                     </div>

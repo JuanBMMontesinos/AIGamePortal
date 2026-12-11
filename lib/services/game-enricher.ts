@@ -1,5 +1,6 @@
 import { GameMetadata } from "@/types/database";
 import { logAITask } from "./logger";
+import { sanitizeMetadataText, sanitizePlatformTags } from "@/lib/utils";
 
 /**
  * Interface de resposta mínima da API RAWG
@@ -39,16 +40,16 @@ export async function enrichGameMetadata(
   existingMetadata?: GameMetadata
 ): Promise<GameMetadata> {
   const current: GameMetadata = {
-    game_name: gameName || existingMetadata?.game_name || "",
-    platforms: existingMetadata?.platforms || [],
-    release_date: existingMetadata?.release_date || null,
-    developer: existingMetadata?.developer || null,
-    publisher: existingMetadata?.publisher || null,
+    game_name: sanitizeMetadataText(gameName || existingMetadata?.game_name),
+    platforms: sanitizePlatformTags(existingMetadata?.platforms),
+    release_date: sanitizeMetadataText(existingMetadata?.release_date) || null,
+    developer: sanitizeMetadataText(existingMetadata?.developer) || null,
+    publisher: sanitizeMetadataText(existingMetadata?.publisher) || null,
     metacritic_score: existingMetadata?.metacritic_score ?? null,
-    genre: existingMetadata?.genre || null,
+    genre: sanitizeMetadataText(existingMetadata?.genre) || null,
   };
 
-  const cleanName = (gameName || existingMetadata?.game_name || "").trim();
+  const cleanName = (current.game_name || "").trim();
   if (!cleanName || cleanName.length < 2 || cleanName.toLowerCase() === "não especificado") {
     return current;
   }
