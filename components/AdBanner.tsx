@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Sparkles, ShoppingBag, Send, ExternalLink, ShieldCheck } from "lucide-react";
 import { AffiliateProduct } from "@/types/database";
 import { SOCIAL_LINKS } from "@/lib/constants/socials";
+import { DEFAULT_FEATURED_AFFILIATE_PRODUCT } from "@/lib/services/affiliate-curation";
 
 declare global {
   interface Window {
@@ -23,20 +24,8 @@ export interface AdBannerProps {
   showTelegramFallback?: boolean;
 }
 
-// Produto padrão para fallback caso nenhum produto específico seja injetado via prop
-const DEFAULT_FALLBACK_PRODUCT: AffiliateProduct = {
-  id: "aff-prod-ps5-slim",
-  title: "Console PlayStation 5 Slim 1TB Edição Digital",
-  category: "Console",
-  keywords: ["playstation 5", "ps5", "ps5 slim"],
-  store_name: "Amazon Brasil",
-  affiliate_url: "https://www.amazon.com.br/dp/B0CL5KNB9M?tag=aigameportal-20",
-  image_url: "https://images.unsplash.com/photo-1606813907291-d86efa9b94db?q=80&w=800&auto=format&fit=crop",
-  price_estimate: 3799.0,
-  is_active: true,
-  created_at: "2026-09-14T00:00:00Z",
-  updated_at: "2026-09-14T00:00:00Z",
-};
+// Produto padrão curado e em estoque na Amazon Brasil caso nenhum produto específico seja injetado via prop
+const DEFAULT_FALLBACK_PRODUCT: AffiliateProduct = DEFAULT_FEATURED_AFFILIATE_PRODUCT;
 
 /**
  * AdBanner — Componente de Monetização Programática Otimizado para Core Web Vitals (CLS = 0)
@@ -259,10 +248,10 @@ function AffiliatePromoFallback({
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
               {formattedPrice ? (
                 <span>
-                  A partir de <strong className="text-emerald-500 font-bold">{formattedPrice}</strong>
+                  Ref. <strong className="text-emerald-500 font-bold">{formattedPrice}</strong>
                 </span>
               ) : (
-                "Verifique a melhor oferta atualizada"
+                "Ver oferta atualizada na Amazon"
               )}
             </p>
           </div>
@@ -307,9 +296,13 @@ function AffiliatePromoFallback({
           <h4 className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white line-clamp-2 leading-snug">
             {product.title}
           </h4>
-          {formattedPrice && (
-            <div className="text-base font-black text-emerald-500">
-              {formattedPrice}
+          {formattedPrice ? (
+            <div className="text-sm font-black text-emerald-500">
+              Ref. {formattedPrice}
+            </div>
+          ) : (
+            <div className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+              Ver oferta atualizada na Amazon
             </div>
           )}
         </div>
@@ -355,9 +348,13 @@ function AffiliatePromoFallback({
         <h4 className="text-sm font-bold text-zinc-900 dark:text-white leading-snug line-clamp-3">
           {product.title}
         </h4>
-        {formattedPrice && (
-          <div className="text-xl font-black text-emerald-500 pt-1">
-            {formattedPrice}
+        {formattedPrice ? (
+          <div className="text-lg font-black text-emerald-500 pt-1">
+            Ref. {formattedPrice}
+          </div>
+        ) : (
+          <div className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 pt-1">
+            Ver oferta atualizada na Amazon
           </div>
         )}
       </div>

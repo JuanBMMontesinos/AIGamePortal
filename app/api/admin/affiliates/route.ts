@@ -4,9 +4,23 @@ import {
   getAffiliateKPIs,
   toggleAffiliateProductActive,
   createAffiliateProductAdmin,
+  updateAffiliateProductAdmin,
   deleteAffiliateProductAdmin,
 } from "@/lib/data/affiliates";
 import { isServerAdminAuthenticated } from "@/lib/utils/admin-auth";
+
+function parseKeywordsInput(keywords: unknown): string[] {
+  if (Array.isArray(keywords)) {
+    return keywords.map((k) => String(k).trim()).filter(Boolean);
+  }
+  if (typeof keywords === "string") {
+    return keywords
+      .split(",")
+      .map((k) => k.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
 
 /**
  * Listagem e KPIs para o Painel Admin
@@ -32,7 +46,7 @@ export async function GET(request: NextRequest) {
 }
 
 /**
- * Cadastro de Novo Produto Afiliado
+ * Cadastro de Novo Produto Afiliado (com validação estrita de ASIN /dp/ para Amazon Brasil)
  */
 export async function POST(request: NextRequest) {
   if (!(await isServerAdminAuthenticated(request))) {
@@ -41,7 +55,16 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { title, category, keywords, store_name, affiliate_url, image_url, price_estimate, is_active } = body;
+    const {
+      title,
+      category,
+      keywords,
+      store_name,
+      affiliate_url,
+      image_url,
+      price_estimate,
+      is_active,
+    } = body;
 
     if (!title || !store_name || !affiliate_url) {
       return NextResponse.json(
@@ -50,21 +73,70 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const cleanKeywords = Array.isArray(keywords)
-      ? keywords
-      : typeof keywords === "string"
-      ? keywords.split(",").map((k: string) => k.trim()).filter(Boolean)
-      : [];
-
     const result = await createAffiliateProductAdmin({
       title,
       category: category || "Jogo",
-      keywords: cleanKeywords,
+      keywords: parseKeywordsInput(keywords),
       store_name,
       affiliate_url,
-      image_url: image_url || "https://images.unsplash.com/photo-1606813907291-d86efa9b94db?q=80&w=800&auto=format&fit=crop",
+      image_url:
+        image_url ||
+        "https://m.media-amazon.com/images/I/71WCygaQDAL._AC_SX679_.jpg",
       price_estimate: price_estimate ? Number(price_estimate) : null,
       is_active: is_active ?? true,
+    });
+
+    if (!result.success) {
+      return NextResponse.json({ error: result.error }, { status: 400 });
+    }
+
+    return NextResponse.json({ success: true, product: result.product });
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message }, { status: 500 });
+  }
+}
+
+/**
+ * Edição Completa de Produto Afiliado Existente (preserva ID e histórico de cliques)
+ */
+export async function PUT(request: NextRequest) {
+  if (!(await isServerAdminAuthenticated(request))) {
+    return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
+  }
+
+  try {
+    const body = await request.json();
+    const {
+      id,
+      title,
+      category,
+      keywords,
+      store_name,
+      affiliate_url,
+      image_url,
+      price_estimate,
+      is_active,
+    } = body;
+
+    if (!id || !title || !store_name || !affiliate_url) {
+      return NextResponse.json(
+        { error: "Campos obrigatórios: id, title, store_name, affiliate_url" },
+        { status: 400 }
+      );
+    }
+
+    const result = await updateAffiliateProductAdmin(id, {
+      title,
+      category: category || "Jogo",
+      keywords: parseKeywordsInput(keywords),
+      store_name,
+      affiliate_url,
+      image_url: image_url || undefined,
+      price_estimate:
+        price_estimate !== null && price_estimate !== undefined && price_estimate !== ""
+          ? Number(price_estimate)
+          : null,
+      is_active: typeof is_active === "boolean" ? is_active : undefined,
     });
 
     if (!result.success) {

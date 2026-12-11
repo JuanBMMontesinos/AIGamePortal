@@ -9,6 +9,7 @@ import path from "path";
 import { Database, Post, AffiliateProduct, NewsletterSubscriber } from "../types/database";
 import { MOCK_POSTS, MOCK_CATEGORIES } from "../lib/data/mock-news";
 import { MOCK_AFFILIATE_PRODUCTS } from "../lib/data/affiliates";
+import { isCuratedProductEligible } from "../lib/services/affiliate-curation";
 import { generateUnsubscribeToken } from "../lib/utils/security";
 import { logAITask, logAISuccess, logAIFailure } from "../lib/services/logger";
 
@@ -104,22 +105,24 @@ async function fetchTopArticles(): Promise<Post[]> {
 }
 
 async function fetchFeaturedDeals(): Promise<AffiliateProduct[]> {
+  const curatedFallback = MOCK_AFFILIATE_PRODUCTS.filter(isCuratedProductEligible).slice(0, 4);
+
   if (!supabase) {
-    return MOCK_AFFILIATE_PRODUCTS.filter((p) => p.is_active).slice(0, 4);
+    return curatedFallback;
   }
 
   const { data: products, error } = await supabase
     .from("affiliate_products")
     .select("*")
     .eq("is_active", true)
-    .order("created_at", { ascending: false })
-    .limit(4);
+    .order("created_at", { ascending: false });
 
   if (error || !products || products.length === 0) {
-    return MOCK_AFFILIATE_PRODUCTS.filter((p) => p.is_active).slice(0, 4);
+    return curatedFallback;
   }
 
-  return products as AffiliateProduct[];
+  const eligible = (products as AffiliateProduct[]).filter(isCuratedProductEligible);
+  return eligible.length > 0 ? eligible.slice(0, 4) : curatedFallback;
 }
 
 async function fetchActiveSubscribers(): Promise<string[]> {

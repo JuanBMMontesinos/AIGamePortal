@@ -158,45 +158,34 @@ Renderiza links de afiliados em destaque estilizado:
 
 ---
 
-## 7. Automação em 100% — As 4 Formas Integradas
+## 7. Regras de Curadoria Estrita & Automação Segura (v3.1)
 
-Para eliminar a necessidade de cadastro manual repetitivo e garantir cobertura de monetização contínua, o sistema implementa 4 camadas de automação:
+Para garantir que **100% das ofertas exibidas ao leitor levem a um produto específico, real e disponível para compra na Amazon Brasil** (eliminando páginas de busca genérica `/s?k=` e ASINs fora de estoque), o sistema adota curadoria estrita centralizada em `lib/services/affiliate-curation.ts`:
 
-### Forma 1: Auto-Cadastro de Produtos por IA no Pipeline de Notícias
-- **Localização**: `scripts/sync-news.ts` (`autoRegisterAffiliateProductFromNews`).
-- **Como Funciona**: Sempre que o robô de notícias publica um novo artigo com `game_metadata.game_name` identificado, o script verifica se já existe produto cadastrado para aquele jogo. Caso não exista:
-  1. Cria um registro em `affiliate_products` apontando para a busca do jogo na Amazon Brasil com a tag oficial `aigameportal-20`.
-  2. Gera palavras-chave contextuais automáticas a partir do nome do jogo e variantes populares.
-  3. Preenche categoria `'Jogo'`, capa da notícia e status `is_active = true`.
-- **Benefício**: Novos jogos noticiados passam a monetizar instantaneamente sem qualquer intervenção humana.
+### 7.1 Proibição de Links de Busca Genérica (`/s?k=`)
+- O auto-cadastro de buscas no pipeline de notícias (`scripts/sync-news.ts`) foi **desativado** para impedir que termos ambíguos (ex: `"Twine"`) gerem links de busca abertos com produtos não relacionados.
+- `isCuratedProductEligible()` exige obrigatoriamente:
+  1. `is_active === true` e `store_name === "Amazon Brasil"`.
+  2. Link direto de produto Amazon Brasil no formato canônico `https://www.amazon.com.br/dp/<ASIN>?tag=aigameportal-20`.
+  3. Rejeição de URLs `/s?k=...`, títulos legados `(Edições e Acessórios)` e ASINs da lista `DEAD_AMAZON_ASINS`.
+- `findBestAffiliateDeal()` nunca gera produtos virtuais de busca (`/s?k=`). Quando não há match exato de palavra-chave no texto (com correspondência por palavra inteira), seleciona deterministicamente um produto curado de amplo apelo gamer compatível com a plataforma/categoria da matéria.
+- O endpoint legado `/api/out/search` permanece apenas como salvaguarda para links externos antigos, aplicando filtro estrito de departamento (`i=videogames` ou `i=computers` para Hardware/PC).
 
-### Forma 2: Smart Search Fallback Dinâmico
-- **Localização**: `lib/data/affiliates.ts` (`findBestAffiliateDeal`) e `app/api/out/search/route.ts`.
-- **Como Funciona**: Se uma matéria for publicada sobre um tema sem produto direto casado no acervo (ex: uma matéria sobre novidade de hardware genérico ou jogo sem ficha):
-  1. O algoritmo gera uma oferta de busca inteligente ("Buscar [Tema] na Amazon").
-  2. Aponta para `/api/out/search?q=...&category=...&postId=...`.
-  3. O endpoint registra o clique analítico em background e redireciona (HTTP 307) para a Amazon Brasil com a tag `aigameportal-20`.
-- **Benefício**: 100% das matérias do portal possuem monetização ativa mesmo que o banco de dados esteja vazio ou em fase inicial de catálogo.
+### 7.2 Preservação de Métricas Históricas (`affiliate_clicks`)
+- A tabela `affiliate_clicks` possui `ON DELETE CASCADE` em `product_id`. Portanto, registros legados ou produtos fora de estoque **nunca devem ser deletados em massa** — eles são apenas pausados (`is_active = false`) para preservar 100% do histórico de cliques.
 
-### Forma 3: Sincronização & Auditoria Autônoma por Cron
-- **Localização**: `scripts/sync-affiliates.ts` (`npm run sync:affiliates`).
-- **Como Funciona**: Script executado periodicamente ou sob demanda para auditar todo o acervo:
-  1. Garante que todos os links da Amazon Brasil contenham obrigatoriamente a tag `aigameportal-20`.
-  2. Garante que produtos de lojas parceiras ainda não aprovadas (KaBuM! e Nuuvem) permaneçam estritamente inativos (`is_active = false`).
-  3. Gera relatório detalhado no terminal de métricas, produtos ativos/inativos e cliques auditados.
-- **Execução**:
-  ```bash
-  npm run sync:affiliates
-  ```
+### 7.3 Sincronização, Curadoria & Verificação via PA-API 5.0 (`scripts/sync-affiliates.ts`)
+- **`npm run curate:affiliates`** (`tsx scripts/sync-affiliates.ts --curate`):
+  1. Pausa automaticamente qualquer link `/s?k=`, título legado `(Edições e Acessórios)` ou ASIN morto (`DEAD_AMAZON_ASINS`), preservando cliques históricos.
+  2. Aplica/atualiza o catálogo curado verificado (`CURATED_AMAZON_PRODUCTS`) com URLs `/dp/<ASIN>?tag=aigameportal-20` e imagens oficiais `m.media-amazon.com`.
+- **`npm run sync:affiliates`** (`tsx scripts/sync-affiliates.ts`, executado diariamente via `.github/workflows/cron-sync-affiliates.yml`):
+  1. Audita e normaliza tags/URLs `/dp/<ASIN>`, garantindo que parceiros pendentes (`KaBuM!` e `Nuuvem`) e itens fora da regra permaneçam pausados.
+  2. Quando `AMAZON_PAAPI_ACCESS_KEY` e `AMAZON_PAAPI_SECRET_KEY` estiverem configurados, consulta a API oficial **Amazon PA-API 5.0 (`GetItems`)** com assinatura AWS SigV4 para verificar `Availability.Type === "Now"`, pausando automaticamente itens sem estoque e atualizando preço/imagem sem risco de bloqueio por CAPTCHA.
 
-### Forma 4: Portal Administrativo Visual (`/admin/afiliados`)
-- **Localização**: `app/admin/afiliados/` e `app/api/admin/`.
-- **Como Funciona**: Painel protegido exclusivamente para o gestor do portal:
-  - Exibição em tempo real de Total de Produtos, Produtos Ativos, Total de Cliques e Taxa de Ativação.
-  - Cards de Status das Lojas com tags e badges de ativação (Amazon Brasil ATIVO; KaBuM! e Nuuvem INATIVOS).
-  - Toggles instantâneos (Liga/Desliga) para ativar ou desativar qualquer produto com 1 clique.
-  - Modal para cadastrar novos produtos manualmente com estimativa de preço, loja, URL e palavras-chave.
-  - Exclusão rápida de itens descontinuados.
+### 7.4 Portal Administrativo Visual (`/admin/afiliados`)
+- Filtro padrão **"Curados Ativos (/dp/)"** separando o catálogo ativo dos registros legados pausados.
+- Badges indicando `ASIN: B0...` vs `Busca Genérica (Legado)` e bloqueio de reativação de URLs `/s?k=`.
+- Modal de **Cadastro** e **Edição Completa (`PUT /api/admin/affiliates`)** aceitando ASIN ou URL `/dp/`, com preview da URL canônica e botão direto *"Ver na Amazon"* para conferência rápida de estoque.
 
 ---
 
@@ -251,15 +240,14 @@ Disallow: /api/admin/
 
 ---
 
-## 10. Rota de Redirecionamento de Busca (`GET /api/out/search`)
+## 10. Rota de Salvaguarda de Busca (`GET /api/out/search`)
 
 - **URL**: `/api/out/search?q=...&category=...&postId=...`
-- **Finalidade**: Fallback resiliente para matérias sem produto cadastrado.
+- **Finalidade**: Salvaguarda exclusiva para links externos ou legados antigos (não utilizada na seleção normal de ofertas, que usa apenas produtos curados `/dp/<ASIN>`).
 - **Funcionamento**:
   1. Aplica o rate limit de 30 requisições por minuto por IP.
   2. Registra o clique analítico em `affiliate_clicks`.
-  3. Redireciona via **HTTP 307** para:
-     `https://www.amazon.com.br/s?k=[query]&tag=aigameportal-20`
+  3. Constrói a URL via `buildSafeAmazonSearchUrl()` forçando filtro de departamento (`i=videogames` ou `i=computers` para Hardware/PC) e ordenação por relevância (`s=exact-aware-popularity-rank`), redirecionando via **HTTP 307** com a tag `aigameportal-20`.
 
 ---
 

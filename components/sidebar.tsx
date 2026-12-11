@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Flame, TrendingUp, ArrowUpRight } from "lucide-react";
-import { Post, Category } from "@/types/database";
+import { Post, Category, AffiliateProduct } from "@/types/database";
 import { formatRelativeTime } from "@/lib/utils";
 import { AdBanner } from "@/components/AdBanner";
 import { NewsletterBox } from "@/components/NewsletterBox";
@@ -123,6 +123,7 @@ interface SidebarProps {
   categories: Category[];
   pulsePosts?: Post[];
   showAdBanner?: boolean;
+  featuredProduct?: AffiliateProduct | null;
 }
 
 export function Sidebar({
@@ -130,6 +131,7 @@ export function Sidebar({
   categories,
   pulsePosts,
   showAdBanner = true,
+  featuredProduct = null,
 }: SidebarProps) {
   const pulseItems = extractPulseItems(pulsePosts);
 
@@ -250,7 +252,7 @@ export function Sidebar({
       {/* 6. Banner Publicitário Fixo na Barra Lateral */}
       {showAdBanner && (
         <div className="pt-2">
-          <AdBanner format="sidebar-sticky" />
+          <AdBanner format="sidebar-sticky" fallbackProduct={featuredProduct} />
         </div>
       )}
     </aside>

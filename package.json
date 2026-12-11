@@ -9,6 +9,7 @@
     "lint": "next lint",
     "sync:news": "tsx scripts/sync-news.ts",
     "sync:affiliates": "tsx scripts/sync-affiliates.ts",
+    "curate:affiliates": "tsx scripts/sync-affiliates.ts --curate",
     "newsletter:send": "tsx scripts/send-weekly-newsletter.ts",
     "deals:discord": "tsx scripts/discord-bot.ts"
   },

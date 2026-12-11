@@ -127,9 +127,43 @@ export default async function GameHubPage({ params }: GameHubPageProps) {
     return kwMatches || titleMatches;
   });
 
-  // Se não encontrar produtos específicos do jogo, exibir recomendações de hardware/consoles da plataforma
+  // Se não encontrar produtos específicos do jogo, filtrar por afinidade com as plataformas do hub
+  const platformsJoined = (hub.platforms || []).join(" ").toLowerCase();
+  const platformMatchedAffiliates = allAffiliates.filter((prod) => {
+    const text = `${prod.title} ${prod.keywords.join(" ")} ${prod.category}`.toLowerCase();
+    if (
+      (platformsJoined.includes("playstation") || platformsJoined.includes("ps5") || platformsJoined.includes("ps4")) &&
+      (text.includes("playstation") || text.includes("ps5") || text.includes("dualsense"))
+    ) {
+      return true;
+    }
+    if (
+      (platformsJoined.includes("nintendo") || platformsJoined.includes("switch")) &&
+      (text.includes("nintendo") || text.includes("switch") || text.includes("eshop"))
+    ) {
+      return true;
+    }
+    if (
+      platformsJoined.includes("xbox") &&
+      (text.includes("xbox") || text.includes("game pass"))
+    ) {
+      return true;
+    }
+    if (
+      platformsJoined.includes("pc") &&
+      (prod.category === "PC" || prod.category === "Hardware" || prod.category === "Acessórios")
+    ) {
+      return true;
+    }
+    return false;
+  });
+
   const relevantProducts: AffiliateProduct[] =
-    matchedAffiliates.length > 0 ? matchedAffiliates.slice(0, 4) : allAffiliates.slice(0, 4);
+    matchedAffiliates.length > 0
+      ? matchedAffiliates.slice(0, 4)
+      : platformMatchedAffiliates.length > 0
+      ? platformMatchedAffiliates.slice(0, 4)
+      : allAffiliates.slice(0, 4);
 
   // 3. Schema.org VideoGame + BreadcrumbList
   const videoGameSchema: Record<string, any> = {
@@ -561,7 +595,7 @@ export default async function GameHubPage({ params }: GameHubPageProps) {
                   return (
                     <a
                       key={product.id}
-                      href={product.affiliate_url}
+                      href={`/api/out/${encodeURIComponent(product.id)}`}
                       target="_blank"
                       rel="sponsored nofollow"
                       className="group flex items-center gap-3 p-3 rounded-xl bg-white dark:bg-gamer-850 border border-zinc-200/80 dark:border-gamer-700 hover:border-brand-purple transition-all duration-200 hover:shadow-md"

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { recordAffiliateClick } from "@/lib/data/affiliates";
 import { rateLimit, createRateLimitResponse } from "@/lib/utils/rate-limit";
+import { buildSafeAmazonSearchUrl } from "@/lib/services/affiliate-curation";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,7 @@ export async function GET(request: NextRequest) {
 
   const searchParams = request.nextUrl.searchParams;
   const rawQuery = searchParams.get("q") || "Jogos PS5 Xbox Nintendo PC";
+  const category = searchParams.get("category") || undefined;
   const postId = searchParams.get("postId");
   const directRef = searchParams.get("ref");
   const headerReferer = request.headers.get("referer");
@@ -37,9 +39,8 @@ export async function GET(request: NextRequest) {
   const referrer = directRef || headerReferer || "";
 
   const amazonTag = process.env.NEXT_PUBLIC_AMAZON_AFFILIATE_TAG || "aigameportal-20";
-  const cleanQuery = rawQuery.replace(/[^\w\s-]/gi, "").trim().slice(0, 100) || "Games";
-  const encodedQuery = encodeURIComponent(cleanQuery);
-  const targetUrl = `https://www.amazon.com.br/s?k=${encodedQuery}&tag=${amazonTag}`;
+  const cleanQuery = rawQuery.replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "Games";
+  const targetUrl = buildSafeAmazonSearchUrl(cleanQuery, category, amazonTag);
 
   // Registro assíncrono do clique de busca inteligente
   recordAffiliateClick({

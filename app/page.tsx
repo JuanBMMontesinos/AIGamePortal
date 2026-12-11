@@ -1,5 +1,6 @@
 import { Metadata } from "next";
 import { getPaginatedLatestPosts, getTrendingPosts, getCategories } from "@/lib/data/api";
+import { getActiveAffiliateProducts, getFeaturedSidebarProduct } from "@/lib/data/affiliates";
 import { HeroFeatured } from "@/components/hero-featured";
 import { NewsCard } from "@/components/news-card";
 import { Sidebar } from "@/components/sidebar";
@@ -48,11 +49,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const pageParam = parseInt(resolvedSearchParams?.page || "1", 10);
   const currentPage = isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
 
-  const [{ posts, totalPages }, trendingPosts, categories] = await Promise.all([
+  const [{ posts, totalPages }, trendingPosts, categories, affiliateProducts] = await Promise.all([
     getPaginatedLatestPosts(currentPage, 10),
     getTrendingPosts(5),
     getCategories(),
+    getActiveAffiliateProducts(),
   ]);
+
+  const featuredSidebarProduct = getFeaturedSidebarProduct(affiliateProducts);
 
   const isFirstPage = currentPage === 1;
   const heroPost = isFirstPage && posts.length > 0 ? posts[0] : null;
@@ -124,6 +128,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             trendingPosts={trendingPosts}
             categories={categories}
             pulsePosts={posts}
+            featuredProduct={featuredSidebarProduct}
           />
         </div>
       </div>

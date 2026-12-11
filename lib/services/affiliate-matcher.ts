@@ -1,4 +1,5 @@
 import { AffiliateProduct } from "@/types/database";
+import { isCuratedProductEligible } from "@/lib/services/affiliate-curation";
 
 export interface AffiliateMatchResult {
   processedContent: string;
@@ -46,9 +47,9 @@ export function injectAffiliateLinks(
     };
   }
 
-  // Filtrar apenas produtos ativos com affiliate_url válida
+  // Filtrar apenas produtos ativos, curados e com link direto /dp/<ASIN>
   const activeProducts = products.filter(
-    (p) => p.is_active && p.affiliate_url && p.keywords && p.keywords.length > 0
+    (p) => isCuratedProductEligible(p) && p.keywords && p.keywords.length > 0
   );
 
   if (activeProducts.length === 0) {

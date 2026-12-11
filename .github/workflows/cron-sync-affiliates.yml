@@ -1,0 +1,46 @@
+name: Auditoria & Curadoria de Afiliados (Cron)
+
+on:
+  schedule:
+    # Executa diariamente às 06:00 UTC (03:00 BRT)
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/cron-sync-affiliates.yml'
+      - 'scripts/sync-affiliates.ts'
+      - 'lib/services/affiliate-curation.ts'
+
+concurrency:
+  group: sync-affiliates-audit
+  cancel-in-progress: false
+
+jobs:
+  sync-affiliates:
+    name: Auditar Links & Estoque de Afiliados
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout do Repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js v22 com Cache NPM
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Instalar Dependências
+        run: npm ci
+
+      - name: Executar Auditoria de Afiliados
+        run: npm run sync:affiliates
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEXT_PUBLIC_AMAZON_AFFILIATE_TAG: ${{ secrets.NEXT_PUBLIC_AMAZON_AFFILIATE_TAG }}
+          AMAZON_PAAPI_ACCESS_KEY: ${{ secrets.AMAZON_PAAPI_ACCESS_KEY }}
+          AMAZON_PAAPI_SECRET_KEY: ${{ secrets.AMAZON_PAAPI_SECRET_KEY }}

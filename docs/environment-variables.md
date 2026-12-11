@@ -22,7 +22,9 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 | `TWITTER_API_SECRET` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Consumer API Secret Key correspondente no Developer Portal do X. | `eXamPleApiSecret456...` |
 | `TWITTER_ACCESS_TOKEN` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | User Access Token gerado com permissões de 'Read and Write' na API v2. | `12345678-eXamPleToken...` |
 | `TWITTER_ACCESS_SECRET`| **Privado** (Pipeline / Script) | Opcional (Fase 2) | User Access Token Secret associado para assinatura OAuth 1.0a. | `eXamPleAccessSecret789...` |
-| `NEXT_PUBLIC_AMAZON_AFFILIATE_TAG` | Público (Browser & Server) | Sim (Fase 3) | Tag oficial de parceiro associado da Amazon Brasil para links de afiliados e auto-cadastro. | `aigameportal-20` |
+| `NEXT_PUBLIC_AMAZON_AFFILIATE_TAG` | Público (Browser & Server) | Sim (Fase 3) | Tag oficial de parceiro associado da Amazon Brasil aplicada nos links curados `/dp/<ASIN>`. | `aigameportal-20` |
+| `AMAZON_PAAPI_ACCESS_KEY` | **Privado** (Pipeline / Script) | Opcional (Fase 3) | Access Key da Amazon PA-API 5.0 para verificação diária automática de estoque e preço via `sync:affiliates`. | `AKIA...` |
+| `AMAZON_PAAPI_SECRET_KEY` | **Privado** (Pipeline / Script) | Opcional (Fase 3) | Secret Key da Amazon PA-API 5.0 usada na assinatura AWS SigV4 das requisições `GetItems`. | `wJalrXUtnFEMI...` |
 | `ADMIN_SECRET_KEY` | **Privado** (Servidor / Admin) | Sim (Fase 3) | Senha/chave mestra exigida para login no painel `/admin/afiliados` e endpoints administrativos. | `aigameportal_admin_2026` |
 | `NEXT_PUBLIC_ADSENSE_CLIENT_ID` | Público (Browser & Server) | Opcional (Fase 3) | ID da conta do Google AdSense (`ca-pub-XXXXXXXXXXXXXXXX`). Se omitido, ativa o Fallback Inteligente. | `ca-pub-1234567890123456` |
 | `NEXT_PUBLIC_ADSENSE_SLOT_TOP` | Público (Browser & Server) | Opcional (Fase 3) | ID do slot de anúncio AdSense para o banner superior horizontal (`in-article-top`). | `1234567890` |
@@ -105,9 +107,17 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 ---
 
 ### 2.8 `NEXT_PUBLIC_AMAZON_AFFILIATE_TAG` (Fase 3)
-- **Utilizada em**: [lib/data/affiliates.ts](file:///d:/IAProjects/AIGamePortal/lib/data/affiliates.ts), [scripts/sync-news.ts](file:///d:/IAProjects/AIGamePortal/scripts/sync-news.ts) e [scripts/sync-affiliates.ts](file:///d:/IAProjects/AIGamePortal/scripts/sync-affiliates.ts).
-- **Finalidade**: Define a tag oficial de parceiro associado da Amazon Brasil inserida em todos os links contextuais, no auto-cadastro de produtos por IA e no Smart Search Fallback (`https://www.amazon.com.br/s?k=...&tag=...`).
+- **Utilizada em**: [lib/services/affiliate-curation.ts](file:///H:/IAProjects/AIGamePortal/lib/services/affiliate-curation.ts), [lib/data/affiliates.ts](file:///H:/IAProjects/AIGamePortal/lib/data/affiliates.ts) e [scripts/sync-affiliates.ts](file:///H:/IAProjects/AIGamePortal/scripts/sync-affiliates.ts).
+- **Finalidade**: Define a tag oficial de parceiro associado da Amazon Brasil normalizada em todos os links diretos `/dp/<ASIN>?tag=...` do catálogo curado e na salvaguarda de busca filtrada por departamento (`/api/out/search`).
 - **Valor padrão**: `aigameportal-20`.
+
+### 2.8.1 `AMAZON_PAAPI_ACCESS_KEY` & `AMAZON_PAAPI_SECRET_KEY` (Fase 3 - Opcional)
+- **Utilizadas em**: [scripts/sync-affiliates.ts](file:///H:/IAProjects/AIGamePortal/scripts/sync-affiliates.ts) e [.github/workflows/cron-sync-affiliates.yml](file:///H:/IAProjects/AIGamePortal/.github/workflows/cron-sync-affiliates.yml).
+- **Finalidade**: Habilitam a consulta diária oficial via **Amazon Product Advertising API (PA-API 5.0)** (`GetItems` com assinatura AWS SigV4) para checar disponibilidade de estoque (`Availability.Type === "Now"`), pausar produtos esgotados automaticamente e atualizar preço/imagem sem bloqueios por CAPTCHA.
+- **Como Obter**:
+  1. Acesse a Central de Associados ([associados.amazon.com.br](https://associados.amazon.com.br/)) como titular principal da conta aprovada (exige o volume mínimo de vendas qualificadas recentes definido pela Amazon).
+  2. No menu **Ferramentas**, abra **API de Divulgação de Produtos** (*Product Advertising API*) e clique em **Adicionar Credenciais**.
+  3. Copie e armazene a `Access Key` e a `Secret Key` (exibida apenas uma vez) no `.env.local` e nos **Secrets** do GitHub Actions.
 
 ---
 
@@ -170,6 +180,8 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
    - `REVALIDATE_SECRET`
    - `NEXT_PUBLIC_SITE_URL`
    - `NEXT_PUBLIC_AMAZON_AFFILIATE_TAG`
+   - *(Opcional - Fase 3)* `AMAZON_PAAPI_ACCESS_KEY`
+   - *(Opcional - Fase 3)* `AMAZON_PAAPI_SECRET_KEY`
    - `ADMIN_SECRET_KEY`
    - `DISCORD_WEBHOOK_FREE_GAMES` (Fase 4)
    - `DISCORD_WEBHOOK_NEWS` (Fase 4)

@@ -155,11 +155,18 @@ export default async function PostPage({ params }: PostPageProps) {
     { postId: post.id, maxLinks: 3 }
   );
 
-  // Seleciona a oferta mais relevante para o card ao final da matéria
+  // Seleciona ofertas curadas e distintas para evitar repetição do mesmo card nos 4 slots
   const dealProduct =
     matchedProducts.length > 0
       ? matchedProducts[0]
       : findBestAffiliateDeal(post, affiliateProducts);
+
+  const secondaryDealProduct =
+    (matchedProducts.length > 1 ? matchedProducts[1] : null) ||
+    findBestAffiliateDeal(post, affiliateProducts, {
+      excludeIds: dealProduct ? [dealProduct.id] : [],
+    }) ||
+    dealProduct;
 
   // Schema.org Structured Data (NewsArticle + BreadcrumbList)
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.com").replace(/\/+$/, "");
@@ -377,7 +384,7 @@ export default async function PostPage({ params }: PostPageProps) {
 
           {/* SLOT 1: Banner Horizontal de Topo (in-article-top: 728x90 desktop / 300x250 mobile) */}
           <div className="my-6">
-            <AdBanner format="in-article-top" fallbackProduct={dealProduct} />
+            <AdBanner format="in-article-top" fallbackProduct={secondaryDealProduct} />
           </div>
 
           {/* Ficha Técnica do Jogo */}
@@ -476,7 +483,7 @@ export default async function PostPage({ params }: PostPageProps) {
 
           {/* 3. Banner Fixo Skyscraper (Doca suavemente no topo durante a rolagem do artigo) */}
           <div className="sticky top-24 pt-2">
-            <AdBanner format="sidebar-sticky" fallbackProduct={dealProduct} />
+            <AdBanner format="sidebar-sticky" fallbackProduct={secondaryDealProduct} />
           </div>
         </aside>
       </div>
