@@ -43,13 +43,16 @@ flowchart TD
 
 ---
 
-### 1.2 Regras Estritas em `remotePatterns` (Next.js 15)
+### 1.2 Regras Estritas em `remotePatterns` e `unoptimized: true` (Next.js 15)
 
-O Next.js 15 estabelece um **limite máximo de 50 elementos** no array `images.remotePatterns`. Para comportar todas as fontes de notícias, lojas e parceiros sem estourar o limite da engine, consolidamos os hosts autorizados com padrões curinga pontuais (`*.dominio.com`):
+O Next.js 15 estabelece um **limite máximo de 50 elementos** no array `images.remotePatterns`. Para comportar todas as fontes de notícias, lojas e parceiros sem estourar o limite da engine, consolidamos os hosts autorizados com padrões curinga pontuais (`*.dominio.com`).
+
+Além disso, `images.unoptimized: true` foi ativado globalmente para desabilitar o proxy `/_next/image` da Vercel e evitar bloqueios por cota do plano Hobby (`HTTP 402 Payment Required`) sem custo adicional. As imagens passam a ser carregadas diretamente das CDNs de origem no navegador, mantendo como defesa em profundidade a lista estrita `img-src` na Content Security Policy (incluindo domínios raiz como `nintendoeverything.com`, `pcgamer.com`, `videogameschronicle.com`, `rockpapershotgun.com`, `destructoid.com`, `gamespress.com` e `gamerpower.com`), além de `remotePatterns` e `isAllowedImageHost`.
 
 ```ts
 // next.config.ts (Hardened)
 images: {
+  unoptimized: true,
   formats: ["image/avif", "image/webp"],
   minimumCacheTTL: 86400, // 24h de cache para assets estáticos
   remotePatterns: [
@@ -106,6 +109,8 @@ images: {
     { protocol: "https", hostname: "*.redd.it" },
     { protocol: "https", hostname: "gamespress.com" },
     { protocol: "https", hostname: "*.gamespress.com" },
+    { protocol: "https", hostname: "gamerpower.com" },
+    { protocol: "https", hostname: "*.gamerpower.com" },
   ],
 }
 ```

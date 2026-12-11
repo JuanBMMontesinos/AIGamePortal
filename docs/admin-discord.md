@@ -74,7 +74,7 @@ Permite homologar os canais do Discord em tempo real sem depender de novas notí
 ### 3.4 Histórico e Auditoria de Ofertas
 
 - Tabela interativa com busca em tempo real por título do jogo ou plataforma.
-- Exibe miniatura da capa, título, ID da promoção no GamerPower, plataforma (Steam, Epic, etc.), valor original e data do envio.
+- Exibe miniatura da capa, título, ID da promoção no GamerPower, plataforma (Steam, Epic, etc.), valor original e data do envio. (As miniaturas do GamerPower — `gamerpower.com` / `*.gamerpower.com` — são autorizadas explicitamente na diretiva `img-src` da CSP e em `images.remotePatterns` no `next.config.ts`.)
 - Link direto para abertura da oferta original na loja.
 - Paginação com 15 itens por página.
 

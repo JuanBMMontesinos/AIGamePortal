@@ -164,10 +164,10 @@ O workflow [`.github/workflows/cron-weekly-newsletter.yml`](../.github/workflows
 - **Disparo Manual**: Ativado via `workflow_dispatch` com opções de marcar `dry_run` e fornecer `test_email`.
 - **Segredos Obrigatórios no GitHub (`Settings > Secrets and variables > Actions`)**:
   - `RESEND_API_KEY`: Chave de API gerada no painel da Resend.
-  - `RESEND_FROM_EMAIL`: E-mail remetente autenticado (ex: `AIGamePortal <newsletter@seudominio.com>` ou `AIGamePortal <onboarding@resend.dev>`).
+  - `RESEND_FROM_EMAIL`: E-mail remetente autenticado (ex: `Made By AI Games <newsletter@madebyai.work>` ou `AIGamePortal <onboarding@resend.dev>`).
   - `SUPABASE_URL`: URL do projeto Supabase.
   - `SUPABASE_SERVICE_ROLE_KEY`: Chave de serviço para bypass de RLS na leitura de inscritos.
-  - `NEXT_PUBLIC_SITE_URL`: Domínio público do portal (ex: `https://aigameportal.com`).
+  - `NEXT_PUBLIC_SITE_URL`: Domínio público do portal (ex: `https://madebyai.work`).
 
 ---
 

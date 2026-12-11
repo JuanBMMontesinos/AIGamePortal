@@ -48,7 +48,7 @@ ON CONFLICT (id) DO NOTHING;
 
 ### 2.2 Diagnóstico de Conexão com o Resend
 - Verifica automaticamente se a variável `RESEND_API_KEY` está configurada no ambiente e se possui o formato oficial (`re_...`).
-- Exibe o e-mail de remetente configurado (`RESEND_FROM_EMAIL`).
+- Exibe o e-mail de remetente configurado (`RESEND_FROM_EMAIL`). O domínio verificado no Resend é **`madebyai.work`** (fallback padrão: `Made By AI Games <newsletter@madebyai.work>`); em produção, o valor definido em `RESEND_FROM_EMAIL` nas Environment Variables da Vercel e nos Secrets do GitHub Actions tem precedência sobre o fallback e o registro `newsletter_settings`.
 
 ### 2.3 Métricas & KPIs em Tempo Real
 - **Assinantes Ativos**: Quantidade de e-mails que receberão a próxima edição.
