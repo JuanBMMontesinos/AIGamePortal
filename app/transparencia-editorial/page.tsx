@@ -1,5 +1,6 @@
 import { Metadata } from "next";
 import Link from "next/link";
+import { getSiteUrl } from "@/lib/utils";
 import {
   ShieldCheck,
   Cpu,
@@ -13,10 +14,25 @@ import {
   Search,
 } from "lucide-react";
 
+const siteUrl = getSiteUrl();
+
 export const metadata: Metadata = {
   title: "Transparência Editorial & Governança de IA",
   description:
     "Conheça as diretrizes éticas, a política anti-alucinação e o funcionamento do pipeline autônomo de inteligência artificial do Made By AI Games.",
+  alternates: {
+    canonical: `${siteUrl}/transparencia-editorial`,
+  },
+  openGraph: {
+    type: "website",
+    locale: "pt_BR",
+    title: "Transparência Editorial & Governança de IA | Made By AI Games",
+    description:
+      "Diretrizes éticas, política anti-alucinação e funcionamento do pipeline editorial de IA do Made By AI Games.",
+    url: `${siteUrl}/transparencia-editorial`,
+    siteName: "Made By AI Games",
+    images: [{ url: `${siteUrl}/og-image.png`, width: 1200, height: 630, alt: "Transparência Editorial Made By AI Games" }],
+  },
 };
 
 export default function EditorialTransparencyPage() {

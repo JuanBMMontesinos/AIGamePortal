@@ -3,7 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Gamepad2, Sparkles, Calendar, Layers, ShieldCheck, ChevronRight, Award } from "lucide-react";
 import { getGameHubs, getLatestPosts } from "@/lib/data/api";
-import { isValidImageUrl } from "@/lib/utils";
+import { getSiteUrl, isValidImageUrl } from "@/lib/utils";
 
 export const revalidate = 3600; // ISR revalidate fallback a cada 1 hora
 
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   description:
     "Explore as centrais permanentes das maiores franquias do mundo dos games. Notícias em tempo real, fichas técnicas, datas de lançamento, notas Metacritic e onde comprar os melhores jogos.",
   alternates: {
-    canonical: `${(process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.com").replace(/\/+$/, "")}/jogos`,
+    canonical: `${getSiteUrl()}/jogos`,
   },
   openGraph: {
     title: "Centrais de Jogos & Franquias • Hubs Permanentes | Made By AI Games",
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
 export default async function JogosPage() {
   const hubs = await getGameHubs();
   const allPosts = await getLatestPosts(50);
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.com").replace(/\/+$/, "");
+  const siteUrl = getSiteUrl();
 
   // Schema.org BreadcrumbList
   const breadcrumbJsonLd = {

@@ -9,6 +9,7 @@ import {
 } from "@/lib/data/api";
 import { NewsCard } from "@/components/news-card";
 import { Pagination } from "@/components/pagination";
+import { getSiteUrl } from "@/lib/utils";
 
 export const revalidate = 1800; // 30 minutos (1800s) para Edge Caching Cloudflare/Vercel
 
@@ -44,23 +45,61 @@ export async function generateMetadata({
   const resolvedSearchParams = await searchParams;
   const pageParam = parseInt(resolvedSearchParams?.page || "1", 10);
   const currentPage = isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.com").replace(/\/+$/, "");
+  const siteUrl = getSiteUrl();
 
   if (currentPage > 1) {
+    const title = `${category.name} • Notícias e Lançamentos (Página ${currentPage}) | Made By AI Games`;
+    const description = `Acompanhe as notícias de ${category.name} na página ${currentPage} com curadoria e resumos em tempo real no Made By AI Games.`;
+    const canonical = `${siteUrl}/categoria/${category.slug}?page=${currentPage}`;
+
     return {
-      title: `${category.name} • Notícias e Lançamentos (Página ${currentPage}) | Made By AI Games`,
-      description: `Acompanhe as notícias de ${category.name} na página ${currentPage} com curadoria e resumos em tempo real no Made By AI Games.`,
+      title,
+      description,
       alternates: {
-        canonical: `${siteUrl}/categoria/${category.slug}?page=${currentPage}`,
+        canonical,
+      },
+      openGraph: {
+        type: "website",
+        locale: "pt_BR",
+        title,
+        description,
+        url: canonical,
+        siteName: "Made By AI Games",
+        images: [{ url: `${siteUrl}/og-image.png`, width: 1200, height: 630, alt: category.name }],
+      },
+      twitter: {
+        card: "summary_large_image",
+        title,
+        description,
+        images: [`${siteUrl}/og-image.png`],
       },
     };
   }
 
+  const title = `${category.name} • Notícias e Lançamentos | Made By AI Games`;
+  const description = `Acompanhe as últimas notícias, análises e novidades de ${category.name} com curadoria e resumos em tempo real no Made By AI Games.`;
+  const canonical = `${siteUrl}/categoria/${category.slug}`;
+
   return {
-    title: `${category.name} • Notícias e Lançamentos | Made By AI Games`,
-    description: `Acompanhe as últimas notícias, análises e novidades de ${category.name} com curadoria e resumos em tempo real no Made By AI Games.`,
+    title,
+    description,
     alternates: {
-      canonical: `${siteUrl}/categoria/${category.slug}`,
+      canonical,
+    },
+    openGraph: {
+      type: "website",
+      locale: "pt_BR",
+      title,
+      description,
+      url: canonical,
+      siteName: "Made By AI Games",
+      images: [{ url: `${siteUrl}/og-image.png`, width: 1200, height: 630, alt: category.name }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [`${siteUrl}/og-image.png`],
     },
   };
 }

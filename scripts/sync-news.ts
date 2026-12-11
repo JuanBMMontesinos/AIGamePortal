@@ -27,7 +27,7 @@ import { publishToSocialNetworks } from "../lib/services/social-publisher";
 import { matchOrSuggestGameHub } from "../lib/services/hub-matcher";
 import { sendDiscordNewsAlert } from "../lib/services/discord-notifier";
 import { enrichGameMetadata } from "../lib/services/game-enricher";
-import { isValidImageUrl, isAllowedImageHost } from "../lib/utils";
+import { getSiteUrl, isValidImageUrl, isAllowedImageHost } from "../lib/utils";
 import { logAITask, logAISuccess, logAIFailure } from "../lib/services/logger";
 
 // ============================================================================
@@ -197,6 +197,9 @@ Sua missão é atuar como um jornalista gamer profissional de elite, transforman
   - Idioma: Português do Brasil (pt-BR), com pontuação impecável e vocabulário fluido.
   - Banimento de Clichês de IA: NUNCA use frases batidas como "No vibrante mundo dos games", "Em um anúncio que abalou as estruturas", "Mergulhe de cabeça nesta jornada", "É crucial notar", "Em suma" ou "Vale ressaltar". Escreva como um redator humano experiente de veículos como IGN, Eurogamer, Voxel ou The Verge.
 
+- VALOR AGREGADO PARA O PÚBLICO BRASILEIRO (E-E-A-T & HELPUL CONTENT):
+  Sempre entregue contexto útil em português do Brasil além do fato bruto: mencione o impacto para jogadores no Brasil (PS Store Brasil, Xbox Brasil, Steam BR, Nintendo eShop BR ou Nuuvem quando aplicável), destaque suporte a legendas/dublagem em PT-BR se citado na fonte, converta mentalmente horários para o fuso de Brasília (BRT) quando houver horário oficial de lançamento/evento, e quando a fonte citar preço apenas em USD/EUR, apresente o valor oficial da fonte e contextualize a expectativa para o mercado brasileiro sem inventar preço oficial em reais não confirmado. Mantenha sempre o crédito e link claro para a fonte original.
+
 - ESTRUTURAÇÃO DO CORPO EM MARKDOWN (campo 'content'):
   - Divida a matéria em seções utilizando cabeçalhos semânticos H2 (##) e H3 (###). NUNCA utilize H1 no corpo (o título já é o H1 da página).
   - Crie entre 4 e 7 parágrafos robustos, divididos em subtítulos temáticos atraentes.
@@ -248,7 +251,7 @@ Você deve atuar com o rigor de um editor-chefe de checagem de fatos, analisando
 4. FORMATO DE SAÍDA EXCLUSIVO (STRICT JSON)
 ======================================================================
 Você DEVE responder UNICAMENTE com um objeto JSON válido correspondente ao schema solicitado.
-- 'title': Máximo 75 caracteres, forte gancho jornalístico sem clickbait enganoso e com cautela em rumores.
+- 'title': Título otimizado para Google Discover, direto e curioso, entre 55 e 70 caracteres (máximo absoluto de 72), sem clickbait mentiroso e com cautela em rumores. PROIBIDO iniciar com prefixos/rótulos como "RUMOR:", "VAZAMENTO:", "LEAK:", "OFICIAL:", "URGENTE:" ou "[RUMOR]" — o selo visual já é exibido na interface.
 - 'slug': Minúsculo, apenas a-z, números e hifens simples (ex: 'diablo-5-anuncio-oficial-blizzcon-2026').
 - 'tldr': Array de exatamente 3 a 4 strings curtas com os fatos principais.
 - 'excerpt': String persuasiva de 140 a 160 caracteres para meta description.
@@ -311,6 +314,20 @@ function slugify(text: string): string {
 }
 
 /**
+ * Remove prefixos de rótulo editorial (ex: "RUMOR:", "VAZAMENTO:", "[RUMOR] -")
+ * para manter o título limpo e compatível com Google Discover.
+ */
+export function sanitizeDiscoverTitle(title: string): string {
+  const cleaned = (title || "")
+    .replace(/^(?:\[?\s*(?:rumor|vazamento|leak|oficial|urgente|breaking|exclusivo)\s*\]?\s*[:\-–—]\s*)+/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!cleaned) return "Notícia Gamer";
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
+/**
  * Extrai o timestamp de publicação de um item RSS para ordenação (mais recente primeiro)
  */
 function getFeedItemTimestamp(item: { isoDate?: string; pubDate?: string }): number {
@@ -349,25 +366,143 @@ function cleanHtmlText(html: string): string {
 }
 
 /**
- * Extrai URL de campos complexos de mídia RSS (media:content, media:thumbnail)
+ * Extrai URL e largura opcional de campos complexos de mídia RSS (media:content, media:thumbnail)
  */
-function extractMediaUrl(media: any): string | null {
-  if (!media) return null;
-  if (typeof media === "string" && isValidImageUrl(media)) return media;
+function extractMediaInfo(media: any): { url: string | null; width: number | null } {
+  if (!media) return { url: null, width: null };
+  if (typeof media === "string" && isValidImageUrl(media)) {
+    return { url: media, width: null };
+  }
   if (Array.isArray(media)) {
     for (const m of media) {
-      const found = extractMediaUrl(m);
-      if (found) return found;
+      const found = extractMediaInfo(m);
+      if (found.url) return found;
     }
-    return null;
+    return { url: null, width: null };
   }
+  const rawWidth = Number(media?.$?.width ?? media?.width);
+  const width = Number.isFinite(rawWidth) && rawWidth > 0 ? rawWidth : null;
   if (media.$ && media.$.url && isValidImageUrl(media.$.url)) {
-    return media.$.url;
+    return { url: media.$.url, width };
   }
   if (media.url && isValidImageUrl(media.url)) {
-    return media.url;
+    return { url: media.url, width };
   }
+  return { url: null, width: null };
+}
+
+/**
+ * Detecta heurísticas de URLs que costumam apontar para logos, ícones, avatares ou thumbnails pequenas (< 1200px)
+ */
+function isLikelyLowResOrLogoUrl(url: string): boolean {
+  const lower = url.toLowerCase();
+  if (/(\/|_|-)(logo|favicon|avatar|icon|badge|thumb|thumbnail)(\/|_|-|\.)/i.test(lower)) {
+    return true;
+  }
+  const wpDimMatch = lower.match(/-(\d{2,4})x(\d{2,4})\.(?:jpe?g|png|webp)(?:\?.*)?$/i);
+  if (wpDimMatch && Number(wpDimMatch[1]) < 1200) {
+    return true;
+  }
+  try {
+    const parsed = new URL(url);
+    const widthParam = Number(
+      parsed.searchParams.get("w") ||
+      parsed.searchParams.get("width") ||
+      parsed.searchParams.get("resize")
+    );
+    if (Number.isFinite(widthParam) && widthParam > 0 && widthParam < 1200) {
+      return true;
+    }
+  } catch {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Lê a largura (em pixels) dos cabeçalhos PNG, JPEG ou WebP em um buffer parcial
+ */
+function extractImageWidthFromBuffer(buf: Buffer): number | null {
+  if (buf.length < 24) return null;
+
+  // PNG: assinatura 89 50 4E 47, IHDR width nos bytes 16..19
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+    return buf.readUInt32BE(16);
+  }
+
+  // WebP: RIFF....WEBP
+  if (
+    buf.toString("ascii", 0, 4) === "RIFF" &&
+    buf.toString("ascii", 8, 12) === "WEBP" &&
+    buf.length >= 30
+  ) {
+    const chunk = buf.toString("ascii", 12, 16);
+    if (chunk === "VP8 " && buf.length >= 30) {
+      return buf.readUInt16LE(26) & 0x3fff;
+    }
+    if (chunk === "VP8L" && buf.length >= 25) {
+      const b0 = buf[21];
+      const b1 = buf[22];
+      return 1 + (((b1 & 0x3f) << 8) | b0);
+    }
+    if (chunk === "VP8X" && buf.length >= 27) {
+      return 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16));
+    }
+  }
+
+  // JPEG: FF D8 ... SOF0..SOF3 / SOF5..SOF7 / SOF9..SOF11
+  if (buf[0] === 0xff && buf[1] === 0xd8) {
+    let offset = 2;
+    while (offset + 8 < buf.length) {
+      if (buf[offset] !== 0xff) {
+        offset++;
+        continue;
+      }
+      const marker = buf[offset + 1];
+      if (marker === 0xd8 || marker === 0xd9 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+        offset += 2;
+        continue;
+      }
+      const segLength = buf.readUInt16BE(offset + 2);
+      if (
+        (marker >= 0xc0 && marker <= 0xc3) ||
+        (marker >= 0xc5 && marker <= 0xc7) ||
+        (marker >= 0xc9 && marker <= 0xcb) ||
+        (marker >= 0xcd && marker <= 0xcf)
+      ) {
+        if (offset + 8 < buf.length) {
+          return buf.readUInt16BE(offset + 7);
+        }
+        return null;
+      }
+      if (segLength < 2) break;
+      offset += 2 + segLength;
+    }
+  }
+
   return null;
+}
+
+/**
+ * Inspeciona cabeçalhos da imagem remota (Range 0-64KB) para verificar largura real (>= 1200px para Discover)
+ */
+async function probeImageWidth(url: string): Promise<number | null> {
+  try {
+    const res = await fetch(url, {
+      headers: {
+        Range: "bytes=0-65535",
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+      },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok && res.status !== 206) return null;
+    const arrayBuffer = await res.arrayBuffer();
+    const buf = Buffer.from(arrayBuffer);
+    return extractImageWidthFromBuffer(buf);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -429,58 +564,73 @@ async function scrapeArticle(item: Parser.Item, feedConfig: FeedConfig): Promise
     }
   }
 
-  // 1. Tentar obter imagem das tags media:content ou media:thumbnail (Nintendo Everything, IGN, PC Gamer)
-  const mediaContentUrl = extractMediaUrl(rawItem.mediaContent || rawItem["media:content"]);
-  const mediaThumbnailUrl = extractMediaUrl(rawItem.mediaThumbnail || rawItem["media:thumbnail"]);
-
-  if (mediaContentUrl) {
-    imageUrl = mediaContentUrl;
-  } else if (mediaThumbnailUrl) {
-    imageUrl = mediaThumbnailUrl;
-  }
-
-  // 2. Tentar obter imagem de tag enclosure (rejeitando arquivos de áudio/podcast como .mp3)
-  if (!imageUrl && item.enclosure && item.enclosure.url) {
-    const isAudio = item.enclosure.type?.toLowerCase().includes("audio");
-    if (!isAudio && isValidImageUrl(item.enclosure.url)) {
-      imageUrl = item.enclosure.url;
+  const coverCandidates: string[] = [];
+  const addCandidate = (candidate?: string | null) => {
+    if (!candidate) return;
+    const trimmed = candidate.trim();
+    if (!isValidImageUrl(trimmed) || isLikelyLowResOrLogoUrl(trimmed)) return;
+    if (!coverCandidates.includes(trimmed)) {
+      coverCandidates.push(trimmed);
     }
-  }
+  };
 
-  // 3. Para feeds sem media:content (como PlayStation Blog), buscar diretamente a capa OpenGraph na página
-  // A capa OpenGraph é a imagem destacada oficial em alta resolução (1080p), superior a imagens inline
-  if (!imageUrl && url) {
+  // 1. Prioridade máxima: capa OpenGraph oficial (normalmente 1200px+ hero editorial)
+  if (url) {
     const ogImg = await fetchOgImage(url);
-    if (ogImg) {
-      imageUrl = ogImg;
-    }
+    addCandidate(ogImg);
   }
 
-  // 4. Extração primária do texto via @extractus/article-extractor
+  // 2. media:content do feed RSS (descartando larguras declaradas < 1200px)
+  const mediaContentInfo = extractMediaInfo(rawItem.mediaContent || rawItem["media:content"]);
+  if (mediaContentInfo.url && (mediaContentInfo.width === null || mediaContentInfo.width >= 1200)) {
+    addCandidate(mediaContentInfo.url);
+  }
+
+  // 3. Extração primária do texto via @extractus/article-extractor e captura de article.image
   try {
     const article = await extract(url);
     if (article && article.content) {
       cleanText = cleanHtmlText(article.content);
-      if (!imageUrl && isValidImageUrl(article.image)) {
-        imageUrl = article.image!;
-      }
+      addCandidate(article.image);
     }
   } catch (error: any) {
     // Falha esperada em sites com anti-bot
   }
 
-  // 5. Tentar obter imagem embutida no HTML do feed caso ainda não tenhamos capa
+  // 4. Tag enclosure (rejeitando arquivos de áudio/podcast como .mp3)
+  if (item.enclosure && item.enclosure.url) {
+    const isAudio = item.enclosure.type?.toLowerCase().includes("audio");
+    if (!isAudio) {
+      addCandidate(item.enclosure.url);
+    }
+  }
+
+  // 5. Últimos recursos antes do fallback temático: media:thumbnail e <img> inline do feed
+  const mediaThumbnailInfo = extractMediaInfo(rawItem.mediaThumbnail || rawItem["media:thumbnail"]);
+  if (mediaThumbnailInfo.url && (mediaThumbnailInfo.width === null || mediaThumbnailInfo.width >= 1200)) {
+    addCandidate(mediaThumbnailInfo.url);
+  }
+
   const rawFeedHtml =
     rawItem.contentEncoded || rawItem["content:encoded"] || item.content || item.contentSnippet || rawItem.summary || "";
 
-  if (!imageUrl && rawFeedHtml && rawFeedHtml.includes("<img")) {
+  if (rawFeedHtml && rawFeedHtml.includes("<img")) {
     const $ = cheerio.load(rawFeedHtml);
     $("img").each((_, el) => {
-      const src = $(el).attr("src");
-      if (!imageUrl && isValidImageUrl(src)) {
-        imageUrl = src!;
-      }
+      addCandidate($(el).attr("src"));
     });
+  }
+
+  // Valida candidatos por ordem de qualidade garantindo largura >= 1200px quando detectável
+  for (const candidate of coverCandidates) {
+    if (!isAllowedImageHost(candidate)) continue;
+    const probedWidth = await probeImageWidth(candidate);
+    if (probedWidth !== null && probedWidth < 1200) {
+      console.log(`     🖼️ [Discover Cover] Ignorando imagem pequena (${probedWidth}px < 1200px): ${candidate}`);
+      continue;
+    }
+    imageUrl = candidate;
+    break;
   }
 
   // 6. Fallback para conteúdo embutido no feed caso o extrator tenha falhado
@@ -490,7 +640,7 @@ async function scrapeArticle(item: Parser.Item, feedConfig: FeedConfig): Promise
     }
   }
 
-  // 7. Fallback final temático por plataforma/categoria com URLs verificadas e autorizadas
+  // 7. Fallback final temático por plataforma/categoria com URLs verificadas e autorizadas (w=1200)
   if (!imageUrl || !isAllowedImageHost(imageUrl)) {
     const categoryCovers =
       FALLBACK_COVERS_BY_CATEGORY[feedConfig.defaultCategorySlug] || FALLBACK_COVERS_BY_CATEGORY.geral;
@@ -907,9 +1057,18 @@ function resolveCategoryId(
 // REVALIDAÇÃO DE CACHE (ISR NEXT.JS)
 // ============================================================================
 
-async function triggerISRRevalidation(siteUrl: string, secret: string, slug: string): Promise<boolean> {
+async function triggerISRRevalidation(
+  siteUrl: string,
+  secret: string,
+  payload: { slug: string; categorySlug?: string | null; hubSlug?: string | null }
+): Promise<boolean> {
+  if (!secret) {
+    console.warn("  ⚠️ [ISR Revalidate] REVALIDATE_SECRET não configurado; pulando revalidação remota.");
+    return false;
+  }
+
   const cleanBaseUrl = siteUrl.replace(/\/+$/, "");
-  const targetUrl = `${cleanBaseUrl}/api/revalidate?secret=${encodeURIComponent(secret)}&slug=${encodeURIComponent(slug)}`;
+  const targetUrl = `${cleanBaseUrl}/api/revalidate`;
 
   try {
     const controller = new AbortController();
@@ -917,14 +1076,22 @@ async function triggerISRRevalidation(siteUrl: string, secret: string, slug: str
 
     const res = await fetch(targetUrl, {
       method: "POST",
-      headers: { "User-Agent": "MadeByAIGames-Ingestion/1.0" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-revalidate-secret": secret,
+        "User-Agent": "MadeByAIGames-Ingestion/1.0",
+      },
+      body: JSON.stringify({
+        slug: payload.slug,
+        categorySlug: payload.categorySlug || undefined,
+        hubSlug: payload.hubSlug || undefined,
+      }),
       signal: controller.signal,
     });
     clearTimeout(timeoutId);
 
     if (res.ok) {
-      const body = await res.json().catch(() => ({}));
-      console.log(`  🚀 [ISR Revalidate] Sucesso para /noticias/${slug} (status: ${res.status})`);
+      console.log(`  🚀 [ISR Revalidate] Sucesso para /noticias/${payload.slug} (status: ${res.status})`);
       return true;
     } else {
       console.warn(`  ⚠️ [ISR Revalidate] Endpoint retornou HTTP ${res.status}: ${await res.text().catch(() => "")}`);
@@ -932,31 +1099,6 @@ async function triggerISRRevalidation(siteUrl: string, secret: string, slug: str
     }
   } catch (error: any) {
     console.warn(`  ⚠️ [ISR Revalidate] Não foi possível contatar ${targetUrl}: ${error?.message || error}`);
-    return false;
-  }
-}
-
-async function revalidateCustomPath(siteUrl: string, secret: string, customPath: string): Promise<boolean> {
-  const cleanBaseUrl = siteUrl.replace(/\/+$/, "");
-  const targetUrl = `${cleanBaseUrl}/api/revalidate?secret=${encodeURIComponent(secret)}&path=${encodeURIComponent(customPath)}`;
-
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8000);
-
-    const res = await fetch(targetUrl, {
-      method: "POST",
-      headers: { "User-Agent": "MadeByAIGames-Ingestion/1.0" },
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-
-    if (res.ok) {
-      console.log(`  🚀 [ISR Revalidate] Sucesso para rota ${customPath}`);
-      return true;
-    }
-    return false;
-  } catch {
     return false;
   }
 }
@@ -1034,7 +1176,7 @@ export async function runNewsSync() {
     process.env.REVALIDATE_SECRET ||
     process.env.REVALIDATION_SECRET ||
     "";
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || process.env.SITE_URL || "http://localhost:3000";
+  const siteUrl = process.env.SITE_URL || getSiteUrl();
 
   if (!supabaseUrl || !supabaseKey) {
     console.error("❌ ERRO CRÍTICO: Credenciais do Supabase ausentes (SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY).");
@@ -1313,8 +1455,11 @@ export async function runNewsSync() {
       // PASSO E: Persistência no Supabase
       // ----------------------------------------------------------------------
       try {
+        // Sanitização Discover: remove prefixos como "RUMOR:" ou "VAZAMENTO:" do título
+        const sanitizedTitle = sanitizeDiscoverTitle(generated.title);
+
         // Garantir slug único
-        let finalSlug = slugify(generated.slug || generated.title);
+        let finalSlug = slugify(generated.slug || sanitizedTitle);
         const { data: slugMatch } = await supabase.from("posts").select("id").eq("slug", finalSlug).maybeSingle();
         if (slugMatch) {
           finalSlug = `${finalSlug}-${Date.now().toString().slice(-4)}`;
@@ -1413,13 +1558,13 @@ export async function runNewsSync() {
         }
 
         const newPost = {
-          title: generated.title,
+          title: sanitizedTitle,
           slug: finalSlug,
           tldr: generated.tldr,
           content: generated.content,
           excerpt: generated.excerpt || scraped.cleanText.slice(0, 155),
           cover_image_url: safeCoverImageUrl,
-          cover_image_alt: generated.title,
+          cover_image_alt: sanitizedTitle,
           category_id: categoryId,
           source_id: sourceId,
           game_hub_id: gameHubId,
@@ -1496,11 +1641,12 @@ export async function runNewsSync() {
         // --------------------------------------------------------------------
         // PASSO F: Revalidação On-Demand do Cache Next.js (ISR)
         // --------------------------------------------------------------------
-        await triggerISRRevalidation(siteUrl, revalidateSecret, saved.slug);
-        if (associatedHubSlug) {
-          await revalidateCustomPath(siteUrl, revalidateSecret, `/jogos/${associatedHubSlug}`);
-          await revalidateCustomPath(siteUrl, revalidateSecret, "/jogos");
-        }
+        const resolvedCategorySlug = slugify(generated.suggested_category || feedConfig.defaultCategorySlug || "geral");
+        await triggerISRRevalidation(siteUrl, revalidateSecret, {
+          slug: saved.slug,
+          categorySlug: resolvedCategorySlug,
+          hubSlug: associatedHubSlug,
+        });
 
         // --------------------------------------------------------------------
         // PASSO G: Distribuição Multi-canal Automática (Telegram & Twitter/X)

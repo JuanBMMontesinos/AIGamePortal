@@ -39,7 +39,7 @@ export function AffiliateDealCard({
   return (
     <aside
       aria-label="Oferta recomendada de afiliado"
-      className={`relative overflow-hidden rounded-2xl border border-brand-purple/30 bg-gradient-to-br from-zinc-900/95 via-zinc-900/80 to-zinc-950 p-5 sm:p-6 shadow-xl shadow-brand-purple/5 backdrop-blur-md transition-all hover:border-brand-purple/60 hover:shadow-neon-purple/20 ${className}`}
+      className={`relative min-h-[300px] sm:min-h-[220px] overflow-hidden rounded-2xl border border-brand-purple/30 bg-gradient-to-br from-zinc-900/95 via-zinc-900/80 to-zinc-950 p-5 sm:p-6 shadow-xl shadow-brand-purple/5 backdrop-blur-md transition-all hover:border-brand-purple/60 hover:shadow-neon-purple/20 ${className}`}
     >
       {/* Luz ambiente de fundo neon */}
       <div className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-brand-purple/15 blur-3xl" />

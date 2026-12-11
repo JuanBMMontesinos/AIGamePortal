@@ -1,5 +1,6 @@
 import { Metadata } from "next";
 import { getPaginatedLatestPosts, getTrendingPosts, getCategories } from "@/lib/data/api";
+import { getSiteUrl } from "@/lib/utils";
 import { getActiveAffiliateProducts, getFeaturedSidebarProduct } from "@/lib/data/affiliates";
 import { HeroFeatured } from "@/components/hero-featured";
 import { NewsCard } from "@/components/news-card";
@@ -22,7 +23,7 @@ export async function generateMetadata({
   const resolvedSearchParams = await searchParams;
   const pageParam = parseInt(resolvedSearchParams?.page || "1", 10);
   const currentPage = isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.com").replace(/\/+$/, "");
+  const siteUrl = getSiteUrl();
 
   if (currentPage > 1) {
     return {

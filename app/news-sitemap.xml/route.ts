@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { getRecentPostsForNewsSitemap } from "@/lib/data/api";
+import { formatIsoWithTimezoneOffset, getSiteUrl } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
-export const revalidate = 300; // Cache de 5 minutos para indexação rápida no Google News
 
 function escapeXml(unsafe: string): string {
   if (!unsafe) return "";
@@ -24,20 +24,8 @@ function escapeXml(unsafe: string): string {
   });
 }
 
-function formatIsoDate(dateString: string): string {
-  try {
-    const d = new Date(dateString);
-    if (isNaN(d.getTime())) {
-      return new Date().toISOString();
-    }
-    return d.toISOString();
-  } catch {
-    return new Date().toISOString();
-  }
-}
-
 export async function GET() {
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.com").replace(/\/+$/, "");
+  const siteUrl = getSiteUrl();
 
   // Busca apenas matérias publicadas nas últimas 48 horas conforme especificação do Google Notícias
   const recentPosts = await getRecentPostsForNewsSitemap(48);
@@ -45,7 +33,7 @@ export async function GET() {
   const xmlEntries = recentPosts
     .map((post) => {
       const loc = `${siteUrl}/noticias/${post.slug}`;
-      const pubDate = formatIsoDate(post.published_at);
+      const pubDate = formatIsoWithTimezoneOffset(post.published_at, -180);
       const title = escapeXml(post.title?.trim() || "Notícia Gamer");
 
       return `  <url>
@@ -53,7 +41,7 @@ export async function GET() {
     <news:news>
       <news:publication>
         <news:name>Made By AI Games</news:name>
-        <news:language>pt-br</news:language>
+        <news:language>pt</news:language>
       </news:publication>
       <news:publication_date>${pubDate}</news:publication_date>
       <news:title>${title}</news:title>

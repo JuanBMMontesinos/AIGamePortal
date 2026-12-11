@@ -126,6 +126,12 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <a href="/feed.xml" className="hover:text-brand-purple transition-colors flex items-center gap-1.5">
+                  <Rss className="w-3.5 h-3.5 text-brand-purple" />
+                  Feed RSS (/feed.xml)
+                </a>
+              </li>
+              <li>
                 <span className="text-xs text-zinc-500">
                   Revalidação ISR ativada sob demanda
                 </span>

@@ -12,7 +12,7 @@
  *  - Fallback automático caso o webhook rejeite componentes interativos
  */
 
-import { isValidImageUrl } from "../utils";
+import { getSiteUrl, isValidImageUrl } from "../utils";
 import { logAITask, logSocialDispatch } from "./logger";
 import { FailureReasonCode } from "@/types/database";
 
@@ -364,7 +364,7 @@ export async function sendDiscordFreeGameAlert(
   customWebhookUrl?: string
 ): Promise<DiscordSendResult> {
   const webhookUrl = customWebhookUrl || process.env.DISCORD_WEBHOOK_FREE_GAMES;
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.com").replace(/\/+$/, "");
+  const siteUrl = getSiteUrl();
 
   const cleanTitle = sanitizeDealTitle(deal.title);
   const formattedPrice = formatDealPrice(deal.worth);
@@ -514,7 +514,7 @@ export async function sendDiscordNewsAlert(
   customWebhookUrl?: string
 ): Promise<DiscordSendResult> {
   const webhookUrl = customWebhookUrl || process.env.DISCORD_WEBHOOK_NEWS;
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.com").replace(/\/+$/, "");
+  const siteUrl = getSiteUrl();
 
   const fullPostUrl = post.url.startsWith("http")
     ? post.url

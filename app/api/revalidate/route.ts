@@ -3,12 +3,34 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { safeConstantTimeCompare } from "@/lib/utils/security";
 import { rateLimit, createRateLimitResponse } from "@/lib/utils/rate-limit";
 
+interface RevalidateBodyPayload {
+  slug?: string;
+  categorySlug?: string;
+  hubSlug?: string;
+  path?: string;
+  tag?: string;
+  // Campos nativos de Supabase Database Webhooks
+  type?: "INSERT" | "UPDATE" | "DELETE" | string;
+  table?: string;
+  schema?: string;
+  record?: {
+    slug?: string;
+    status?: string;
+    category_id?: string | null;
+    game_hub_id?: string | null;
+  } | null;
+  old_record?: {
+    slug?: string;
+    status?: string;
+    category_id?: string | null;
+    game_hub_id?: string | null;
+  } | null;
+}
+
 /**
  * Endpoint de Revalidação Incremental sob Demanda (ISR)
- * Disparado via Webhook HTTP pelo n8n ao inserir ou atualizar matérias no Supabase.
- *
- * Exemplo de chamada:
- * POST ou GET /api/revalidate?secret=SEU_SECRET&slug=ghost-of-yotei-gameplay-ps5-pro-combate
+ * Suporta chamadas diretas do pipeline (`scripts/sync-news.ts`) e Webhooks do Supabase
+ * (INSERT/UPDATE/DELETE na tabela `posts` ou `game_hubs`).
  */
 export async function GET(request: NextRequest) {
   return handleRevalidation(request);
@@ -18,10 +40,26 @@ export async function POST(request: NextRequest) {
   return handleRevalidation(request);
 }
 
+function addRevalidatedPath(
+  revalidatedPaths: string[],
+  targetPath: string,
+  type?: "layout" | "page"
+) {
+  if (!targetPath) return;
+  if (type) {
+    revalidatePath(targetPath, type);
+  } else {
+    revalidatePath(targetPath);
+  }
+  if (!revalidatedPaths.includes(targetPath)) {
+    revalidatedPaths.push(targetPath);
+  }
+}
+
 async function handleRevalidation(request: NextRequest) {
-  // Rate Limit: 10 revalidações por IP por minuto (60s)
+  // Rate Limit: 60 revalidações por IP por minuto (60s) para suportar lotes de publicação
   const rl = await rateLimit(request, {
-    limit: 10,
+    limit: 60,
     windowSeconds: 60,
     prefix: "revalidate",
   });
@@ -34,9 +72,21 @@ async function handleRevalidation(request: NextRequest) {
   }
 
   const searchParams = request.nextUrl.searchParams;
-  const slug = searchParams.get("slug");
-  const path = searchParams.get("path");
-  const tag = searchParams.get("tag");
+  let body: RevalidateBodyPayload = {};
+
+  if (request.method === "POST") {
+    const contentType = request.headers.get("content-type")?.toLowerCase() || "";
+    if (contentType.includes("application/json")) {
+      try {
+        const parsed = await request.json();
+        if (parsed && typeof parsed === "object") {
+          body = parsed as RevalidateBodyPayload;
+        }
+      } catch {
+        // Ignora corpo malformado mantendo compatibilidade com query params
+      }
+    }
+  }
 
   // 1. Extração do token de autenticação (Header dedicado, Bearer Token ou Query Param legado)
   let secret = request.headers.get("x-revalidate-secret")?.trim() || null;
@@ -80,43 +130,81 @@ async function handleRevalidation(request: NextRequest) {
     );
   }
 
+  // Extrai parâmetros da query string, corpo direto ou payload de Webhook do Supabase
+  const isGameHubWebhook = body.table === "game_hubs";
+  const resolvedSlug =
+    searchParams.get("slug")?.trim() ||
+    body.slug?.trim() ||
+    (!isGameHubWebhook ? body.record?.slug?.trim() : undefined) ||
+    "";
+  const oldSlug = !isGameHubWebhook ? body.old_record?.slug?.trim() || "" : "";
+  const resolvedCategorySlug =
+    searchParams.get("categorySlug")?.trim() || body.categorySlug?.trim() || "";
+  const resolvedHubSlug =
+    searchParams.get("hubSlug")?.trim() ||
+    body.hubSlug?.trim() ||
+    (isGameHubWebhook ? body.record?.slug?.trim() : undefined) ||
+    "";
+  const resolvedPath = searchParams.get("path")?.trim() || body.path?.trim() || "";
+  const resolvedTag = searchParams.get("tag")?.trim() || body.tag?.trim() || "";
+  const hasHubReference = Boolean(body.record?.game_hub_id || body.old_record?.game_hub_id);
+
   const revalidatedPaths: string[] = [];
 
   try {
-    // 2. Revalidação por tag (se especificada)
-    if (tag) {
-      revalidateTag(tag);
+    if (resolvedTag) {
+      revalidateTag(resolvedTag);
     }
 
-    // 3. Revalidação de matéria específica por slug
-    if (slug) {
-      const articlePath = `/noticias/${slug}`;
-      revalidatePath(articlePath);
-      revalidatedPaths.push(articlePath);
-
-      // Sempre revalida também a Homepage para que o novo card apareça no grid
-      revalidatePath("/");
-      revalidatedPaths.push("/");
-    }
-
-    // 4. Revalidação de caminho arbitrário (ex: /categoria/playstation ou /)
-    if (path) {
-      revalidatePath(path);
-      if (!revalidatedPaths.includes(path)) {
-        revalidatedPaths.push(path);
+    if (resolvedSlug || oldSlug) {
+      if (resolvedSlug) {
+        addRevalidatedPath(revalidatedPaths, `/noticias/${resolvedSlug}`);
       }
+      if (oldSlug && oldSlug !== resolvedSlug) {
+        addRevalidatedPath(revalidatedPaths, `/noticias/${oldSlug}`);
+      }
+
+      addRevalidatedPath(revalidatedPaths, "/");
+      addRevalidatedPath(revalidatedPaths, "/sitemap.xml");
+      addRevalidatedPath(revalidatedPaths, "/news-sitemap.xml");
+      addRevalidatedPath(revalidatedPaths, "/feed.xml");
+
+      if (resolvedCategorySlug) {
+        addRevalidatedPath(revalidatedPaths, `/categoria/${resolvedCategorySlug}`);
+      } else {
+        addRevalidatedPath(revalidatedPaths, "/categoria/[slug]", "page");
+      }
+
+      if (resolvedHubSlug) {
+        addRevalidatedPath(revalidatedPaths, `/jogos/${resolvedHubSlug}`);
+        addRevalidatedPath(revalidatedPaths, "/jogos");
+      } else if (hasHubReference) {
+        addRevalidatedPath(revalidatedPaths, "/jogos/[slug]", "page");
+        addRevalidatedPath(revalidatedPaths, "/jogos");
+      }
+    } else if (resolvedHubSlug) {
+      addRevalidatedPath(revalidatedPaths, `/jogos/${resolvedHubSlug}`);
+      addRevalidatedPath(revalidatedPaths, "/jogos");
+      addRevalidatedPath(revalidatedPaths, "/sitemap.xml");
     }
 
-    // Se nenhum parâmetro foi passado além do segredo, revalida ao menos a Home
-    if (!slug && !path && !tag) {
-      revalidatePath("/");
-      revalidatedPaths.push("/");
+    if (resolvedPath) {
+      addRevalidatedPath(revalidatedPaths, resolvedPath);
+    }
+
+    // Se nenhum parâmetro específico foi passado além do segredo, revalida a Home e os feeds
+    if (!resolvedSlug && !oldSlug && !resolvedHubSlug && !resolvedPath && !resolvedTag) {
+      addRevalidatedPath(revalidatedPaths, "/");
+      addRevalidatedPath(revalidatedPaths, "/sitemap.xml");
+      addRevalidatedPath(revalidatedPaths, "/news-sitemap.xml");
+      addRevalidatedPath(revalidatedPaths, "/feed.xml");
     }
 
     return NextResponse.json({
       revalidated: true,
       paths: revalidatedPaths,
-      tag: tag || null,
+      tag: resolvedTag || null,
+      webhookType: body.type || null,
       timestamp: new Date().toISOString(),
       message: "Cache ISR atualizado com sucesso.",
     });

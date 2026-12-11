@@ -126,9 +126,9 @@ export function AdBanner({
 
   // Dimensionamento defensivo para garantia de CLS = 0 (Cumulative Layout Shift)
   const containerClassesByFormat = {
-    "in-article-top": "w-full max-w-[728px] mx-auto min-h-[280px] md:min-h-[114px]",
-    "in-article-mid": "w-full max-w-[336px] sm:max-w-[468px] mx-auto min-h-[290px]",
-    "sidebar-sticky": "w-full max-w-[300px] mx-auto min-h-[630px]",
+    "in-article-top": "w-full max-w-[728px] mx-auto min-h-[330px] md:min-h-[170px]",
+    "in-article-mid": "w-full max-w-[336px] sm:max-w-[468px] mx-auto min-h-[340px]",
+    "sidebar-sticky": "w-full max-w-[300px] mx-auto min-h-[680px]",
   };
 
   const adSlotClassesByFormat = {
@@ -145,7 +145,7 @@ export function AdBanner({
       className={`relative select-none ${marginClass} ${containerClassesByFormat[format]} ${className}`}
     >
       {/* Contêiner de isolamento com fundo sutil para evitar CLS */}
-      <div className="w-full h-full flex flex-col justify-between rounded-2xl border border-dashed border-zinc-300/80 dark:border-gamer-800/80 bg-zinc-100/80 dark:bg-gamer-900/60 p-3 sm:p-4 backdrop-blur-sm transition-all duration-300 relative overflow-hidden">
+      <div className="w-full h-full min-h-[inherit] flex flex-col justify-between rounded-2xl border border-dashed border-zinc-300/80 dark:border-gamer-800/80 bg-zinc-100/80 dark:bg-gamer-900/60 p-3 sm:p-4 backdrop-blur-sm transition-all duration-300 relative overflow-hidden">
         
         {/* Label regulatória discreta acima do bloco (Conformidade AdSense & E-E-A-T) */}
         <div className="flex items-center justify-between border-b border-zinc-200/60 dark:border-gamer-800/60 pb-1.5 mb-2 relative z-10">

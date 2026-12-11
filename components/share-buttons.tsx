@@ -68,7 +68,7 @@ function getBestSummary(excerpt?: string | null, tldr?: string[] | null): string
 }
 
 function getPublicShareUrl(urlProp?: string): string {
-  const publicDomain = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.vercel.app").replace(/\/+$/, "");
+  const publicDomain = (process.env.NEXT_PUBLIC_SITE_URL || "https://madebyai.work").replace(/\/+$/, "");
 
   if (urlProp) {
     // Se a URL informada for localhost, substitui pelo domínio público real para que o crawler do Twitter/WhatsApp possa raspar a thumb

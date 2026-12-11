@@ -11,7 +11,15 @@ import {
   Sparkles,
 } from "lucide-react";
 import { getPostBySlug, getAllPostSlugs, getLatestPosts } from "@/lib/data/api";
-import { calculateReadingTime, formatDate, formatRelativeTime, isValidImageUrl } from "@/lib/utils";
+import {
+  calculateReadingTime,
+  formatDate,
+  formatIsoWithTimezoneOffset,
+  formatRelativeTime,
+  getSiteUrl,
+  isValidImageUrl,
+} from "@/lib/utils";
+import { buildNewsArticleGraph, serializeJsonLd } from "@/lib/seo/structured-data";
 import { TldrBox } from "@/components/tldr-box";
 import { GameMetadataCard } from "@/components/game-metadata-card";
 import { CommunitySentimentBox } from "@/components/community-sentiment-box";
@@ -59,7 +67,7 @@ export async function generateMetadata({ params }: PostPageProps): Promise<Metad
     };
   }
 
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.vercel.app").replace(/\/+$/, "");
+  const siteUrl = getSiteUrl();
   const postUrl = `${siteUrl}/noticias/${post.slug}`;
 
   const hasValidCover = isValidImageUrl(post.cover_image_url);
@@ -100,8 +108,9 @@ export async function generateMetadata({ params }: PostPageProps): Promise<Metad
       description,
       url: postUrl,
       siteName: "Made By AI Games",
-      publishedTime: new Date(post.published_at).toISOString(),
-      modifiedTime: new Date(post.updated_at || post.published_at).toISOString(),
+      publishedTime: formatIsoWithTimezoneOffset(post.published_at, -180),
+      modifiedTime: formatIsoWithTimezoneOffset(post.updated_at || post.published_at, -180),
+      authors: [`${siteUrl}/transparencia-editorial`],
       section: post.categories?.name || "Games",
       images: [
         {
@@ -144,12 +153,12 @@ export default async function PostPage({ params }: PostPageProps) {
   const categoryName = post.categories?.name || "Geral";
   const categorySlug = post.categories?.slug || "geral";
 
-  // Fetch related posts for bottom section
-  const allLatest = await getLatestPosts(4);
+  // Fetch related posts & active affiliate products in parallel to reduce TTFB
+  const [allLatest, affiliateProducts] = await Promise.all([
+    getLatestPosts(4),
+    getActiveAffiliateProducts(),
+  ]);
   const relatedPosts = allLatest.filter((p) => p.slug !== post.slug).slice(0, 3);
-
-  // Afiliados Inteligentes (Fase 3): Busca de produtos ativos e injeção contextual
-  const affiliateProducts = await getActiveAffiliateProducts();
   const { processedContent, matchedProducts } = injectAffiliateLinks(
     post.content,
     affiliateProducts,
@@ -170,84 +179,9 @@ export default async function PostPage({ params }: PostPageProps) {
     dealProduct;
 
   // Schema.org Structured Data (NewsArticle + BreadcrumbList)
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.com").replace(/\/+$/, "");
+  const siteUrl = getSiteUrl();
   const postUrl = `${siteUrl}/noticias/${post.slug}`;
-
-  // Headline limitado a 110 caracteres conforme especificação técnica do Google Rich Results / NewsArticle
-  const rawTitle = post.title?.trim() || "Notícia Gamer";
-  const headline = rawTitle.length <= 110 ? rawTitle : rawTitle.slice(0, 107).trim() + "...";
-
-  // Descrição/TL;DR sanitizada
-  const description =
-    post.excerpt?.trim() ||
-    (post.tldr && post.tldr.length > 0 ? post.tldr.join(" ") : post.title);
-
-  // URL absoluta de imagem com largura mínima de 1200px para elegibilidade no Google Discover
-  const hasValidCover = isValidImageUrl(post.cover_image_url);
-  const absoluteImageUrl = hasValidCover
-    ? (post.cover_image_url!.startsWith("http") ? post.cover_image_url! : `${siteUrl}${post.cover_image_url}`)
-    : `${siteUrl}/og-image.png`;
-
-  const datePublishedIso = new Date(post.published_at).toISOString();
-  const dateModifiedIso = new Date(post.updated_at || post.published_at).toISOString();
-
-  const newsArticleJsonLd = {
-    "@type": "NewsArticle",
-    "headline": headline,
-    "description": description,
-    "image": [absoluteImageUrl],
-    "datePublished": datePublishedIso,
-    "dateModified": dateModifiedIso,
-    "mainEntityOfPage": {
-      "@type": "WebPage",
-      "@id": postUrl,
-    },
-    "author": {
-      "@type": "Organization",
-      "name": "Redação Made By AI Games",
-      "url": `${siteUrl}/transparencia-editorial`,
-    },
-    "publisher": {
-      "@type": "Organization",
-      "name": "Made By AI Games",
-      "url": siteUrl,
-      "logo": {
-        "@type": "ImageObject",
-        "url": `${siteUrl}/logo.png`,
-        "width": 600,
-        "height": 60,
-      },
-    },
-  };
-
-  const breadcrumbJsonLd = {
-    "@type": "BreadcrumbList",
-    "itemListElement": [
-      {
-        "@type": "ListItem",
-        "position": 1,
-        "name": "Início",
-        "item": siteUrl,
-      },
-      {
-        "@type": "ListItem",
-        "position": 2,
-        "name": categoryName,
-        "item": `${siteUrl}/categoria/${categorySlug}`,
-      },
-      {
-        "@type": "ListItem",
-        "position": 3,
-        "name": post.title,
-        "item": postUrl,
-      },
-    ],
-  };
-
-  const jsonLdGraph = {
-    "@context": "https://schema.org",
-    "@graph": [newsArticleJsonLd, breadcrumbJsonLd],
-  };
+  const jsonLdGraph = buildNewsArticleGraph(post, siteUrl);
 
   return (
     <div className="max-w-7xl mx-auto py-4 sm:py-8">
@@ -255,7 +189,7 @@ export default async function PostPage({ params }: PostPageProps) {
       {/* Structured Data Script */}
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdGraph) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLdGraph) }}
       />
 
       {/* Breadcrumbs */}

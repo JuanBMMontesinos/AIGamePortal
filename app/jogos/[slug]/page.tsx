@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { getGameHubBySlug, getAllGameHubSlugs, getPostsByGameHub } from "@/lib/data/api";
 import { getActiveAffiliateProducts } from "@/lib/data/affiliates";
-import { formatDate, formatRelativeTime, isValidImageUrl, calculateReadingTime } from "@/lib/utils";
+import { formatDate, formatRelativeTime, getSiteUrl, isValidImageUrl, calculateReadingTime } from "@/lib/utils";
 import { AffiliateProduct } from "@/types/database";
 import { ShareButtons } from "@/components/share-buttons";
 
@@ -51,7 +51,7 @@ export async function generateMetadata({ params }: GameHubPageProps): Promise<Me
     };
   }
 
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.com").replace(/\/+$/, "");
+  const siteUrl = getSiteUrl();
   const pageUrl = `${siteUrl}/jogos/${hub.slug}`;
   const title = `${hub.name} • Central de Notícias, Ficha Técnica & Onde Comprar`;
   const description =
@@ -104,7 +104,7 @@ export default async function GameHubPage({ params }: GameHubPageProps) {
     notFound();
   }
 
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.com").replace(/\/+$/, "");
+  const siteUrl = getSiteUrl();
   const pageUrl = `${siteUrl}/jogos/${hub.slug}`;
 
   // 1. Carregar linha do tempo de matérias associadas ao hub

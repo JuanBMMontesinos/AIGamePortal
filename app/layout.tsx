@@ -6,6 +6,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { getCategories } from "@/lib/data/api";
+import { getSiteUrl } from "@/lib/utils";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -18,6 +19,8 @@ const outfit = Outfit({
   variable: "--font-outfit",
   display: "swap",
 });
+
+const siteUrl = getSiteUrl();
 
 export const metadata: Metadata = {
   title: {
@@ -38,13 +41,28 @@ export const metadata: Metadata = {
     "Gemini",
     "Made By AI Games",
   ],
-  authors: [{ name: "Made By AI Games AI Editorial Team" }],
+  authors: [{ name: "Made By AI Games", url: `${siteUrl}/transparencia-editorial` }],
   creator: "Made By AI Games",
   publisher: "Made By AI Games",
-  metadataBase: new URL((process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.vercel.app").replace(/\/+$/, "")),
+  metadataBase: new URL(siteUrl),
+  alternates: {
+    types: {
+      "application/rss+xml": `${siteUrl}/feed.xml`,
+    },
+  },
   robots: {
     index: true,
     follow: true,
+    "max-image-preview": "large",
+    "max-snippet": -1,
+    "max-video-preview": -1,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
   },
   openGraph: {
     type: "website",

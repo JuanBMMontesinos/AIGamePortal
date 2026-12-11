@@ -1,10 +1,11 @@
 import type { MetadataRoute } from "next";
 import { getAllPostsForSitemap, getCategories, getGameHubs } from "@/lib/data/api";
+import { getSiteUrl } from "@/lib/utils";
 
 export const revalidate = 3600; // Revalida o sitemap geral a cada 1 hora (3600s)
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.com").replace(/\/+$/, "");
+  const siteUrl = getSiteUrl();
 
   // 1. Rotas estáticas principais
   const staticRoutes: MetadataRoute.Sitemap = [

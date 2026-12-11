@@ -373,9 +373,10 @@ export async function getAllPostsForSitemap(): Promise<SitemapPostItem[]> {
       .from("posts")
       .select("slug, updated_at, published_at")
       .eq("status", "published")
-      .order("published_at", { ascending: false });
+      .order("published_at", { ascending: false })
+      .range(0, 4999);
 
-    if (error || !data || data.length === 0) {
+    if (error || !data) {
       return MOCK_POSTS.map((p) => ({
         slug: p.slug,
         updated_at: p.updated_at || p.published_at,

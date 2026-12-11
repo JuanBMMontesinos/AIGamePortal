@@ -7,6 +7,37 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+export function getSiteUrl(): string {
+  return (process.env.NEXT_PUBLIC_SITE_URL || "https://madebyai.work").replace(/\/+$/, "");
+}
+
+export function formatIsoWithTimezoneOffset(
+  dateInput?: string | Date | null,
+  offsetMinutes: number = -180
+): string {
+  let date = dateInput instanceof Date ? dateInput : new Date(dateInput || Date.now());
+  if (Number.isNaN(date.getTime())) {
+    date = new Date();
+  }
+
+  const shifted = new Date(date.getTime() + offsetMinutes * 60_000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+
+  const year = shifted.getUTCFullYear();
+  const month = pad(shifted.getUTCMonth() + 1);
+  const day = pad(shifted.getUTCDate());
+  const hours = pad(shifted.getUTCHours());
+  const minutes = pad(shifted.getUTCMinutes());
+  const seconds = pad(shifted.getUTCSeconds());
+
+  const sign = offsetMinutes >= 0 ? "+" : "-";
+  const absOffset = Math.abs(offsetMinutes);
+  const offH = pad(Math.floor(absOffset / 60));
+  const offM = pad(absOffset % 60);
+
+  return `${year}-${month}-${day}T${hours}:${minutes}:${seconds}${sign}${offH}:${offM}`;
+}
+
 export function formatDate(dateString: string): string {
   try {
     const date = new Date(dateString);
