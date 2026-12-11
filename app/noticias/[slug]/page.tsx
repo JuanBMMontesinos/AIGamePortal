@@ -25,6 +25,7 @@ import { ArticleCoverImage } from "@/components/article-cover-image";
 import { AffiliateDealCard } from "@/components/AffiliateDealCard";
 import { AdBanner } from "@/components/AdBanner";
 import { NewsletterBox } from "@/components/NewsletterBox";
+import { PostViewTracker } from "@/components/post-view-tracker";
 import { ParsedArticleContent } from "@/lib/utils/content-parser";
 import { getActiveAffiliateProducts, findBestAffiliateDeal } from "@/lib/data/affiliates";
 import { injectAffiliateLinks } from "@/lib/services/affiliate-matcher";
@@ -250,6 +251,7 @@ export default async function PostPage({ params }: PostPageProps) {
 
   return (
     <div className="max-w-7xl mx-auto py-4 sm:py-8">
+      <PostViewTracker slug={post.slug} />
       {/* Structured Data Script */}
       <script
         type="application/ld+json"
