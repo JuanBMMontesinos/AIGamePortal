@@ -31,7 +31,7 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
 - **Props**: Nenhuma.
 - **Funcionalidades**:
   - Banner superior de garantia editorial E-E-A-T e política anti-alucinação.
-  - Quatro colunas estruturadas: Identidade da Marca (com botões de comunidades oficiais via `<SocialLinks variant="footer" />`), Plataformas, Governança/Transparência e Feeds Homologados.
+  - Quatro colunas estruturadas: Identidade da Marca (com botões de comunidades oficiais via `<SocialLinks variant="footer" />`), Plataformas, Governança/Transparência (incluindo link direto para `/feed.xml`) e Feeds Homologados.
   - Barra inferior (Bottom Bar) com copyright, termos de uso, link de reporte e ícones minimalistas de redes sociais (`<SocialLinks variant="footer-bottom" />`).
 
 ---
@@ -52,7 +52,7 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
   - Imagem de capa otimizada via `next/image` com flag `priority={true}` para otimizar a métrica **LCP (Largest Contentful Paint)**.
   - **Guarda de Imagem Segura**: Validação defensiva via `isValidImageUrl` que impede renderização de formatos inválidos ou áudios `.mp3`.
   - Camadas de gradiente escuro (`from-zinc-950 via-zinc-950/70 to-transparent`) que preservam o contraste do texto mesmo em imagens claras.
-  - Badges informativas: Categoria, Plataformas suportadas, tempo de leitura e data relativa.
+  - Badges informativas: Categoria, Plataformas suportadas (filtradas via `sanitizePlatformTags` para ocultar placeholders/frases longas), tempo de leitura e data relativa.
   - **Compartilhamento Rápido Duplo**: Integração do `<ShareButtons variant="thumb" />` no overlay superior da imagem e `<ShareButtons variant="compact" />` na barra de ações inferior ao lado do CTA de leitura completa.
 
 ---
@@ -73,7 +73,7 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
   - Efeito suave de zoom na capa no estado `:hover` (`group-hover:scale-105 duration-500`).
   - **Quick Share na Thumbnail (`variant="thumb"`)**: Botão flutuante no canto superior direito da miniatura com efeito vidro fosco (`backdrop-blur-md bg-black/60`). Ao clicar, abre um popover elegante com acesso rápido às redes (WhatsApp, X, Telegram, Facebook, Reddit e Copiar Link) com isolamento rigoroso de eventos (`stopPropagation` e `preventDefault`) para não disparar navegação para o artigo.
   - **Bullet point rápido de TL;DR**: Exibe o primeiro fato resumido da matéria diretamente no card, economizando tempo de navegação do leitor.
-  - Badges de plataforma flutuantes com efeito de vidro fosco (`backdrop-blur-md`).
+  - Badges de plataforma flutuantes com efeito de vidro fosco (`backdrop-blur-md`), filtradas por `sanitizePlatformTags()` para não exibir fallbacks de texto longo sobre a capa.
 
 ---
 
@@ -88,7 +88,7 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
   }
   ```
 - **Funcionalidades**:
-  - **Ranking Mais Lidas**: Lista ordenada numericamente (#1 a #5) com contador formatado de visualizações.
+  - **Ranking Mais Lidas**: Lista ordenada numericamente (#1 a #5) exibindo o contador formatado de visualizações apenas quando `post.views_count > 100` (evitando exibição de `"0 views"` em matérias novas).
   - **Pulso de Sentimento da Comunidade Dinâmico**: Extrai dados reais do Supabase a partir dos campos `post.game_metadata.game_name` e `post.community_sentiment`, calculando barras de progresso proporcionais com score de hype/aprovação e **links clicáveis diretos** para a matéria correspondente (`/noticias/[slug]`). Conta com fallback para tópicos em alta caso o banco esteja vazio.
   - **Atalhos Rápidos**: Botões de navegação direta por plataforma.
   - **Card de Governança Algorítmica**: Explicação condensada do filtro vetorial do Gemini.
@@ -167,9 +167,10 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
   }
   ```
 - **Funcionalidades**:
-  - Ficha técnica estruturada do jogo.
+  - Ficha técnica estruturada do jogo com sanitização automática via `sanitizeMetadataText` e `sanitizePlatformTags`.
+  - Oculta o componente (`return null`) quando todos os campos (incluindo `metacritic_score`) forem vazios ou placeholders não confirmados.
   - Badge de pontuação do Metacritic com coloração condicional (verde para $\ge 75$, amarelo para $50-74$, vermelho para $< 50$).
-  - Lista de plataformas suportadas, desenvolvedora, publicadora, gênero e data de lançamento formatada em `pt-BR`.
+  - Lista de plataformas suportadas, desenvolvedora, publicadora, gênero e previsão/lançamento (exibindo `"—"` caso a string original seja um placeholder não confirmado).
 
 ---
 
@@ -250,10 +251,42 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
   }
   ```
 - **Funcionalidades**:
-  - Converte Markdown semântico em elementos HTML puros (`<h2>`, `<h3>`, `<blockquote>`, `<ul>`, `<p>`, `<strong>`, `<em>`).
+  - Converte Markdown semântico em elementos HTML puros (`<h2>`, `<h3>`, `<blockquote>`, `<ul>`, `<table>`, `<p>`, `<strong>`, `<em>`).
+  - **Tabelas Markdown Limpas**: Detecta blocos de tabela (`| ... |` com linha separadora `| --- |`) e renderiza tabelas responsivas com `overflow-x-auto`, substituindo automaticamente qualquer célula detectada por `isUnconfirmedPlaceholder()` por `"—"`.
   - Suporte a tags HTML `<a>` com `rel="sponsored nofollow"` e `target="_blank"` injetadas pelo módulo de afiliados.
   - Suporte a links Markdown `[texto](url)` com estilização gamer neon (`text-brand-purple hover:text-brand-cyan`).
   - Zero dependências pesadas de parsing no cliente, gerando saída HTML ultraleve com estilização `.article-content`.
+
+---
+
+### `<ArticleCoverImage src={src} alt={alt} />`
+- **Arquivo**: [components/article-cover-image.tsx](file:///h:/IAProjects/AIGamePortal/components/article-cover-image.tsx)
+- **Tipo**: Client Component (`"use client"`)
+- **Props**:
+  ```typescript
+  interface ArticleCoverImageProps {
+    src: string | null;
+    alt: string;
+  }
+  ```
+- **Funcionalidades (LCP & CLS = 0)**:
+  - Renderiza a capa da matéria em `next/image` com `fill`, `priority` e `fetchPriority="high"` dentro de um contêiner fixo `aspect-[16/9]`.
+  - Caso `src` seja inválido segundo `isValidImageUrl()` ou dispare `onError`, realiza fallback imediato para `/og-image.png` (`1200x630`) sem retornar `null` e sem colapsar a altura do layout.
+
+---
+
+### `<PostViewTracker slug={slug} />`
+- **Arquivo**: [components/post-view-tracker.tsx](file:///h:/IAProjects/AIGamePortal/components/post-view-tracker.tsx)
+- **Tipo**: Client Component (`"use client"`)
+- **Props**:
+  ```typescript
+  interface PostViewTrackerProps {
+    slug: string;
+  }
+  ```
+- **Funcionalidades**:
+  - Deduplica a contagem por sessão no navegador via `window.sessionStorage` (`viewed_post:${slug}`).
+  - Dispara `fetch('/api/posts/' + encodeURIComponent(slug) + '/view', { method: 'POST', keepalive: true })` para contabilizar leituras preservando o cache estático/ISR da página.
 
 ---
 
@@ -269,7 +302,7 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
   }
   ```
 - **Funcionalidades**:
-  - Card gamer moderno com visual dark/glassmorphism e luzes difusas neon.
+  - Card gamer moderno com visual dark/glassmorphism, luzes difusas neon e altura mínima reservada (`min-h-[300px] sm:min-h-[220px]`) para prevenção de CLS.
   - Badge *"Oferta Recomendada"* com ícone `Sparkles` e tag da categoria gamer.
   - Imagem do produto otimizada com `next/image` e fallback elegante para erros de carregamento.
   - Exibição de preço formatado em Real brasileiro (`R$`) com alta legibilidade.
@@ -310,7 +343,7 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
   * `in-article-mid`: Bloco retangular responsivo posicionado no corpo do artigo (300x250 ou fluido até 336x280).
   * `sidebar-sticky`: Banner vertical skyscraper fixo na barra lateral da página de leitura (300x600 Half-Page ou 300x250 com ancoragem limpa).
 - **Garantia Absoluta de CLS = 0 (Cumulative Layout Shift)**:
-  * Contêiner com altura mínima reservada via CSS antes da hidratação (`min-h-[280px] md:min-h-[114px]` no topo, `min-h-[290px]` no meio e `min-h-[630px]` na barra lateral).
+  * Contêiner com altura mínima reservada via CSS antes da hidratação (`min-h-[330px] md:min-h-[170px]` no topo, `min-h-[340px]` no meio e `min-h-[680px]` na barra lateral) e `min-h-[inherit]` no wrapper interno para absorver cabeçalho, slot/fallback e rodapé sem pulos de layout.
   * Fundo sutil e borda delimitadora em tons neutros com efeito glassmorphism que isola o layout contra saltos de conteúdo quando o iframe do anúncio carrega.
   * Label regulatória `"PUBLICIDADE"` com ícone de verificação de segurança no topo do bloco, atendendo às diretrizes do Google AdSense e Better Ads Coalition.
 - **Prevenção de Banners Vazios & Fallback Resiliente (Zero Blank Space)**:
@@ -337,7 +370,7 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
   }
   ```
 - **Funcionalidades**:
-  * `splitContentForMidArticleAd`: Analisa o conteúdo Markdown ou HTML, contabiliza apenas blocos que são parágrafos de texto autênticos (desconsiderando títulos `#`, blockquotes `>`, listas `-` e blocos de código ````) e divide o artigo exatamente após o 3º parágrafo.
+  * `splitContentForMidArticleAd`: Analisa o conteúdo Markdown ou HTML, contabiliza apenas blocos que são parágrafos de texto autênticos (desconsiderando títulos `#`, blockquotes `>`, listas `-`, tabelas `|` e blocos de código ````) e divide o artigo exatamente após o 3º parágrafo.
   * Injeção Não-Destrutiva: Renderiza a primeira metade via `<MarkdownContent />`, insere o slot `<AdBanner format="in-article-mid" />`, e renderiza a segunda metade preservando todos os links de afiliados contextuais e estilos tipográficos.
   * Tratamento Defensivo: Em notícias curtas com menos de 3 parágrafos, insere o bloco após o último parágrafo disponível sem truncar o texto.
 

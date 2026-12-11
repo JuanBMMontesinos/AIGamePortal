@@ -86,7 +86,7 @@ Obtém as notícias mais recentes publicadas no portal (página 1), mantendo ret
 ---
 
 ### `getTrendingPosts(limit)`
-Obtém as notícias mais populares do portal com base no volume de visualizações (`views_count`).
+Obtém as notícias mais populares do portal com base no volume de visualizações (`views_count`) e desempate cronológico por data de publicação (`published_at`).
 
 - **Assinatura**:
   ```typescript
@@ -95,7 +95,7 @@ Obtém as notícias mais populares do portal com base no volume de visualizaçõ
 - **Parâmetros**:
   - `limit` (`number`, opcional, padrão: `5`): Quantidade máxima de itens no ranking.
 - **Retorno**:
-  - `Promise<Post[]>`: Array de posts ordenados por `views_count DESC`.
+  - `Promise<Post[]>`: Array de posts ordenados por `views_count DESC, published_at DESC`.
 
 ---
 
@@ -160,6 +160,26 @@ Gera a lista de slugs de todas as categorias cadastradas para o `generateStaticP
   ```
 - **Retorno**:
   - `Promise<{ slug: string }[]>`: Array de objetos `{ slug: string }`.
+
+---
+
+### `getAllPostsForSitemap()`
+Retorna até `5.000` matérias publicadas (`slug`, `updated_at`, `published_at`) ordenadas por `published_at DESC` para geração de `/sitemap.xml`. Quando o Supabase está configurado e retorna `0` registros sem erro, devolve `[]` (sem injetar `MOCK_POSTS` no sitemap de produção).
+
+- **Assinatura**:
+  ```typescript
+  export async function getAllPostsForSitemap(): Promise<SitemapPostItem[]>
+  ```
+
+---
+
+### `getRecentPostsForNewsSitemap(hours)`
+Retorna as matérias publicadas nas últimas `hours` horas (padrão `48`) para `/news-sitemap.xml`.
+
+- **Assinatura**:
+  ```typescript
+  export async function getRecentPostsForNewsSitemap(hours: number = 48): Promise<NewsSitemapPostItem[]>
+  ```
 
 ---
 
@@ -236,14 +256,74 @@ Determina o conjunto de cores semânticas (fundo, texto, borda) para o badge de 
 
 ---
 
+### `getSiteUrl()`
+Retorna a URL canônica base do portal sem barra final, a partir de `NEXT_PUBLIC_SITE_URL`, com fallback para `"https://madebyai.work"`.
+
+```typescript
+export function getSiteUrl(): string
+```
+
+---
+
+### `formatIsoWithTimezoneOffset(dateInput, offsetMinutes)`
+Formata uma data em ISO 8601 com deslocamento de fuso horário explícito (padrão `-180`, Horário de Brasília `-03:00`).
+
+```typescript
+export function formatIsoWithTimezoneOffset(
+  dateInput?: string | Date | null,
+  offsetMinutes: number = -180
+): string
+```
+
+---
+
+### `isUnconfirmedPlaceholder(value)`
+Detecta strings vazias ou frases/valores genéricos de placeholder gerados por IA (como `"Informação ainda não confirmada oficialmente pelo estúdio/distribuidora."`, `"Não divulgada oficialmente"`, `"N/A"`, `"TBA"`, `"TBD"`, `"Indefinido"`), evitando vazamento para cards e tabelas.
+
+```typescript
+export function isUnconfirmedPlaceholder(value?: string | null): boolean
+```
+
+---
+
+### `sanitizeMetadataText(value, fallback)`
+Retorna `fallback` (padrão `""`) quando `isUnconfirmedPlaceholder(value)` é `true`; caso contrário retorna `value.trim()`.
+
+```typescript
+export function sanitizeMetadataText(value?: string | null, fallback: string = ""): string
+```
+
+---
+
+### `sanitizePlatformTags(platforms, maxLength)`
+Remove itens vazios, placeholders não confirmados e frases longas (`> maxLength`, padrão `28` chars) de arrays de plataformas, deduplicando de forma case-insensitive.
+
+```typescript
+export function sanitizePlatformTags(platforms?: string[] | null, maxLength: number = 28): string[]
+```
+
+---
+
 ### `isValidImageUrl(url)`
-Valida se uma string é uma URL de imagem válida (HTTP/HTTPS) e segura para renderização no front-end, descartando arquivos de áudio/podcast (`.mp3`, `.wav`, `.m4a`) ou CDNs com bloqueio anti-hotlink via Cloudflare (`images.nintendolife.com`).
+Valida se uma string é uma URL de imagem válida (HTTP/HTTPS) e segura para renderização no front-end, descartando arquivos de áudio/podcast (`.mp3`, `.wav`, `.m4a`), SVGs de placeholder e CDNs com bloqueio anti-hotlink via Cloudflare (`images.nintendolife.com`), além de validar contra `ALLOWED_IMAGE_HOST_PATTERNS` (mitigação SSRF).
 
 - **Assinatura**:
   ```typescript
   export function isValidImageUrl(url?: string | null): boolean
   ```
 - **Retorno**: `boolean`.
+
+---
+
+## 2.1 Módulo `lib/seo/structured-data.ts`
+
+Centraliza a emissão e sanitização de dados estruturados Schema.org para Google Discover e Rich Results.
+
+### `buildNewsArticleGraph(post, siteUrl)`
+Monta o objeto `@graph` contendo os nós `NewsArticle` (com `headline` limitado a 110 chars, `image`, `datePublished`/`dateModified` em `-03:00`, `inLanguage: "pt-BR"`, `articleSection`, `isAccessibleForFree: true`, `author` apontando para `/transparencia-editorial` e `publisher` com logo `600x60`) e `BreadcrumbList`.
+
+### `serializeJsonLd(data)`
+Serializa JSON-LD escapando `<` para `\u003c` a fim de prevenir quebra da tag `<script type="application/ld+json">`.
 
 ---
 
@@ -306,40 +386,37 @@ export interface Post {
 Módulo autônomo executado via CLI (`npm run sync:news`) ou via GitHub Actions (`cron-sync-news.yml`).
 
 ### `runNewsSync()`
-Função orquestradora principal. Executa o ciclo completo de leitura de 15 fontes RSS/Atom homologadas (divididas em Tiers 1, 2 e 3), deduplicação em duas etapas (URL e similaridade semântica vetorial 768d), geração jornalística por IA, enriquecimento por APIs abertas, auto-associação a Game Hubs e persistência relacional com disparo de revalidação ISR.
+Função orquestradora principal. Executa o ciclo completo de leitura de 15 fontes RSS/Atom homologadas (ordenadas das mais recentes para as mais antigas via `getFeedItemTimestamp`), deduplicação em duas etapas (URL e similaridade semântica vetorial 768d), extração de capa ≥ 1200px para Google Discover, geração jornalística por IA com sanitização de título (`sanitizeDiscoverTitle`) e de `game_metadata`, enriquecimento por APIs abertas, auto-associação a Game Hubs e persistência relacional com disparo de revalidação ISR.
 
-### `isValidImageUrl(url)`
-Validador de integridade e segurança de imagens.
+### `sanitizeDiscoverTitle(title)`
+Remove prefixos editoriais como `"RUMOR:"`, `"VAZAMENTO:"`, `"LEAK:"`, `"OFICIAL:"`, `"URGENTE:"` e `"[RUMOR] -"` do início do título e garante inicial maiúscula para conformidade com o Google Discover.
 - **Assinatura**:
   ```typescript
-  export function isValidImageUrl(url?: string | null): boolean
+  export function sanitizeDiscoverTitle(title: string): string
   ```
-- **Regras**:
-  - Rejeita URLs que não comecem com `http://` ou `https://`.
-  - Rejeita arquivos de áudio/vídeo (`.mp3`, `.wav`, `.ogg`, `.m4a`, `.mp4`, etc.).
-  - Rejeita CDNs com proteção Cloudflare Managed Challenge (como `images.nintendolife.com`).
-- **Retorno**: `boolean` (`true` se a imagem puder ser carregada com segurança).
 
 ### `scrapeArticle(item, feedConfig)`
-Extrai o texto higienizado e a capa da matéria através do pipeline defensivo de 7 etapas, com suporte a feeds Atom do Reddit (resolvendo links externos `[link]` e higienizando discussões da comunidade).
-- **Assinatura**:
-  ```typescript
-  async function scrapeArticle(item: Parser.Item, feedConfig: FeedConfig): Promise<ScrapedContent>
-  ```
+Extrai o texto higienizado e a imagem de capa priorizando **Google Discover (≥ 1200px)**:
+1. `fetchOgImage(url)` (capa editorial em alta resolução);
+2. `media:content` (descartando larguras declaradas `< 1200px`);
+3. `article.image` via `@extractus/article-extractor`;
+4. `enclosure` (rejeitando áudios/vídeos);
+5. `media:thumbnail` e `<img>` inline do feed como último recurso antes do fallback temático `w=1200`.
+Cada candidato é validado por `isValidImageUrl()`, `isLikelyLowResOrLogoUrl()`, `isAllowedImageHost()` e `probeImageWidth()` (inspeção de cabeçalho PNG/JPEG/WebP via `Range: bytes=0-65535`).
 - **Retorno**: Objeto `{ title, cleanText, imageUrl, canonicalUrl }`.
 
 ### `generateEmbedding(ai, text)`
 Gera o vetor denso de 768 dimensões com chaveamento resiliente de modelos (`gemini-embedding-001`, `text-embedding-004`, `gemini-embedding-2`).
 - **Assinatura**:
   ```typescript
-  async function generateEmbedding(ai: GoogleGenAI, text: string): Promise<number[] | null>
+  async function generateEmbedding(ai: GoogleGenAI | GeminiPool, text: string): Promise<number[] | null>
   ```
 
 ### `rewriteArticleWithGemini(ai, scraped, feedName)`
-Submete o texto original raspado ao **Gemini 1.5 Flash** (temperatura 0.2) sob o System Prompt jornalístico e schema estruturado JSON com política anti-alucinação e classificação de confiabilidade/rumor.
+Submete o texto original raspado ao **Gemini Flash** (temperatura 0.2) sob o System Prompt jornalístico otimizado para Discover (títulos de 55–70 chars, contexto Brasil, células `"—"` em tabelas e `game_metadata` sem frases de fallback) e schema estruturado JSON com classificação de confiabilidade/rumor.
 
-### `triggerISRRevalidation(siteUrl, secret, slug)`
-Dispara chamada HTTP ao endpoint `/api/revalidate` para invalidar instantaneamente o cache da notícia e da homepage.
+### `triggerISRRevalidation(siteUrl, secret, payload)`
+Dispara chamada HTTP `POST /api/revalidate` com header `x-revalidate-secret` e corpo JSON `{ slug, categorySlug, hubSlug }` para invalidar o cache da matéria, homepage, sitemaps (`/sitemap.xml`, `/news-sitemap.xml`), feed (`/feed.xml`), categoria e hub de jogo.
 
 ---
 
@@ -359,9 +436,10 @@ Serviço modular que consulta APIs estruturadas de videogames (RAWG Video Games 
   * `gameName`: Nome identificado do jogo.
   * `existingMetadata`: Objeto `GameMetadata` gerado previamente pelo Gemini.
 - **Comportamento**:
+  * Sanitiza `game_name`, `platforms`, `release_date`, `developer`, `publisher` e `genre` com `sanitizeMetadataText` e `sanitizePlatformTags` antes de consultar as APIs externas, permitindo que a RAWG preencha campos antes ocupados por placeholders.
   * Se `RAWG_API_KEY` estiver configurada, consulta `/api/games?search=...` para capturar plataformas oficiais, data exata de lançamento, estúdio desenvolvedor e distribuidora.
   * Consulta a API do OpenCritic para resgatar a média de notas consolidada da crítica (`topCriticScore`).
-  * Em caso de falha de conexão, timeout (3s) ou ausência de chave de API, retorna `existingMetadata` intacto sem interromper o fluxo de ingestão (degradação graciosa).
+  * Em caso de falha de conexão, timeout (3s) ou ausência de chave de API, retorna os metadados sanitizados sem interromper o fluxo de ingestão (degradação graciosa).
 
 
 ---
@@ -657,6 +735,17 @@ Rotas protegidas por autenticação via cookie `admin_session` ou header `x-admi
 - **`POST /api/admin/discord`**: Dispara alertas de teste controlados diretamente para os webhooks:
   - `{ "action": "test_deal" }`: Homologa o canal de jogos grátis com um Rich Embed de demonstração.
   - `{ "action": "test_news" }`: Homologa o canal de breaking news com um Rich Embed urgente de demonstração.
+
+---
+
+## 15. Endpoint de Contagem de Visualizações (`POST /api/posts/[slug]/view`)
+
+Route Handler dinâmico ([app/api/posts/[slug]/view/route.ts](file:///h:/IAProjects/AIGamePortal/app/api/posts/[slug]/view/route.ts)) com `dynamic = "force-dynamic"` e cabeçalhos `Cache-Control: no-store` projetado para incrementar `views_count` no cliente sem quebrar o cache ISR/CDN das páginas de notícias.
+
+- **Validação**: Slug verificado com regex `/^[a-z0-9-]+$/i` (máx. 200 caracteres; retorna `400` se inválido).
+- **Filtro de Crawlers**: Ignora bots/crawlers conhecidos via `User-Agent` (`bot`, `crawler`, `spider`, `lighthouse`, `curl`, `wget`, etc.), retornando `{ counted: false }`.
+- **Rate Limit**: `1` requisição a cada `300` segundos por IP + slug (`prefix: post_view:${cleanSlug}`).
+- **Persistência**: Invoca a RPC atômica `increment_post_views(post_slug)` via `createAdminClient()` (com fallback para `SELECT` + `UPDATE` caso a migration da RPC não tenha sido aplicada).
 
 
 

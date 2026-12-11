@@ -484,6 +484,33 @@ if (!error) {
 
 ---
 
+### 4.3 Função RPC de Incremento Atômico de Visualizações (`increment_post_views`)
+
+Criada pela migration `20261211000001_increment_post_views_rpc.sql`, permite contabilizar leituras de matérias publicadas em `public.posts` sem condições de corrida e sem invalidar o cache ISR/CDN das páginas públicas:
+
+```sql
+CREATE OR REPLACE FUNCTION public.increment_post_views(post_slug TEXT)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  UPDATE public.posts
+  SET views_count = COALESCE(views_count, 0) + 1
+  WHERE slug = post_slug
+    AND status = 'published';
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.increment_post_views(TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.increment_post_views(TEXT) TO service_role;
+```
+
+- **Chamada exclusiva no servidor**: Invocada via `createAdminClient()` no Route Handler `POST /api/posts/[slug]/view`.
+
+---
+
 ## 5. Políticas de Segurança (Row Level Security - RLS)
 
 Todas as tabelas possuem `ENABLE ROW LEVEL SECURITY`.
@@ -531,4 +558,7 @@ Todas as tabelas possuem `ENABLE ROW LEVEL SECURITY`.
 | `20260916000005_discord_settings.sql` | Configurações do bot de Discord para breaking news e alertas de jogos grátis. |
 | `20260920000001_social_settings.sql` | Chaves e credenciais para distribuição social automatizada. |
 | `20260920000002_multi_tier_sources.sql` | Inserção e atualização idempotente (`UPSERT`) das 15 fontes homologadas Multi-Tier e categorias padrão. |
+| `20260922000001_harden_admin_settings_rls.sql` | Endurecimento de RLS nas tabelas administrativas (`newsletter_settings`, `discord_settings`, `social_settings`). |
 | `20260923000001_ai_system_logs.sql` | Tabela centralizada `ai_system_logs`, índices parciais para tarefas incompletas, RLS restrito a `service_role` e RPC `purge_old_system_logs`. |
+| `20260926000001_gemini_api_keys.sql` | Tabela `gemini_api_keys` para gerenciamento e failover do pool de chaves da API Gemini com RLS restrito a `service_role`. |
+| `20261211000001_increment_post_views_rpc.sql` | Função RPC atômica `increment_post_views(post_slug TEXT)` com `SECURITY DEFINER` e acesso restrito a `service_role`. |

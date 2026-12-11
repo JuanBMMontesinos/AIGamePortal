@@ -14,8 +14,9 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 | `SUPABASE_SERVICE_ROLE_KEY` | **Privado** (GitHub Actions / Script) | Sim | Chave de serviço com permissão administrativa para inserção de posts e fontes (ignora RLS). | `eyJhbGciOiJIUzI1NiIsIn...` |
 | `GEMINI_API_KEYS` | **Privado** (GitHub Actions / Vercel / Script) | Sim (Recomendado) | Lista de chaves de API do Google AI Studio separadas por vírgula para balanceamento Round-Robin e failover automático de cota (HTTP 429). | `AIzaSyA...,AIzaSyB...,AIzaSyC...` |
 | `GEMINI_API_KEY` | **Privado** (GitHub Actions / Script) | Sim (Fallback) | Chave de API única legada do Google AI Studio para geração de embeddings e redação. | `AIzaSyD...` |
-| `REVALIDATE_SECRET` | **Privado** (Servidor & GitHub Actions) | Sim | Token secreto utilizado pelo pipeline para autenticar requisições de revalidação instantânea ao `/api/revalidate`. | `aigameportal_super_secret_token_2026` |
-| `NEXT_PUBLIC_SITE_URL` | Público (Browser & Server) | Sim | Domínio canônico do site, utilizado para resolução de metatags OpenGraph, Twitter Cards e chamadas de revalidação ISR. | `http://localhost:3000` ou `https://aigameportal.com` |
+| `REVALIDATE_SECRET` | **Privado** (Servidor & GitHub Actions) | Sim | Token secreto utilizado pelo pipeline e Supabase Webhooks para autenticar requisições de revalidação ao `/api/revalidate` (aceita também `REVALIDATION_SECRET`). | `aigameportal_super_secret_token_2026` |
+| `NEXT_PUBLIC_SITE_URL` | Público (Browser & Server) | Sim | Domínio canônico do site (`getSiteUrl()`), utilizado para SEO, sitemaps, `/feed.xml`, OpenGraph e chamadas ISR. | `https://madebyai.work` |
+| `RAWG_API_KEY` | **Privado** (Pipeline / Script) | Opcional | Chave da RAWG Video Games Database API para enriquecimento de metadados de jogos (`game-enricher.ts`). | `your-rawg-api-key-here` |
 | `TELEGRAM_BOT_TOKEN` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Token de autenticação HTTP da Telegram Bot API gerado pelo @BotFather. | `123456789:ABCdefGhIJKlm...` |
 | `TELEGRAM_CHAT_ID` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Identificador numérico ou username do canal/grupo do Telegram de destino. | `@aigameportal_noticias` ou `-1001234567890` |
 | `TWITTER_API_KEY` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Consumer API Key gerada no Developer Portal do X (Twitter). | `eXamPleApiKey123...` |
@@ -35,6 +36,9 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 | `NEXT_PUBLIC_X_URL` | Público (Browser & Server) | Opcional | Link do perfil oficial no X (Twitter). | `https://x.com/MadeByAiGames` |
 | `NEXT_PUBLIC_YOUTUBE_URL` | Público (Browser & Server) | Opcional | Link do canal oficial do YouTube. | `https://www.youtube.com/@madebyaigames` |
 | `NEXT_PUBLIC_INSTAGRAM_URL` | Público (Browser & Server) | Opcional | Link do perfil oficial no Instagram. | `https://www.instagram.com/madebyaigames/` |
+| `RESEND_API_KEY` | **Privado** (Servidor / Cron) | Opcional (Fase 3) | Chave da API Resend para disparo da newsletter semanal e testes no `/admin/newsletter`. | `re_your_resend_api_key_here` |
+| `RESEND_FROM_EMAIL` | **Privado** (Servidor / Cron) | Opcional (Fase 3) | Endereço remetente autenticado para e-mails da newsletter. | `Made By AI Games <newsletter@madebyai.work>` |
+| `NEWSLETTER_UNSUBSCRIBE_SECRET` | **Privado** (Servidor / Cron) | Opcional (Fase 3) | Segredo HMAC-SHA256 para tokens de descadastro (fallback para `ADMIN_SECRET_KEY` / `SUPABASE_SERVICE_ROLE_KEY`). | `generate_a_strong_random_secret_here` |
 
 ---
 
@@ -79,8 +83,8 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 ---
 
 ### 2.5 `NEXT_PUBLIC_SITE_URL`
-- **Utilizada em**: [app/layout.tsx](file:///d:/IAProjects/AIGamePortal/app/layout.tsx), [app/noticias/[slug]/page.tsx](file:///d:/IAProjects/AIGamePortal/app/noticias/[slug]/page.tsx) e [scripts/sync-news.ts](file:///d:/IAProjects/AIGamePortal/scripts/sync-news.ts).
-- **Impacto em SEO e ISR**: Alimenta o campo `metadataBase` do Next.js, as metatags estruturadas `NewsArticle` do Schema.org e a URL de destino da revalidação instantânea do cache.
+- **Utilizada em**: [lib/utils.ts](file:///h:/IAProjects/AIGamePortal/lib/utils.ts) (`getSiteUrl()`), [app/layout.tsx](file:///h:/IAProjects/AIGamePortal/app/layout.tsx), [app/noticias/[slug]/page.tsx](file:///h:/IAProjects/AIGamePortal/app/noticias/[slug]/page.tsx), [app/sitemap.ts](file:///h:/IAProjects/AIGamePortal/app/sitemap.ts), [app/news-sitemap.xml/route.ts](file:///h:/IAProjects/AIGamePortal/app/news-sitemap.xml/route.ts), [app/feed.xml/route.ts](file:///h:/IAProjects/AIGamePortal/app/feed.xml/route.ts) e [scripts/sync-news.ts](file:///h:/IAProjects/AIGamePortal/scripts/sync-news.ts).
+- **Impacto em SEO e ISR**: Quando omitida, `getSiteUrl()` assume `https://madebyai.work`. Alimenta o `metadataBase`, as URLs canônicas, os sitemaps, o feed RSS, o JSON-LD `NewsArticle` e o destino da revalidação ISR.
 
 ---
 

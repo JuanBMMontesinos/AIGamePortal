@@ -11,7 +11,7 @@ O AIGamePortal opera sob um modelo de **arquitetura orientada a eventos e regene
 ```mermaid
 flowchart TD
     subgraph Pipeline_IA ["Pipeline de Ingestão & IA (GitHub Actions + scripts/sync-news.ts)"]
-        F1[Fontes RSS Oficiais] -->|Cron a cada 15min / Manual| SCRIPT[scripts/sync-news.ts]
+        F1[Fontes RSS Oficiais] -->|Cron a cada 4h / Manual| SCRIPT[scripts/sync-news.ts]
         SCRIPT -->|Verifica URL| N2{Deduplicação Determinística?}
         N2 -->|Já existe| SKIP[Descarta Item]
         N2 -->|Nova URL| EXT["Extração Limpa (@extractus/article-extractor + cheerio)"]
@@ -23,7 +23,7 @@ flowchart TD
     end
 
     subgraph Revalidacao ["Gatilho de Revalidação Instantânea"]
-        DB_INS -->|HTTP POST| REVAL[/api/revalidate?secret=...&slug=.../]
+        DB_INS -->|HTTP POST JSON / Supabase Webhook| REVAL["POST /api/revalidate (x-revalidate-secret)"]
     end
 
     subgraph Distribuicao_Social ["Distribuição Multi-canal (lib/services/social-publisher.ts)"]
@@ -81,15 +81,17 @@ O portal atinge notas **95+ em Core Web Vitals** (LCP < 1.2s, CLS = 0, FID/INP i
 O projeto implementa duas camadas complementares de ISR:
 
 1. **Revalidação Periódica de Fundo (Fallback)**:
-   - Homepage e Categorias: `export const revalidate = 120;` (a cada 2 minutos).
-   - Páginas de Notícia: `export const revalidate = 300;` (a cada 5 minutos).
+   - Homepage (`app/page.tsx`): `export const revalidate = 120;` (a cada 2 minutos).
+   - Páginas de Notícia (`app/noticias/[slug]/page.tsx`), Categorias e Hubs: `export const revalidate = 1800;` (30 minutos, alinhado ao Edge Caching).
    - Caso nenhum webhook seja disparado, o Next.js regenera a página em background de forma assíncrona após o intervalo estabelecido, garantindo que o cache nunca fique obsoleto.
 
 2. **Revalidação Sob Demanda via Webhook (Instantânea)**:
-   - Endpoint: `app/api/revalidate/route.ts`.
-   - Assim que o nó final do n8n realiza o `INSERT` na tabela `public.posts`, ele dispara uma chamada `POST /api/revalidate?secret=...&slug=slug-da-materia`.
-   - O endpoint invoca internamente `revalidatePath('/noticias/' + slug)` e `revalidatePath('/')`, invalidando o cache estático em **menos de 500ms**.
-   - O próximo leitor da matéria já recebe a versão finalizada do artigo sem qualquer atraso de cache.
+   - Endpoint: `app/api/revalidate/route.ts` (rate limit: 60 req/min).
+   - Assim que `scripts/sync-news.ts` realiza o `INSERT` na tabela `public.posts`, ou quando um **Supabase Database Webhook** (`INSERT`/`UPDATE`/`DELETE`) é disparado, é feita uma chamada `POST /api/revalidate` autenticada via `x-revalidate-secret` com corpo JSON (`{ slug, categorySlug, hubSlug }` ou `{ type, table, record, old_record }`).
+   - O endpoint invoca `revalidatePath()` para `/noticias/{slug}`, `/`, `/sitemap.xml`, `/news-sitemap.xml`, `/feed.xml`, além das rotas de categoria e hub correspondentes.
+
+3. **Paralelização de Consultas no Render da Matéria**:
+   - Em `app/noticias/[slug]/page.tsx`, `getLatestPosts(4)` e `getActiveAffiliateProducts()` são executados em paralelo via `Promise.all()`, reduzindo o TTFB.
 
 ---
 
@@ -154,27 +156,25 @@ export async function getLatestPosts(limit = 12): Promise<Post[]> {
 
 O AIGamePortal implementa uma arquitetura defensiva multicamada para garantir que nenhuma notícia seja publicada ou renderizada com capas quebradas, links corrompidos ou arquivos de áudio indesejados.
 
-### 5.1 Pipeline de Extração em 7 Etapas ([scripts/sync-news.ts](file:///d:/IAProjects/AIGamePortal/scripts/sync-news.ts))
+### 5.1 Pipeline de Extração de Capas Discover ≥ 1200px ([scripts/sync-news.ts](file:///h:/IAProjects/AIGamePortal/scripts/sync-news.ts))
 
-Durante o ciclo de sincronização de notícias, o script de ingestão executa uma hierarquia defensiva para determinar a melhor imagem de capa (`cover_image_url`):
+Durante o ciclo de sincronização de notícias, o script de ingestão coleta e valida candidatos em ordem de prioridade voltada para o **Google Discover (≥ 1200px de largura)**:
 
-1. **Tags Yahoo Media RSS (`media:content` e `media:thumbnail`)**:
-   - Mapeadas nativamente via `customFields` no `rss-parser`.
-   - Captura imagens de alta resolução de portais como Nintendo Life, IGN Games e PC Gamer.
-2. **Inspeção de Enclosure com Filtro Anti-Áudio**:
+1. **Varredura OpenGraph (`fetchOgImage`)**:
+   - Prioridade máxima: realiza requisição com headers realistas de navegador para extrair `<meta property="og:image">` ou `<meta name="twitter:image">` (normalmente imagens hero em 1200px+).
+2. **Tag Yahoo Media RSS `media:content`**:
+   - Mapeada nativamente via `customFields` no `rss-parser`, descartando itens cuja largura declarada (`$.width`) seja `< 1200`.
+3. **Extração de Artigo (`@extractus/article-extractor`)**:
+   - Extrai o texto limpo da página original e captura `article.image` como candidato.
+4. **Inspeção de Enclosure com Filtro Anti-Áudio**:
    - Inspeciona a tag `<enclosure>`, rejeitando expressamente itens com `type="audio/*"` ou extensões de áudio/vídeo (`.mp3`, `.wav`, `.m4a`, `.mp4`).
-   - Evita que episódios de podcasts (como o *PlayStation Podcast*) tenham seu arquivo de áudio gravado no campo de imagem.
-3. **Varredura no HTML Embutido do Feed**:
-   - Analisa fragmentos em `content:encoded` via Cheerio buscando tags `<img>` válidas.
-4. **Extração de Artigo (`@extractus/article-extractor`)**:
-   - Tenta extrair a imagem destacada diretamente do DOM da página do artigo original.
-5. **Fallback de Conteúdo Estruturado**:
-   - Utiliza resumos e imagens secundárias do próprio feed caso a página externa bloqueie o acesso.
-6. **Varredura OpenGraph (`fetchOgImage`)**:
-   - Realiza uma requisição com headers realistas de navegador (`User-Agent`, `Accept`) para extrair `<meta property="og:image">` ou `<meta name="twitter:image">`.
-7. **Detecção Anti-Hotlink (Cloudflare Challenge) & Fallback Temático por Categoria**:
-   - CDNs protegidas por Cloudflare Managed Challenge (como `images.nintendolife.com`) respondem com HTTP 403 Forbidden e páginas HTML de captcha para acessos externos.
-   - O validador central descarta automaticamente essas URLs protegidas, ativando o fallback por categoria (`FALLBACK_COVERS_BY_CATEGORY`), que seleciona wallpapers temáticos de alta definição correspondentes à plataforma da notícia (**PlayStation**, **Xbox**, **Nintendo**, **PC Gaming** ou **Geral**).
+5. **`media:thumbnail` e HTML Embutido do Feed**:
+   - Analisa `media:thumbnail` e tags `<img>` em `content:encoded` via Cheerio apenas como último recurso antes do fallback temático.
+6. **Filtro Anti-Logo e Inspeção de Dimensão Real (`isLikelyLowResOrLogoUrl` + `probeImageWidth`)**:
+   - Descarta URLs com padrão de `logo`, `favicon`, `avatar`, `icon`, `badge`, `thumb` ou dimensões `< 1200px` na query/caminho.
+   - Baixa apenas os primeiros 64KB (`Range: bytes=0-65535`) para decodificar a largura real em cabeçalhos PNG, JPEG ou WebP; candidatos confirmadamente `< 1200px` são descartados.
+7. **Detecção Anti-Hotlink & Fallback Temático por Categoria (`w=1200`)**:
+   - CDNs bloqueadas (como `images.nintendolife.com`) ou hosts não autorizados são descartados e substituídos por wallpapers temáticos de 1200px (`FALLBACK_COVERS_BY_CATEGORY`).
 
 ### 5.2 Validador Centralizado de Imagens & Anti-SSRF (`isValidImageUrl` & `isAllowedImageHost`)
 
@@ -183,16 +183,15 @@ Tanto no script de ingestão quanto no frontend ([lib/utils.ts](file:///d:/IAPro
 - **Prevenção de Bypasses**: Validação com verificação de limites de domínio contra `ALLOWED_IMAGE_HOST_PATTERNS`, impedindo ataques de prefixo/sufixo falso (ex: `steamstatic.com.attacker.com`).
 - **Validação de Formato e Descarte Ativo**: Rejeita formatos de áudio (`.mp3`, etc.), SVGs com placeholders 1x1 e CDNs conhecidas por bloqueio Cloudflare Bot Challenge (`images.nintendolife.com`).
 
-### 5.3 Configuração Hardened do Next.js Image Optimization ([next.config.ts](file:///d:/IAProjects/AIGamePortal/next.config.ts))
+### 5.3 Configuração Hardened do Next.js Image Optimization ([next.config.ts](file:///h:/IAProjects/AIGamePortal/next.config.ts))
 
-O Next.js opera com **whitelist estrita de domínios auditados**, eliminando por completo wildcards globais (`**`):
-- Array `images.remotePatterns` restrito e otimizado com no máximo 50 entradas (conforme especificações do Next.js 15).
-- Cobre exclusivamente feeds oficiais (PlayStation, Xbox Wire, Nintendo, PC Gamer, Eurogamer, VGC, Gematsu, etc.), plataformas (Steam, Epic, RAWG, IGDB), e-commerces parceiros (Amazon, KaBuM!, Nuuvem) e CDNs editoriais (Unsplash, Reddit).
-- A Content Security Policy (CSP) na diretiva `img-src` reflete os mesmos provedores de mídia autorizados.
+O Next.js opera com `images.unoptimized: true` (evitando custos e gargalos de transformação em proxy serverless com múltiplas CDNs externas) e **whitelist estrita de domínios auditados**, eliminando por completo wildcards globais (`**`):
+- Array `images.remotePatterns` restrito e otimizado cobrindo exclusivamente feeds oficiais (PlayStation, Xbox Wire, Nintendo, PC Gamer, Eurogamer, VGC, Gematsu, etc.), plataformas (Steam, Epic, RAWG, IGDB, GamerPower), e-commerces parceiros (Amazon, KaBuM!, Nuuvem) e CDNs editoriais (Unsplash, Reddit).
+- A Content Security Policy (CSP) na diretiva `img-src` reflete os mesmos provedores de mídia autorizados (incluindo `gamerpower.com` / `*.gamerpower.com`).
 
 ### 5.4 Proteção nos Componentes de Interface
 
-Os componentes visuais ([NewsCard](file:///d:/IAProjects/AIGamePortal/components/news-card.tsx), [HeroFeatured](file:///d:/IAProjects/AIGamePortal/components/hero-featured.tsx) e [app/noticias/[slug]/page.tsx](file:///d:/IAProjects/AIGamePortal/app/noticias/[slug]/page.tsx)) nunca invocam o componente `<Image />` com dados crus do banco. Eles validam `hasValidImage = isValidImageUrl(post.cover_image_url)`. Se a URL for inválida ou ausente, a interface exibe de forma harmoniosa um gradiente escuro com ícone de raio neon, mantendo o layout intacto.
+Os componentes visuais ([NewsCard](file:///h:/IAProjects/AIGamePortal/components/news-card.tsx), [HeroFeatured](file:///h:/IAProjects/AIGamePortal/components/hero-featured.tsx) e [ArticleCoverImage](file:///h:/IAProjects/AIGamePortal/components/article-cover-image.tsx)) nunca invocam `<Image />` com dados crus do banco. Eles validam `isValidImageUrl(post.cover_image_url)`: em cards e hero exibe-se gradiente escuro quando ausente, enquanto `<ArticleCoverImage />` exibe `/og-image.png` (`1200x630`) com `priority` e `fetchPriority="high"` mantendo `aspect-[16/9]` fixo para preservar LCP e CLS = 0.
 
 ### 5.5 Tipografia com `next/font`
 
@@ -287,14 +286,15 @@ O sistema de afiliados foi desenhado para maximizar a conversão orgânica sem c
 
 ### 8.1 Prevenção Absoluta de Cumulative Layout Shift (CLS = 0)
 Anúncios dinâmicos de redes como Google AdSense frequentemente degradam a métrica de **Cumulative Layout Shift (CLS)** ao empurrar abruptamente o conteúdo da página quando o script remoto injeta um `<iframe>` de altura desconhecida. Para resolver esse problema estruturalmente:
-1. **Dimensionamento Antecipado Obrigatório**: O componente `<AdBanner />` implementa contêineres com altura mínima estrita reservada via Tailwind CSS antes de qualquer execução de JavaScript:
-   - `in-article-top`: `min-h-[280px] md:min-h-[114px]` (reservado para 300x250 no mobile e 728x90 no desktop).
-   - `in-article-mid`: `min-h-[290px]` (reservado para 300x250/336x280 + padding).
-   - `sidebar-sticky`: `min-h-[630px]` (reservado para 300x600 skyscraper na lateral de leitura).
+1. **Dimensionamento Antecipado Obrigatório**: O componente `<AdBanner />` implementa contêineres com altura mínima estrita reservada via Tailwind CSS (`min-h-[inherit]` no wrapper interno) antes de qualquer execução de JavaScript:
+   - `in-article-top`: `min-h-[330px] md:min-h-[170px]` (reservado para 300x250 no mobile e 728x90 no desktop + cabeçalho/rodapé do bloco).
+   - `in-article-mid`: `min-h-[340px]` (reservado para 300x250/336x280 + cabeçalho/rodapé).
+   - `sidebar-sticky`: `min-h-[680px]` (reservado para 300x600 skyscraper na lateral de leitura + cabeçalho/rodapé).
+   - `<AffiliateDealCard />` também reserva `min-h-[300px] sm:min-h-[220px]` e `<ArticleCoverImage />` reserva `aspect-[16/9]` fixo com fallback para `/og-image.png`.
 2. **Isolamento Visual Neutro**: O contêiner de anúncio possui background neutro sutil (`bg-zinc-100/80 dark:bg-gamer-900/60`), borda delimitadora tracejada e label regulatória `"PUBLICIDADE"` permanente. Quando o anúncio é carregado, ele substitui a área sem qualquer salto visual ou re-flow no navegador.
 
-### 8.2 Inserção Dinâmica no Corpo da Notícia ([lib/utils/content-parser.tsx](file:///d:/IAProjects/AIGamePortal/lib/utils/content-parser.tsx))
-- O helper `splitContentForMidArticleAd` analisa os blocos de texto e conta unicamente parágrafos autênticos, ignorando cabeçalhos `#`, blockquotes `>`, listas `-` ou blocos de código ````.
+### 8.2 Inserção Dinâmica no Corpo da Notícia ([lib/utils/content-parser.tsx](file:///h:/IAProjects/AIGamePortal/lib/utils/content-parser.tsx))
+- O helper `splitContentForMidArticleAd` analisa os blocos de texto e conta unicamente parágrafos autênticos, ignorando cabeçalhos `#`, blockquotes `>`, listas `-`, tabelas `|` ou blocos de código ````.
 - O bloco `in-article-mid` é inserido de forma não-destrutiva exatamente após o 3º parágrafo da matéria, maximizando o CTR (Click-Through Rate) e respeitando as normas da Coalition for Better Ads.
 
 ### 8.3 Fallback Inteligente & Prevenção de Banners Vazios (Zero Blank Space)
@@ -362,12 +362,19 @@ flowchart LR
   * Formatos AVIF e WebP ativados com `minimumCacheTTL: 86400` (24h).
   * Lista segura de `remotePatterns` para os principais portais de notícias de games (PlayStation Blog, Xbox Wire, Nintendo Life, PC Gamer, Eurogamer, Steam, Epic Games, Amazon).
 
-### 10.2 Rota de Telemetria Interna ([/api/metrics/summary](file:///d:/IAProjects/AIGamePortal/app/api/metrics/summary/route.ts))
+### 10.2 Contagem de Visualizações Compatível com ISR & Edge Caching
+Para medir audiência real das matérias sem desativar o cache estático/CDN (`Cache-Control: public, s-maxage=1800`) das páginas públicas:
+- A página da notícia ([app/noticias/[slug]/page.tsx](file:///h:/IAProjects/AIGamePortal/app/noticias/[slug]/page.tsx)) renderiza o componente invisível `<PostViewTracker slug={post.slug} />`.
+- No navegador do leitor, `PostViewTracker` deduplica o evento por sessão via `sessionStorage` e dispara `POST /api/posts/[slug]/view` com `keepalive: true`.
+- O endpoint [app/api/posts/[slug]/view/route.ts](file:///h:/IAProjects/AIGamePortal/app/api/posts/[slug]/view/route.ts) descarta crawlers conhecidos via `User-Agent`, aplica rate limit de `1` req/`300s` por IP + slug e executa a RPC atômica `increment_post_views(post_slug)` no Supabase.
+- Na sidebar, o ranking **Mais Lidas da Semana** exibe a contagem de views apenas quando `post.views_count > 100`.
+
+### 10.3 Rota de Telemetria Interna ([/api/metrics/summary](file:///h:/IAProjects/AIGamePortal/app/api/metrics/summary/route.ts))
 - Consolidação server-side dos dados de postagens, intenção comercial de afiliados e audiência da newsletter.
 - Mecanismo de **in-memory cache de 5 minutos (300s)** para mitigar qualquer sobrecarga no PostgreSQL em consultas sucessivas.
 - Resposta cacheada no Edge com `s-maxage=300, stale-while-revalidate=600`.
 
-### 10.3 Painel Executivo B2B ([/admin/metricas](file:///d:/IAProjects/AIGamePortal/app/admin/metricas/page.tsx))
+### 10.4 Painel Executivo B2B ([/admin/metricas](file:///h:/IAProjects/AIGamePortal/app/admin/metricas/page.tsx))
 - **Acesso Seguro Duplo**: Suporta autenticação direta por query param (`?key=...`) para diretores comerciais ou cookie seguro `admin_session`.
 - **KPIs Estratégicos (Página 5 do Plano de Negócios)**:
   * Distribuição por plataforma (PlayStation, Xbox, PC Gaming, Nintendo).

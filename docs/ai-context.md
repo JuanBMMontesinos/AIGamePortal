@@ -90,10 +90,11 @@ Ao instruir LLMs (como o Google Gemini 1.5) a redigirem notícias para o AIGameP
 
 1. **Integridade Factual Estrita (Zero Fake News)**:
    - O modelo **NUNCA** deve inventar datas de lançamento de jogos, preços, especificações técnicas ou plataformas que não estejam presentes de forma explícita e confirmada no texto de entrada raspado.
-   - **Regra da Frase Padronizada**: Se uma informação (como data de lançamento, preço ou specs) não estiver confirmada e explícita no texto original raspado, o modelo deve declarar obrigatoriamente no corpo do texto:
-     > *"Informação ainda não confirmada oficialmente pelo estúdio/distribuidora."*
-   - No schema `game_metadata`, o campo `release_date` deve ser preenchido como `"Não divulgada oficialmente"` e `platforms` com as plataformas confirmadas (ou `["Não confirmadas"]`).
-2. **Protocolo de Fact-Checking & Classificação de Confiabilidade (Fase 2)**:
+   - **Regra de Células e Metadados Sem Confirmação**:
+     * Em tabelas Markdown ("Ficha Técnica Rápida"), preencher células sem confirmação oficial exclusivamente com **`"—"`** (travessão), nunca repetindo frases longas.
+     * No corpo corrido do texto, quando necessário indicar ausência de confirmação, redigir de forma natural e concisa.
+     * No schema `game_metadata`, enviar `[]` em `platforms` e `""` em `game_name`, `developer`, `publisher` e `release_date` quando não confirmados (a UI e o pipeline também sanitizam qualquer placeholder residual via `isUnconfirmedPlaceholder`, `sanitizeMetadataText` e `sanitizePlatformTags`).
+2. **Protocolo de Fact-Checking, Discover & Classificação de Confiabilidade (Fase 2)**:
    - **Identificação de Rumores (`is_rumor`)**: Se a fonte ou o fato derivar de vazamentos, datamines, insiders, patentes ou postagens em fóruns, marcar obrigatoriamente `is_rumor: true`.
    - **Escala de Confiabilidade (`reliability_score`)**:
      * `5`: Canais oficiais (PlayStation Blog, Xbox Wire, Nintendo Direct, pronunciamento oficial de estúdio).
@@ -101,13 +102,13 @@ Ao instruir LLMs (como o Google Gemini 1.5) a redigirem notícias para o AIGameP
      * `3`: Patentes, registros em órgãos governamentais de classificação indicativa ou vagas de emprego.
      * `2`: Datamines preliminares ou leakers com histórico misto.
      * `1`: Postagens anônimas em fóruns (Reddit, 4chan) sem evidências comprobatórias.
-   - **Diretriz de Ouro**: NUNCA tratar rumores ou vazamentos como fatos consumados no título ou no corpo do texto (uso estrito de "suposto", "segundo rumor", "aponta vazamento").
+   - **Diretriz de Ouro & Títulos Google Discover**: NUNCA tratar rumores ou vazamentos como fatos consumados. O título deve ter entre 55 e 70 caracteres (máx. 72) sem prefixos como `"RUMOR:"` ou `"VAZAMENTO:"` (aplicado também deterministicamente por `sanitizeDiscoverTitle`), usando termos condicionais naturais no meio da frase ("suposto", "segundo rumor", "aponta vazamento").
    - **Aviso Explicativo (`rumor_warning`)**: Gerar contextualização clara da incerteza dos dados para exibição destacada no `<RumorBanner />`.
 
 3. **Proteção contra Penalizações de SEO (Google Helpful Content / Scaled Content)**:
-   - **Proibição de tradução literal**: O artigo deve ser reescrito na íntegra com a voz editorial do AIGamePortal (entusiasta, informativo, preciso e fluido), agregando contexto histórico e relevância de mercado.
+   - **Proibição de tradução literal & Contexto Brasil**: O artigo deve ser reescrito na íntegra com a voz editorial do Made By AI Games, agregando contexto para jogadores no Brasil (lojas locais, suporte PT-BR, horários BRT e impacto de preços sem inventar valores em reais não confirmados).
    - **Estruturação Semântica**: Dividido em seções com subtítulos H2 e H3 atraentes, sem clichês automatizados (ex: proibir "No vibrante mundo dos games").
-   - **Ficha Técnica Rápida**: Todo artigo deve conter no corpo Markdown uma tabela estruturada com specs (Jogo, Desenvolvedora, Distribuidora, Plataformas e Previsão de Lançamento).
+   - **Ficha Técnica Rápida**: Todo artigo deve conter no corpo Markdown uma tabela estruturada com specs (usando `"—"` quando algum campo não tiver confirmação oficial).
    - **Repercussão da Comunidade**: Deve sintetizar debates e reações de jogadores (Reddit, X/Twitter, fóruns) no campo `community_sentiment` e nos parágrafos finais.
 
 4. **Atribuição Canônica Inegociável (E-E-A-T)**:

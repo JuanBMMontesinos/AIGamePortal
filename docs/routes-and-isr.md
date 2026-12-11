@@ -1,4 +1,4 @@
-# Mapeamento de Rotas & Revalidação ISR — AIGamePortal
+# Mapeamento de Rotas & Revalidação ISR — Made By AI Games
 
 Este documento detalha o sistema de roteamento baseado no **Next.js App Router**, a pré-renderização estática via `generateStaticParams()` e o contrato do endpoint de revalidação incremental sob demanda (`/api/revalidate`).
 
@@ -14,12 +14,14 @@ Este documento detalha o sistema de roteamento baseado no **Next.js App Router**
 | `GET /jogos` | [app/jogos/page.tsx](file:///d:/IAProjects/AIGamePortal/app/jogos/page.tsx) | Estático (SSG + ISR) | `3600s` (1h) ou webhook | Diretório geral de Centrais de Jogos Permanentes (SEO Long-Tail). |
 | `GET /jogos/[slug]` | [app/jogos/[slug]/page.tsx](file:///d:/IAProjects/AIGamePortal/app/jogos/[slug]/page.tsx) | Estático (SSG + ISR) | `1800s` (30m Edge Cache) | Central do jogo com Hero, Ficha Técnica, Linha do Tempo, Onde Comprar e Schema VideoGame. |
 | `GET /api/metrics/summary` | [app/api/metrics/summary/route.ts](file:///d:/IAProjects/AIGamePortal/app/api/metrics/summary/route.ts) | Route Handler Privado | Privado (`no-store`) | Endpoint restrito a administradores (HMAC / x-admin-key) com telemetria completa. |
-| `GET /api/metrics/public` | [app/api/metrics/public/route.ts](file:///d:/IAProjects/AIGamePortal/app/api/metrics/public/route.ts) | Route Handler Público | `300s` (5m Edge Cache) | Endpoint público sanitizado expondo apenas contadores de posts e plataformas. |
-| `GET /transparencia-editorial`| [app/transparencia-editorial/page.tsx](file:///d:/IAProjects/AIGamePortal/app/transparencia-editorial/page.tsx) | Estático Puro | Permanente | Manifesto de IA, diretrizes anti-alucinação e lista de feeds oficiais. |
-| `POST /api/revalidate` | [app/api/revalidate/route.ts](file:///d:/IAProjects/AIGamePortal/app/api/revalidate/route.ts) | Dynamic Route Handler | Não aplicável | Endpoint de revalidação instantânea sob demanda para automações n8n. |
-| `GET /sitemap.xml` | [app/sitemap.ts](file:///d:/IAProjects/AIGamePortal/app/sitemap.ts) | Dynamic / ISR | `3600s` (1h) | Sitemap padrão com todas as URLs do portal, frequências e prioridades. |
-| `GET /news-sitemap.xml` | [app/news-sitemap.xml/route.ts](file:///d:/IAProjects/AIGamePortal/app/news-sitemap.xml/route.ts) | Route Handler XML | `300s` (5m) | Google News Sitemap exclusivo contendo apenas notícias publicadas nas últimas 48h. |
-| `GET /robots.txt` | [app/robots.ts](file:///d:/IAProjects/AIGamePortal/app/robots.ts) | Estático / Dynamic | Permanente | Instruções aos crawlers e declaração dos dois sitemaps do portal. |
+| `GET /api/metrics/public` | [app/api/metrics/public/route.ts](file:///h:/IAProjects/AIGamePortal/app/api/metrics/public/route.ts) | Route Handler Público | `300s` (5m Edge Cache) | Endpoint público sanitizado expondo apenas contadores de posts e plataformas. |
+| `POST /api/posts/[slug]/view` | [app/api/posts/[slug]/view/route.ts](file:///h:/IAProjects/AIGamePortal/app/api/posts/[slug]/view/route.ts) | Route Handler Dinâmico | `no-store` | Contabiliza visualizações via RPC `increment_post_views` sem quebrar o cache ISR/CDN da página. |
+| `GET /transparencia-editorial`| [app/transparencia-editorial/page.tsx](file:///h:/IAProjects/AIGamePortal/app/transparencia-editorial/page.tsx) | Estático Puro | Permanente | Manifesto de IA, diretrizes anti-alucinação e lista de feeds oficiais. |
+| `POST /api/revalidate` | [app/api/revalidate/route.ts](file:///h:/IAProjects/AIGamePortal/app/api/revalidate/route.ts) | Dynamic Route Handler | Não aplicável | Endpoint de revalidação ISR para o pipeline `sync-news.ts` e **Supabase Database Webhooks**. |
+| `GET /sitemap.xml` | [app/sitemap.ts](file:///h:/IAProjects/AIGamePortal/app/sitemap.ts) | Dynamic / ISR | `3600s` (1h) ou webhook | Sitemap padrão com até 5.000 URLs de matérias, categorias, hubs e páginas estáticas. |
+| `GET /news-sitemap.xml` | [app/news-sitemap.xml/route.ts](file:///h:/IAProjects/AIGamePortal/app/news-sitemap.xml/route.ts) | Route Handler XML | `force-dynamic` (`s-maxage=300`) | Google News Sitemap exclusivo (janela 48h, `<news:language>pt</news:language>`, fuso `-03:00`). |
+| `GET /feed.xml` | [app/feed.xml/route.ts](file:///h:/IAProjects/AIGamePortal/app/feed.xml/route.ts) | Route Handler RSS | `force-dynamic` (`s-maxage=300`) | Feed RSS 2.0 oficial com as 50 matérias mais recentes, capa, TL;DR e link de fonte original. |
+| `GET /robots.txt` | [app/robots.ts](file:///h:/IAProjects/AIGamePortal/app/robots.ts) | Estático / Dynamic | Permanente | Instruções aos crawlers (`disallow: ["/api/", "/admin/"]`) e apontamento de sitemaps. |
 | Rota Inexistente (404) | [app/not-found.tsx](file:///d:/IAProjects/AIGamePortal/app/not-found.tsx) | Estático Puro | Permanente | Página de erro 404 personalizada gamer. |
 
 ---
@@ -55,7 +57,7 @@ export async function generateStaticParams() {
 
 ## 3. Contrato da API de Revalidação (`/api/revalidate`)
 
-O Route Handler [app/api/revalidate/route.ts](file:///d:/IAProjects/AIGamePortal/app/api/revalidate/route.ts) aceita requisições `POST` ou `GET` autenticadas por segredo.
+O Route Handler [app/api/revalidate/route.ts](file:///h:/IAProjects/AIGamePortal/app/api/revalidate/route.ts) aceita requisições `POST` ou `GET` autenticadas por segredo, com **rate limit de 60 requisições por minuto por IP** para suportar lotes do pipeline.
 
 ### 3.1 Métodos de Autenticação Suportados
 
@@ -70,11 +72,15 @@ Para evitar o vazamento de segredos em logs de acesso HTTP, proxies intermediár
 > [!TIP]
 > A comparação do segredo no servidor é executada via `safeConstantTimeCompare()`, mitigando ataques de temporização (*timing attacks*).
 
-### 3.2 Parâmetros Suportados (Query String)
+### 3.2 Parâmetros e Payloads Suportados (Query String, JSON Direto e Supabase Webhook)
 
-| Parâmetro | Tipo | Obrigatório | Descrição | Exemplo |
+O endpoint aceita parâmetros via query string, corpo JSON direto (`{ slug, categorySlug, hubSlug, path, tag }`) ou payload nativo de **Supabase Database Webhooks** (`{ type: "INSERT" | "UPDATE" | "DELETE", table: "posts" | "game_hubs", record, old_record }`):
+
+| Campo / Parâmetro | Tipo | Obrigatório | Descrição | Exemplo |
 | :--- | :---: | :---: | :--- | :--- |
-| `slug` | `string` | Opcional | Slug da notícia recém-adicionada. Revalida `/noticias/{slug}` e a Homepage `/`. | `ghost-of-yotei-gameplay-ps5-pro-combate` |
+| `slug` (ou `record.slug`) | `string` | Opcional | Revalida `/noticias/{slug}` (e `old_record.slug` se alterado), `/`, `/sitemap.xml`, `/news-sitemap.xml`, `/feed.xml`, categorias e hubs. | `ghost-of-yotei-gameplay-ps5-pro-combate` |
+| `categorySlug` | `string` | Opcional | Revalida `/categoria/{categorySlug}` (se omitido junto a `slug`, revalida `/categoria/[slug]`). | `playstation` |
+| `hubSlug` | `string` | Opcional | Revalida `/jogos/{hubSlug}` e `/jogos` (ou `/jogos/[slug]` quando `record.game_hub_id` estiver presente). | `ghost-of-yotei` |
 | `path` | `string` | Opcional | Caminho arbitrário que deve ter seu cache expurgado. | `/categoria/playstation` |
 | `tag` | `string` | Opcional | Tag de cache para revalidação atômica via `revalidateTag()`. | `news-feed` |
 | `secret` | `string` | Apenas se sem cabeçalho | Token de segurança (necessário caso `x-revalidate-secret` ou `Authorization` não sejam enviados). | `aigameportal_super_secret_token_2026` |
@@ -83,21 +89,33 @@ Para evitar o vazamento de segredos em logs de acesso HTTP, proxies intermediár
 
 ### 3.3 Exemplos de Chamada
 
-#### Exemplo A: Revalidação via Cabeçalho `x-revalidate-secret` (Recomendado)
+#### Exemplo A: Revalidação JSON via Cabeçalho `x-revalidate-secret` (Padrão do `sync-news.ts`)
 ```bash
-curl -X POST "http://localhost:3000/api/revalidate?slug=ghost-of-yotei-gameplay-ps5-pro-combate" \
-  -H "x-revalidate-secret: aigameportal_super_secret_token_2026"
+curl -X POST "https://madebyai.work/api/revalidate" \
+  -H "x-revalidate-secret: SEU_SEGREDO" \
+  -H "Content-Type: application/json" \
+  -d '{"slug":"ghost-of-yotei-gameplay-ps5-pro-combate","categorySlug":"playstation","hubSlug":"ghost-of-yotei"}'
 ```
 
 #### Exemplo B: Revalidação via Cabeçalho `Authorization: Bearer`
 ```bash
-curl -X POST "http://localhost:3000/api/revalidate?path=/" \
-  -H "Authorization: Bearer aigameportal_super_secret_token_2026"
+curl -X POST "https://madebyai.work/api/revalidate?path=/" \
+  -H "Authorization: Bearer SEU_SEGREDO"
 ```
 
-#### Exemplo C: Revalidação Legada via Query Param (n8n retrocompatível)
-```bash
-curl -X POST "http://localhost:3000/api/revalidate?secret=aigameportal_super_secret_token_2026&slug=ghost-of-yotei-gameplay-ps5-pro-combate"
+#### Exemplo C: Payload de Supabase Database Webhook (`POST`)
+```json
+{
+  "type": "INSERT",
+  "table": "posts",
+  "schema": "public",
+  "record": {
+    "slug": "ghost-of-yotei-gameplay-ps5-pro-combate",
+    "status": "published",
+    "category_id": "...",
+    "game_hub_id": "..."
+  }
+}
 ```
 
 ---
@@ -110,10 +128,15 @@ curl -X POST "http://localhost:3000/api/revalidate?secret=aigameportal_super_sec
   "revalidated": true,
   "paths": [
     "/noticias/ghost-of-yotei-gameplay-ps5-pro-combate",
-    "/"
+    "/",
+    "/sitemap.xml",
+    "/news-sitemap.xml",
+    "/feed.xml",
+    "/categoria/playstation"
   ],
   "tag": null,
-  "timestamp": "2026-09-12T17:16:05.080Z",
+  "webhookType": null,
+  "timestamp": "2026-12-11T17:16:05.080Z",
   "message": "Cache ISR atualizado com sucesso."
 }
 ```
@@ -137,23 +160,15 @@ curl -X POST "http://localhost:3000/api/revalidate?secret=aigameportal_super_sec
 
 ---
 
-## 4. Integração no Pipeline do n8n
+## 4. Integração no Pipeline (`scripts/sync-news.ts`) e Supabase Database Webhooks
 
-No workflow do n8n, após o nó **Supabase: Insert Post**, adicione um nó do tipo **HTTP Request**:
+1. **Via Pipeline (`scripts/sync-news.ts`)**: Logo após o `INSERT` na tabela `public.posts`, `triggerISRRevalidation()` envia uma chamada `POST` para `/api/revalidate` com o header `x-revalidate-secret` e corpo JSON `{ slug, categorySlug, hubSlug }`, invalidando em uma única requisição a matéria, a homepage, os sitemaps, o feed RSS, a categoria e o hub do jogo.
+2. **Via Supabase Database Webhook (Dashboard do Supabase)**:
+   - **Tabela**: `public.posts` (eventos `INSERT`, `UPDATE`, `DELETE`) — opcionalmente também `public.game_hubs`.
+   - **URL**: `https://madebyai.work/api/revalidate` (método `POST`).
+   - **HTTP Headers**: `Content-Type: application/json` e `x-revalidate-secret: <REVALIDATION_SECRET>`.
 
-```plaintext
-[ Supabase: Insert Post ]
-           │
-           ▼
-[ HTTP Request: Revalidate Cache ]
-  ├── Method: POST
-  ├── URL: =https://seu-dominio.com/api/revalidate?slug={{ $json.slug }}
-  ├── Headers:
-  │     └── x-revalidate-secret: aigameportal_super_secret_token_2026
-  └── Options:
-        └── Retry on Fail: 3 vezes
-```
-Isso garante que, no mesmo segundo em que a inteligência artificial finaliza a gravação da notícia no PostgreSQL, a página pública é regenerada e colocada no ar para todos os usuários.
+Isso garante que, no mesmo segundo em que uma matéria é criada ou editada no PostgreSQL, as páginas públicas e os feeds de indexação são regenerados automaticamente.
  
 ---
 

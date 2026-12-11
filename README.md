@@ -22,7 +22,7 @@ Portal moderno de notícias gamer gerenciado por agentes de IA com curadoria, su
 - **Ícones**: [Lucide React](https://lucide.dev/)
 - **Datas**: [date-fns](https://date-fns.org/) com formatação amigável em português (`pt-BR`)
 - **Banco de Dados**: [Supabase](https://supabase.com/) (PostgreSQL 15+ com extensões `vector` HNSW e RLS)
-- **Automação & IA**: TypeScript Autônomo + GitHub Actions (Cron 15min) + Google Gemini (`text-embedding-004` & `gemini-1.5-flash`)
+- **Automação & IA**: TypeScript Autônomo + GitHub Actions (Cron a cada 4h) + Google Gemini (`gemini-embedding-001` / `text-embedding-004` & `gemini-3.8-flash` / `gemini-2.0-flash` / `gemini-1.5-flash`)
 
 ---
 
@@ -50,7 +50,7 @@ Preencha com suas credenciais do Supabase (opcional para testes locais — a apl
 NEXT_PUBLIC_SUPABASE_URL=https://seu-projeto.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=sua-chave-anon-publica
 REVALIDATION_SECRET=aigameportal_super_secret_token_2026
-NEXT_PUBLIC_SITE_URL=http://localhost:3000
+NEXT_PUBLIC_SITE_URL=https://madebyai.work
 ```
 
 ### 3. Executando o Servidor de Desenvolvimento
@@ -88,7 +88,10 @@ npm run start
 - `/admin/logs` (`app/admin/logs/page.tsx`): **Central de Logs & Auditoria de IA**, telemetria de agentes, triagem de tarefas não concluídas pela IA (`task_completed = false`), análise de causas-raiz e expurgo de retenção.
 - `/api/metrics/summary` (`app/api/metrics/summary/route.ts`): **Rota de Telemetria Interna Protegida** (Fase 7), acesso restrito a administradores (HMAC/Cookie/x-admin-key), rate limiting contra DoS e dados confidenciais consolidados.
 - `/api/metrics/public` (`app/api/metrics/public/route.ts`): **Endpoint de Métricas Públicas Sanitizadas** (Fase 7), com cache no Edge/CDN para contadores gerais (posts e plataformas).
-- `/api/revalidate` (`app/api/revalidate/route.ts`): **Endpoint de Revalidação Incremental sob Demanda (ISR)** acionado pelo pipeline autônomo para atualizar o cache instantaneamente após a gravação no Supabase.
+- `/api/posts/[slug]/view` (`app/api/posts/[slug]/view/route.ts`): **Endpoint de Contagem de Visualizações** compatível com ISR/Edge Caching (com filtro de bots, rate limit 1 req/300s por IP+slug e RPC atômica `increment_post_views`).
+- `/api/revalidate` (`app/api/revalidate/route.ts`): **Endpoint de Revalidação Incremental sob Demanda (ISR)** acionado pelo pipeline autônomo ou por **Supabase Database Webhooks** para invalidar imediatamente matérias, `/`, `/sitemap.xml`, `/news-sitemap.xml`, `/feed.xml`, categorias e hubs.
+- `/feed.xml` (`app/feed.xml/route.ts`): **Feed RSS 2.0 Oficial** com as 50 matérias mais recentes, capa em alta resolução, TL;DR e link para fonte original.
+- `/news-sitemap.xml` (`app/news-sitemap.xml/route.ts`): **Google News Sitemap (48h)** com `<news:language>pt</news:language>` e fuso `-03:00`.
 
 ---
 
@@ -105,19 +108,20 @@ Para capturar tráfego orgânico perene de jogadores buscando pelas suas franqui
 
 ## 🤖 Automação de Ingestão de Notícias Gamer (Cron)
 
-O portal utiliza um pipeline TypeScript autônomo executado a cada 15 minutos via **GitHub Actions** (`.github/workflows/cron-sync-news.yml`):
+O portal utiliza um pipeline TypeScript autônomo executado a cada 4 horas (`0 */4 * * *`) via **GitHub Actions** (`.github/workflows/cron-sync-news.yml`):
 
-1. **Leitura Multi-Tier de 15 Feeds RSS/Atom**:
+1. **Leitura Multi-Tier de 15 Feeds RSS/Atom (Mais Recentes Primeiro)**:
+   - Ordena os itens por data de publicação (`getFeedItemTimestamp`) antes de fatiar o lote.
    - **Tier 1 (Oficiais & Lojas)**: PlayStation Blog, Xbox Wire, Nintendo Everything, Nintendo Life, Steam News (Valve) e Games Press.
    - **Tier 2 (Jornalismo Internacional)**: VGC, Eurogamer, Gematsu, PC Gamer, Rock Paper Shotgun, Destructoid e GamesIndustry.biz.
    - **Tier 3 (Comunidades Moderadas)**: r/Games e r/GamingLeaksAndRumours (com resolução de links externos e marcação obrigatória de rumor).
    *(Nota: Veículos de mídia brasileira foram expressamente desconsiderados por critérios de confiabilidade).*
-2. **Pipeline de Imagens Resiliente (7 Etapas)**: Extração com suporte a Media RSS (`media:content`, `media:thumbnail`), OpenGraph fallback, descarte de arquivos de áudio de podcasts (`.mp3`), filtragem de CDNs com Cloudflare anti-hotlink e fallbacks temáticos em alta resolução por plataforma.
+2. **Pipeline de Imagens Resiliente para Google Discover (≥ 1200px)**: Prioriza `og:image`, depois `media:content`, `article.image` e `enclosure`, filtrando logos/thumbnails pequenas (`isLikelyLowResOrLogoUrl`) e validando a largura real via leitura parcial de cabeçalho (`probeImageWidth`) antes de cair no fallback temático `w=1200`.
 3. **Deduplicação Semântica com pgvector**: Embeddings `gemini-embedding-001` / `text-embedding-004` (768d) e RPC `match_recent_articles` (similaridade >= 0.82 em 48h).
-4. **Redação & SEO (Gemini 1.5 Flash)**: Temperatura 0.2, tom gamer-nativo, TL;DR, tabela de especificações, diretriz anti-alucinação rígida e schema JSON estruturado.
-5. **Enriquecimento Estruturado via APIs (`lib/services/game-enricher.ts`)**: Validação de estúdio desenvolvedor, publicadora, datas de lançamento e notas consolidadas do Metacritic/OpenCritic via RAWG Video Games Database e OpenCritic.
+4. **Redação & SEO Discover (Gemini Flash)**: Temperatura 0.2, títulos entre 55 e 70 caracteres sem prefixos como `RUMOR:` (garantido também por `sanitizeDiscoverTitle`), contexto editorial para o Brasil (PT-BR, BRT, lojas locais), TL;DR, tabela limpa (`"—"` quando sem confirmação), sanitização de `game_metadata` (`[]` / `""`) e schema JSON estruturado.
+5. **Enriquecimento Estruturado via APIs (`lib/services/game-enricher.ts`)**: Sanitiza placeholders iniciais e valida estúdio desenvolvedor, publicadora, datas de lançamento e notas consolidadas do Metacritic/OpenCritic via RAWG Video Games Database e OpenCritic.
 6. **Persistência no Supabase**: Gravação na tabela `posts` com status `published` e auto-associação com Game Hubs.
-7. **Revalidação ISR On-Demand**: Chamada imediata ao endpoint `/api/revalidate`.
+7. **Revalidação ISR On-Demand**: Chamada `POST` autenticada via header `x-revalidate-secret` ao endpoint `/api/revalidate`.
 
 ### Como rodar a sincronização manualmente:
 
@@ -127,18 +131,27 @@ npm run sync:news
 
 ---
 
-## 🔄 Revalidação Sob Demanda (ISR Endpoint)
+## 🔄 Revalidação Sob Demanda (ISR Endpoint & Supabase Webhook)
 
-Quando uma nova notícia for inserida no Supabase, o pipeline dispara automaticamente a revalidação imediata:
+Quando uma nova notícia for inserida ou atualizada no Supabase, o pipeline ou um **Supabase Database Webhook** dispara a revalidação imediata:
 
 ```http
-POST /api/revalidate?secret=aigameportal_super_secret_token_2026&slug=diablo-5-anuncio-blizzcon-2026
+POST https://madebyai.work/api/revalidate
+x-revalidate-secret: SEU_SEGREDO
+Content-Type: application/json
+
+{
+  "slug": "diablo-5-anuncio-blizzcon-2026",
+  "categorySlug": "pc-gaming",
+  "hubSlug": "diablo-5"
+}
 ```
 
-Parâmetros suportados:
-- `secret`: Chave de autenticação (`REVALIDATE_SECRET` ou `REVALIDATION_SECRET`)
-- `slug`: Slug da notícia a ser atualizada (revalida a página da notícia e a homepage automaticamente)
-- `path`: Caminho arbitrário a ser revalidado (ex: `/categoria/playstation` ou `/jogos/gta-6`)
+Entradas suportadas (via JSON body, Query String ou payload nativo de **Supabase Database Webhook** `INSERT`/`UPDATE`/`DELETE` em `posts` e `game_hubs`):
+- Autenticação: header `x-revalidate-secret` (recomendado), `Authorization: Bearer <token>` ou query `?secret=...` (legado) validados com `REVALIDATION_SECRET` / `REVALIDATE_SECRET`.
+- `slug` (ou `record.slug`): revalida `/noticias/{slug}`, `/`, `/sitemap.xml`, `/news-sitemap.xml`, `/feed.xml`, categorias e hubs relacionados.
+- `path`: caminho arbitrário a ser revalidado (ex: `/categoria/playstation` ou `/jogos/gta-6`).
+- `tag`: tag de cache revalidada via `revalidateTag()`.
 
 ---
 
@@ -194,9 +207,12 @@ Consulte a pasta [supabase/](file:///d:/IAProjects/AIGamePortal/supabase):
 - [20260916000004_free_games_history.sql](file:///d:/IAProjects/AIGamePortal/supabase/migrations/20260916000004_free_games_history.sql): Tabela `free_games_history` para prevenção de alertas duplicados no Discord.
 - [20260916000005_discord_settings.sql](file:///d:/IAProjects/AIGamePortal/supabase/migrations/20260916000005_discord_settings.sql): Tabela `discord_settings` com chaves mestras e padrão desabilitado de segurança.
 - [20260920000001_social_settings.sql](file:///d:/IAProjects/AIGamePortal/supabase/migrations/20260920000001_social_settings.sql): Tabela `social_settings` com controle de disparo para o X (Twitter) e Telegram com padrão desabilitado de segurança.
-- [20260920000002_multi_tier_sources.sql](file:///d:/IAProjects/AIGamePortal/supabase/migrations/20260920000002_multi_tier_sources.sql): Inserção e atualização idempotente (`UPSERT`) das 15 fontes homologadas Multi-Tier e categorias padrão.
-- [20260923000001_ai_system_logs.sql](file:///d:/IAProjects/AIGamePortal/supabase/migrations/20260923000001_ai_system_logs.sql): Tabela centralizada `ai_system_logs`, índices parciais para tarefas incompletas, RLS restrito a `service_role` e RPC `purge_old_system_logs`.
-- [seed.sql](file:///d:/IAProjects/AIGamePortal/supabase/seed.sql): Categorias e feeds RSS iniciais.
+- [20260920000002_multi_tier_sources.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20260920000002_multi_tier_sources.sql): Inserção e atualização idempotente (`UPSERT`) das 15 fontes homologadas Multi-Tier e categorias padrão.
+- [20260922000001_harden_admin_settings_rls.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20260922000001_harden_admin_settings_rls.sql): Endurecimento de RLS nas tabelas administrativas (`newsletter_settings`, `discord_settings`, `social_settings`).
+- [20260923000001_ai_system_logs.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20260923000001_ai_system_logs.sql): Tabela centralizada `ai_system_logs`, índices parciais para tarefas incompletas, RLS restrito a `service_role` e RPC `purge_old_system_logs`.
+- [20260926000001_gemini_api_keys.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20260926000001_gemini_api_keys.sql): Tabela `gemini_api_keys` para gestão dinâmica do pool de chaves Gemini com RLS restrito a `service_role`.
+- [20261211000001_increment_post_views_rpc.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20261211000001_increment_post_views_rpc.sql): Função RPC atômica `increment_post_views(post_slug TEXT)` com `SECURITY DEFINER` e acesso restrito a `service_role`.
+- [seed.sql](file:///h:/IAProjects/AIGamePortal/supabase/seed.sql): Categorias e feeds RSS iniciais.
 
 ## 📊 Métricas B2B, Edge Caching & MediaTech (Fase 4)
 

@@ -44,7 +44,8 @@ Quando o limite de taxa é excedido, o helper `createRateLimitResponse` injeta o
 | :--- | :--- | :--- | :--- | :--- |
 | `/api/admin/auth` | `POST` | 5 requisições | 15 minutos (900s) | Mitigação de ataques de força bruta e credential stuffing contra a chave mestra de administração. |
 | `/api/newsletter/subscribe` | `POST` | 3 inscrições | 1 minuto (60s) | Prevenção de bombardeamento de inscrições de spam, poluição da base e esgotamento de quota na Resend. |
-| `/api/revalidate` | `GET`, `POST` | 10 revalidações | 1 minuto (60s) | Prevenção de ataques de DoS por recompilação pesada de páginas sob demanda (ISR Storm). |
+| `/api/revalidate` | `GET`, `POST` | 60 revalidações | 1 minuto (60s) | Suporta lotes do pipeline/Supabase Webhooks prevenindo DoS por recompilação excessiva (ISR Storm). |
+| `/api/posts/[slug]/view` | `POST` | 1 visualização | 5 minutos (300s) por IP+slug | Evita inflação artificial de `views_count` (com filtragem adicional de bots por `User-Agent`). |
 | `/api/admin/discord` | `POST` | 3 testes | 1 minuto (60s) | Proteção contra rate limits da API do Discord e spam involuntário nos canais de ofertas e notícias. |
 | `/api/admin/social` | `POST` | 3 testes | 1 minuto (60s) | Proteção contra esgotamento precoce de créditos pagos no X (Twitter) e spam na API de bots do Telegram. |
 | `/api/newsletter/unsubscribe` | `POST` | 5 cancelamentos | 1 minuto (60s) | Proteção contra enumeração maliciosa de e-mails e sobrecarga do banco de dados. |

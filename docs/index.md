@@ -32,12 +32,15 @@ Esta documentação foi estruturada para servir tanto a engenheiros humanos de s
 
 O **AIGamePortal** resolve o gargalo de tempo na produção de notícias sobre jogos eletrônicos através de uma abordagem híbrida:
 1. **Curadoria Multi-Tier em Tempo Real**: Monitora 15 fontes homologadas divididas em **Tier 1** (PlayStation Blog, Xbox Wire, Nintendo, Steam News, Games Press), **Tier 2** (VGC, Eurogamer, Gematsu, PC Gamer, Rock Paper Shotgun, Destructoid, GamesIndustry.biz) e **Tier 3** (r/Games e r/GamingLeaksAndRumours com Atom parser e anti-429). *(Veículos brasileiros foram desqualificados por critérios de integridade editorial).*
-2. **Pipeline de Imagens Resiliente (7 Etapas)**: Extração robusta com suporte a Media RSS (`media:content`, `media:thumbnail`), OpenGraph fallback, descarte de arquivos de áudio de podcasts (`.mp3`), filtragem de CDNs com Cloudflare anti-hotlink e fallbacks temáticos em alta resolução por plataforma.
+2. **Pipeline de Imagens Resiliente & Google Discover (≥ 1200px)**: Prioriza `og:image`, depois `media:content`, `article.image` e `enclosure`, descartando áudios (`.mp3`), logos/thumbnails pequenas (`isLikelyLowResOrLogoUrl`) e validando a largura real via `probeImageWidth` antes do fallback temático `w=1200`. No frontend, `<ArticleCoverImage />` garante `priority`, `fetchPriority="high"` e fallback `/og-image.png` sem colapsar CLS.
 3. **Deduplicação Semântica Vetorial**: Evita publicar notícias repetidas sobre o mesmo fato utilizando embeddings densos (Google Gemini `gemini-embedding-001` / `text-embedding-004`, 768 dimensões) com distância de cosseno no PostgreSQL (`pgvector` com índice HNSW).
-4. **Resumos em 30 Segundos (TL;DR)**: Extrai 3 a 4 bullet points essenciais para leitura rápida.
-5. **Metadados Estruturados de Jogos & Enriquecimento por API**: Integração com as APIs abertas do RAWG e OpenCritic (`lib/services/game-enricher.ts`) para validação oficial de estúdios, distribuidoras, plataformas, datas de lançamento e notas consolidadas da crítica em JSONB tipado.
-6. **Transparência E-E-A-T**: Atribui autoria ao modelo de IA e exibe link canônico direto e transparente para a matéria original.
-7. **Entrega Ultra-Rápida (Core Web Vitals 95+)**: Páginas pré-renderizadas estaticamente no build (SSG) com revalidação sob demanda (ISR) disparada instantaneamente após a gravação no banco.
+4. **Resumos em 30 Segundos (TL;DR) & Contexto PT-BR**: Extrai 3 a 4 bullet points essenciais para leitura rápida, com títulos Discover (55–70 chars sem prefixo `RUMOR:`, reforçado por `sanitizeDiscoverTitle`) e contexto para jogadores no Brasil.
+5. **Metadados Estruturados de Jogos & Sanitização de Placeholders**: Integração com as APIs abertas do RAWG e OpenCritic (`lib/services/game-enricher.ts`) combinada aos helpers de sanitização (`isUnconfirmedPlaceholder`, `sanitizeMetadataText`, `sanitizePlatformTags` em `lib/utils.ts`), exibindo `"—"` em células não confirmadas e ocultando tags vazias nos cards.
+6. **Transparência E-E-A-T & JSON-LD**: Atribui autoria institucional (`Made By AI Games` -> `/transparencia-editorial`), exibe link canônico para a fonte original e emite `NewsArticle` + `BreadcrumbList` com fuso `-03:00` via `lib/seo/structured-data.ts`.
+7. **Entrega Ultra-Rápida, RSS & Tracking Compatível com ISR**:
+   - Pré-renderização estática (SSG) + ISR sob demanda via `/api/revalidate` (com suporte nativo a **Supabase Database Webhooks**, invalidando `/noticias/[slug]`, `/`, `/sitemap.xml`, `/news-sitemap.xml`, `/feed.xml`, categorias e hubs).
+   - **Feed RSS 2.0 (`/feed.xml`)** e **Google News Sitemap (`/news-sitemap.xml`)** com `<news:language>pt</news:language>` e fuso `-03:00`.
+   - **Contagem de Visualizações Compatível com CDN/ISR**: `<PostViewTracker />` dispara `POST /api/posts/[slug]/view` no cliente (deduplicado por sessão, com filtro de bots e RPC atômica `increment_post_views`), enquanto a sidebar oculta contadores `<= 100` views.
 8. **Monetização Híbrida de Alto Desempenho (Fase 3)**:
    - **Blocos de Anúncios Responsivos (`AdBanner`)**: Suporte a Google AdSense e mídia programática nos formatos `in-article-top` (728x90/300x250), `in-article-mid` (300x250 após o 3º parágrafo via `content-parser.tsx`) e `sidebar-sticky` (300x600 skyscraper) com altura reservada e isolamento contra **Cumulative Layout Shift (CLS = 0)**.
    - **Fallback Inteligente**: Ativação automática de banners promocionais internos ("Destaques Gamer" da Amazon e convite ao canal VIP do Telegram) em caso de AdBlock ou ausência do AdSense.
@@ -95,8 +98,11 @@ d:/IAProjects/AIGamePortal/
 │   │   ├── out/
 │   │   │   ├── [id]/route.ts           # Tracking e redirecionamento de afiliados (HTTP 307)
 │   │   │   └── search/route.ts         # Fallback de busca inteligente na Amazon Brasil
+│   │   ├── posts/
+│   │   │   └── [slug]/
+│   │   │       └── view/route.ts       # Contagem de views compatível com ISR (RPC increment_post_views)
 │   │   └── revalidate/
-│   │       └── route.ts                # Endpoint ISR sob demanda (GET/POST)
+│   │       └── route.ts                # Endpoint ISR sob demanda (GET/POST + Supabase Webhooks)
 │   ├── admin/
 │   │   ├── afiliados/                  # Painel de controle restrito de afiliados
 │   │   │   ├── admin-view.tsx          # Dashboard interativo com métricas e toggles
@@ -109,8 +115,10 @@ d:/IAProjects/AIGamePortal/
 │   ├── categoria/
 │   │   └── [slug]/
 │   │       └── page.tsx                # Feed dinâmico por categoria/plataforma
+│   ├── feed.xml/
+│   │   └── route.ts                    # Feed RSS 2.0 oficial (últimas 50 matérias)
 │   ├── news-sitemap.xml/
-│   │   └── route.ts                    # Google News Sitemap exclusivo (janela 48h)
+│   │   └── route.ts                    # Google News Sitemap exclusivo (janela 48h, pt, -03:00)
 │   ├── noticias/
 │   │   └── [slug]/
 │   │       └── page.tsx                # Página completa do artigo + JSON-LD
@@ -127,17 +135,20 @@ d:/IAProjects/AIGamePortal/
 │   ├── robots.ts                       # Diretivas crawler com apontamento de sitemaps
 │   └── sitemap.ts                      # Sitemap padrão completo do portal
 ├── components/                         # Componentes de interface modulares
+│   ├── AdBanner.tsx                    # Bloco de anúncios AdSense + Fallback com CLS = 0
 │   ├── AffiliateDealCard.tsx           # Card gamer de oferta recomendada
+│   ├── article-cover-image.tsx         # Capa da matéria com priority, fetchPriority=high e fallback
 │   ├── community-sentiment-box.tsx     # Card de repercussão Reddit/X
 │   ├── eeat-attribution-box.tsx        # Box de transparência e link da fonte
-│   ├── footer.tsx                      # Rodapé institucional
-│   ├── game-metadata-card.tsx          # Ficha técnica do jogo (Metacritic, specs)
+│   ├── footer.tsx                      # Rodapé institucional (inclui link para /feed.xml)
+│   ├── game-metadata-card.tsx          # Ficha técnica sanitizada do jogo (Metacritic, specs)
 │   ├── header.tsx                      # Header fixo com navegação e tema
 │   ├── hero-featured.tsx               # Banner principal de destaque
-│   ├── markdown-content.tsx            # Renderizador de markdown com injeção de afiliados
-│   ├── news-card.tsx                   # Card de matéria no feed com TL;DR
+│   ├── markdown-content.tsx            # Renderizador Markdown com tabelas limpas e afiliados
+│   ├── news-card.tsx                   # Card de matéria no feed com TL;DR e tags sanitizadas
+│   ├── post-view-tracker.tsx           # Tracker client-side de visualizações (keepalive)
 │   ├── share-buttons.tsx               # Botões de compartilhamento social
-│   ├── sidebar.tsx                     # Mais lidas, pulso de sentimento e fontes
+│   ├── sidebar.tsx                     # Mais lidas (views > 100), pulso de sentimento e fontes
 │   ├── theme-provider.tsx              # Wrapper next-themes
 │   ├── theme-toggle.tsx                # Botão alternador Claro/Escuro
 │   └── tldr-box.tsx                    # Resumo em 30 segundos (3-4 bullets)
@@ -168,20 +179,24 @@ d:/IAProjects/AIGamePortal/
 │   │   ├── affiliates.ts               # Camada de dados e consultas de afiliados
 │   │   ├── api.ts                      # Funções de busca com fallback gracioso
 │   │   └── mock-news.ts                # Dados mockados enriquecidos para preview
+│   ├── seo/
+│   │   └── structured-data.ts          # Builders JSON-LD (NewsArticle, BreadcrumbList)
 │   ├── services/
 │   │   ├── affiliate-matcher.ts        # Injetor contextual E-E-A-T de links
+│   │   ├── game-enricher.ts            # Enriquecimento RAWG/OpenCritic com sanitização
 │   │   └── social-publisher.ts         # Publicador multi-canal (Telegram, X)
 │   ├── supabase/
 │   │   ├── client.ts                   # Cliente browser Supabase
 │   │   └── server.ts                   # Cliente Server Components Supabase
-│   └── utils.ts                        # Utilitários de classes, datas e Metacritic
+│   └── utils.ts                        # Utilitários de URL canônica, datas (-03:00), sanitização e imagens
 ├── scripts/                            # Automações autônomas
 │   ├── sync-affiliates.ts              # Auditoria de links e integridade de afiliados
 │   └── sync-news.ts                    # Pipeline de ingestão, IA e auto-cadastro
 ├── supabase/                           # Infraestrutura como código Supabase
 │   ├── migrations/
-│   │   ├── 20260912000001_initial_schema.sql  # Schema mestre com pgvector e RLS
-│   │   └── 20260914000002_affiliate_system.sql # Tabelas affiliate_products e clicks
+│   │   ├── 20260912000001_initial_schema.sql      # Schema mestre com pgvector e RLS
+│   │   ├── 20260914000002_affiliate_system.sql    # Tabelas affiliate_products e clicks
+│   │   └── 20261211000001_increment_post_views_rpc.sql # RPC atômica increment_post_views
 │   └── seed.sql                        # Categorias e fontes iniciais
 
 ├── types/
