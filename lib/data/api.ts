@@ -139,18 +139,18 @@ export async function getLatestPosts(limit: number = 12): Promise<Post[]> {
 }
 
 export async function getTrendingPosts(limit: number = 5): Promise<Post[]> {
+  const sortByTrending = (a: Post, b: Post) =>
+    b.views_count - a.views_count ||
+    new Date(b.published_at).getTime() - new Date(a.published_at).getTime();
+
   if (!isSupabaseConfigured) {
-    return [...MOCK_POSTS]
-      .sort((a, b) => b.views_count - a.views_count)
-      .slice(0, limit);
+    return [...MOCK_POSTS].sort(sortByTrending).slice(0, limit);
   }
 
   try {
     const supabase = createServerClient();
     if (!supabase) {
-      return [...MOCK_POSTS]
-        .sort((a, b) => b.views_count - a.views_count)
-        .slice(0, limit);
+      return [...MOCK_POSTS].sort(sortByTrending).slice(0, limit);
     }
 
     const { data, error } = await supabase
@@ -163,19 +163,16 @@ export async function getTrendingPosts(limit: number = 5): Promise<Post[]> {
       `)
       .eq("status", "published")
       .order("views_count", { ascending: false })
+      .order("published_at", { ascending: false })
       .limit(limit);
 
     if (error || !data || data.length === 0) {
-      return [...MOCK_POSTS]
-        .sort((a, b) => b.views_count - a.views_count)
-        .slice(0, limit);
+      return [...MOCK_POSTS].sort(sortByTrending).slice(0, limit);
     }
 
     return data as Post[];
   } catch {
-    return [...MOCK_POSTS]
-      .sort((a, b) => b.views_count - a.views_count)
-      .slice(0, limit);
+    return [...MOCK_POSTS].sort(sortByTrending).slice(0, limit);
   }
 }
 

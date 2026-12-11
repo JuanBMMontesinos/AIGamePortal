@@ -174,10 +174,14 @@ export function Sidebar({
                   </h4>
                   <div className="flex items-center gap-2 text-[11px] text-zinc-400 mt-1">
                     <span>{formatRelativeTime(post.published_at)}</span>
-                    <span>•</span>
-                    <span className="text-zinc-500 font-medium">
-                      {post.views_count.toLocaleString("pt-BR")} views
-                    </span>
+                    {post.views_count > 100 && (
+                      <>
+                        <span>•</span>
+                        <span className="text-zinc-500 font-medium">
+                          {post.views_count.toLocaleString("pt-BR")} views
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
               </Link>
