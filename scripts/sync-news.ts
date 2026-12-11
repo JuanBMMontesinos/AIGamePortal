@@ -311,6 +311,16 @@ function slugify(text: string): string {
 }
 
 /**
+ * Extrai o timestamp de publicação de um item RSS para ordenação (mais recente primeiro)
+ */
+function getFeedItemTimestamp(item: { isoDate?: string; pubDate?: string }): number {
+  const rawDate = item.isoDate || item.pubDate;
+  if (!rawDate) return 0;
+  const parsed = Date.parse(rawDate);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+/**
  * Higieniza fragmentos HTML extraindo parágrafos legíveis e limpando ruídos
  */
 function cleanHtmlText(html: string): string {
@@ -1148,7 +1158,9 @@ export async function runNewsSync() {
       }
     }
 
-    const itemsToProcess = (feedData.items || []).slice(0, MAX_ITEMS_PER_FEED);
+    const itemsToProcess = [...(feedData.items || [])]
+      .sort((a, b) => getFeedItemTimestamp(b) - getFeedItemTimestamp(a))
+      .slice(0, MAX_ITEMS_PER_FEED);
     console.log(`  🔎 ${itemsToProcess.length} itens recentes selecionados para análise.`);
 
     for (const item of itemsToProcess) {
