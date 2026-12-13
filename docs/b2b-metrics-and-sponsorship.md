@@ -129,7 +129,7 @@ O painel administrativo dispõe do botão **"Exportar Pitch Deck B2B"**, que abr
   - Limite geral: Máximo de **10 requisições por minuto** por IP (`prefix: "metrics_summary_endpoint"`).
   - Limite do parâmetro `?refresh=true`: Máximo de **3 requisições por minuto** por IP (`prefix: "metrics_summary_refresh"`).
   - Retorno em caso de excesso: `HTTP 429 Too Many Requests` com cabeçalhos RFC 6585 (`Retry-After`, `X-RateLimit-*`).
-- **Camada de Cache em Memória**: TTL de 5 minutos (300 segundos) para mitigar sobrecarga de leitura no banco de dados Supabase.
+- **Camada de Cache Híbrida L1 + L2 Distribuída + Anti-Stampede (`lib/data/metrics-summary.ts`)**: TTL de 5 minutos (300s) em memória local (L1) sincronizado com cache distribuído Upstash Redis REST (L2, chave `cache:b2b_metrics_summary:v1`) via `lib/utils/upstash-rest.ts` e coalescing em voo (*single-flight*) contra *cache stampede*. Requisições com `?refresh=true` recomputam e propagam o novo snapshot para o L2 compartilhado entre todas as instâncias serverless.
 
 ### 5.2 Exemplo de Resposta JSON (Privada / Completa)
 ```json

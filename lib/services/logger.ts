@@ -1,5 +1,6 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/server";
+import { isUpstashRestConfigured, upstashPipeline } from "@/lib/utils/upstash-rest";
 import {
   AISystemLog,
   Database,
@@ -234,10 +235,10 @@ function getSupabaseAdmin(): SupabaseClient<Database> | null {
 }
 
 // ============================================================================
-// DE-DUPLICAÇÃO INTELIGENTE DE ERROS CONSECUTIVOS NO MESMO MINUTO
+// DE-DUPLICAÇÃO MULTI-ASSINATURA (MEMÓRIA + UPSTASH REDIS DISTRIBUÍDO)
 // ============================================================================
 
-interface LastErrorCache {
+interface ErrorDedupEntry {
   signature: string;
   id: string;
   minuteTimestamp: number;
@@ -245,13 +246,45 @@ interface LastErrorCache {
   lastRecord: AISystemLog;
 }
 
-let lastErrorCache: LastErrorCache | null = null;
+const MAX_LOCAL_DEDUP_ENTRIES = 200;
+const REDIS_DEDUP_TTL_SECONDS = 90;
+const localErrorDedupCache = new Map<string, ErrorDedupEntry>();
+
+/**
+ * Gera hash hexadecimal determinístico de 16 chars (dual FNV-1a 32-bit, zero dependências Node/Edge).
+ */
+function hashErrorSignature(input: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < input.length; i++) {
+    const code = input.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= code + i;
+    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  return h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
+}
+
+function pruneLocalDedupCache(currentMinute: number): void {
+  for (const [key, entry] of localErrorDedupCache.entries()) {
+    if (entry.minuteTimestamp !== currentMinute) {
+      localErrorDedupCache.delete(key);
+    }
+  }
+
+  while (localErrorDedupCache.size >= MAX_LOCAL_DEDUP_ENTRIES) {
+    const oldestKey = localErrorDedupCache.keys().next().value;
+    if (!oldestKey) break;
+    localErrorDedupCache.delete(oldestKey);
+  }
+}
 
 /**
  * Reseta o cache de de-duplicação (útil para suítes de testes unitários)
  */
 export function resetLoggerDeduplicationCache(): void {
-  lastErrorCache = null;
+  localErrorDedupCache.clear();
 }
 
 // ============================================================================
@@ -314,40 +347,110 @@ export async function logAITask(params: CreateLogParams): Promise<AISystemLog> {
   const cleanErrorDetails = sanitizeErrorDetails(error);
   const cleanMetadata = sanitizeLogPayload(metadata) || {};
 
-  // 3. De-duplicação inteligente para erros consecutivos no mesmo minuto
+  // 3. De-duplicação multi-assinatura (Memória L1 + Upstash Redis L2 no mesmo minuto)
   const isErrorLevel = level === "error" || level === "critical";
   const currentMinute = Math.floor(Date.now() / 60000);
   const errorSignature = `${cleanService}|${cleanAction}|${cleanFailureReason || "NONE"}|${cleanMessage}`;
+  const signatureHash = hashErrorSignature(errorSignature);
+  const localDedupKey = `${currentMinute}:${signatureHash}`;
+  const redisMetaKey = `logger:dedup:meta:${currentMinute}:${signatureHash}`;
+  const redisCountKey = `logger:dedup:count:${currentMinute}:${signatureHash}`;
+  const hasRedisDedup = isErrorLevel && isUpstashRestConfigured();
 
-  if (
-    isErrorLevel &&
-    lastErrorCache &&
-    lastErrorCache.signature === errorSignature &&
-    lastErrorCache.minuteTimestamp === currentMinute
-  ) {
-    lastErrorCache.repeatCount += 1;
-    const currentRepeat = lastErrorCache.repeatCount;
-    const cachedId = lastErrorCache.id;
+  if (isErrorLevel) {
+    pruneLocalDedupCache(currentMinute);
+    const localEntry = localErrorDedupCache.get(localDedupKey);
 
-    // Saída no console indicando de-duplicação
-    console.warn(
-      `[AI_LOGGER_SUPPRESSED][${cleanService}] ${cleanAction}: Repetição #${currentRepeat} suprimida no mesmo minuto.`
-    );
+    if (localEntry) {
+      localEntry.repeatCount += 1;
+      let effectiveRepeat = localEntry.repeatCount;
 
-    // Tenta atualizar o repeat_count da linha existente no Supabase sem bloquear
-    const client = getSupabaseAdmin();
-    if (client && cachedId) {
-      try {
-        await (client.from("ai_system_logs") as any)
-          .update({ repeat_count: currentRepeat })
-          .eq("id", cachedId);
-      } catch {
-        // Ignora silenciosamente para não interromper fluxo principal
+      if (hasRedisDedup) {
+        const incrRes = await upstashPipeline(
+          [
+            ["INCR", redisCountKey],
+            ["EXPIRE", redisCountKey, String(REDIS_DEDUP_TTL_SECONDS)],
+          ],
+          600
+        );
+        const redisCount = typeof incrRes?.[0]?.result === "number" ? incrRes[0].result : 0;
+        if (redisCount > 0) {
+          effectiveRepeat = Math.max(effectiveRepeat, redisCount);
+          localEntry.repeatCount = effectiveRepeat;
+        }
       }
+
+      console.warn(
+        `[AI_LOGGER_SUPPRESSED][${cleanService}] ${cleanAction}: Repetição #${effectiveRepeat} suprimida no mesmo minuto.`
+      );
+
+      const client = getSupabaseAdmin();
+      if (client && localEntry.id) {
+        try {
+          await (client.from("ai_system_logs") as any)
+            .update({ repeat_count: effectiveRepeat })
+            .eq("id", localEntry.id);
+        } catch {
+          // Ignora silenciosamente para não interromper fluxo principal
+        }
+      }
+
+      localEntry.lastRecord = { ...localEntry.lastRecord, repeat_count: effectiveRepeat };
+      return { ...localEntry.lastRecord };
     }
 
-    lastErrorCache.lastRecord.repeat_count = currentRepeat;
-    return { ...lastErrorCache.lastRecord, repeat_count: currentRepeat };
+    if (hasRedisDedup) {
+      const metaRes = await upstashPipeline([["GET", redisMetaKey]], 600);
+      const rawMeta = metaRes?.[0]?.result;
+      if (typeof rawMeta === "string" && rawMeta.length > 0) {
+        try {
+          const parsed = JSON.parse(rawMeta) as { id?: string; record?: AISystemLog };
+          if (parsed && parsed.id && parsed.record) {
+            const incrRes = await upstashPipeline(
+              [
+                ["INCR", redisCountKey],
+                ["EXPIRE", redisCountKey, String(REDIS_DEDUP_TTL_SECONDS)],
+              ],
+              600
+            );
+            const redisCount = typeof incrRes?.[0]?.result === "number" ? incrRes[0].result : 2;
+            const effectiveRepeat = Math.max(2, redisCount);
+
+            const hydratedRecord: AISystemLog = {
+              ...parsed.record,
+              repeat_count: effectiveRepeat,
+            };
+
+            localErrorDedupCache.set(localDedupKey, {
+              signature: errorSignature,
+              id: parsed.id,
+              minuteTimestamp: currentMinute,
+              repeatCount: effectiveRepeat,
+              lastRecord: { ...hydratedRecord },
+            });
+
+            console.warn(
+              `[AI_LOGGER_SUPPRESSED][${cleanService}] ${cleanAction}: Repetição #${effectiveRepeat} suprimida entre instâncias no mesmo minuto.`
+            );
+
+            const client = getSupabaseAdmin();
+            if (client && parsed.id) {
+              try {
+                await (client.from("ai_system_logs") as any)
+                  .update({ repeat_count: effectiveRepeat })
+                  .eq("id", parsed.id);
+              } catch {
+                // Ignora silenciosamente
+              }
+            }
+
+            return { ...hydratedRecord };
+          }
+        } catch {
+          // JSON malformado no Redis: segue para inserção normal
+        }
+      }
+    }
   }
 
   // 4. Monta objeto de log pronto para persistência
@@ -407,18 +510,36 @@ export async function logAITask(params: CreateLogParams): Promise<AISystemLog> {
     }
   }
 
-  // 7. Atualiza cache de último erro para de-duplicação futura
+  // 7. Atualiza caches local e distribuído (Upstash REST) para de-duplicação futura
   if (isErrorLevel) {
-    lastErrorCache = {
+    const cachedSnapshot = { ...createdRecord };
+    localErrorDedupCache.set(localDedupKey, {
       signature: errorSignature,
       id: createdRecord.id,
       minuteTimestamp: currentMinute,
       repeatCount: 1,
-      lastRecord: createdRecord,
-    };
+      lastRecord: cachedSnapshot,
+    });
+
+    if (hasRedisDedup) {
+      await upstashPipeline(
+        [
+          [
+            "SET",
+            redisMetaKey,
+            JSON.stringify({ id: createdRecord.id, record: cachedSnapshot }),
+            "EX",
+            String(REDIS_DEDUP_TTL_SECONDS),
+            "NX",
+          ],
+          ["SET", redisCountKey, "1", "EX", String(REDIS_DEDUP_TTL_SECONDS), "NX"],
+        ],
+        600
+      );
+    }
   }
 
-  return createdRecord;
+  return { ...createdRecord };
 }
 
 // ============================================================================

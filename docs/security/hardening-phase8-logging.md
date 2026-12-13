@@ -140,18 +140,11 @@ Para proteger a integridade do processo contra estouro de pilha (*stack overflow
 **O Problema**: Um ciclo vicioso de erros (ex: uma fonte RSS com centenas de itens gerando erro 500 no Gemini repetidamente) poderia inserir milhões de linhas de log no PostgreSQL em minutos, esgotando o espaço em disco do servidor e degradando o custo de infraestrutura.
 
 **A Solução Implementada**:
-1. **De-duplicação Inteligente em Memória**:
-   - O logger calcula uma assinatura única de erro: `${service}|${action}|${failureReason}|${message}`.
-   - Erros consecutivos idênticos ocorridos dentro do **mesmo minuto** não geram novas inserções no banco.
-   - Em vez de nova linha, o logger atualiza de forma leve o campo `repeat_count` da ocorrência já persistida:
-     ```typescript
-     if (isErrorLevel && lastErrorCache && lastErrorCache.signature === errorSignature && lastErrorCache.minuteTimestamp === currentMinute) {
-       lastErrorCache.repeatCount += 1;
-       // Atualiza repeat_count no banco sem criar nova linha
-       await client.from("ai_system_logs").update({ repeat_count: lastErrorCache.repeatCount }).eq("id", cachedId);
-       return;
-     }
-     ```
+1. **De-duplicação Multi-Assinatura & Distribuída (Memória L1 + Upstash Redis L2)**:
+   - O logger calcula uma assinatura única de erro (`${service}|${action}|${failureReason}|${message}`) e seu hash determinístico de 16 caracteres.
+   - Em memória local (`Map` multi-assinatura com até 200 chaves por minuto), erros intercalados no mesmo minuto (ex.: `A -> B -> A -> B`) continuam sendo de-duplicados corretamente sem perda de contexto de slot único.
+   - Quando o Upstash Redis REST está configurado (`lib/utils/upstash-rest.ts`), os metadados e o contador atômico (`logger:dedup:meta:*` e `logger:dedup:count:*`, TTL de 90s) são compartilhados entre todas as instâncias serverless na Vercel.
+   - Em vez de inserir uma nova linha repetida em `ai_system_logs`, o logger incrementa atomicamente e atualiza `repeat_count` na ocorrência original já persistida.
 2. **Restrição Rígida de Tamanho no Banco (Check Constraint)**:
    - A coluna `error_details` possui restrição estrita no PostgreSQL:
      ```sql

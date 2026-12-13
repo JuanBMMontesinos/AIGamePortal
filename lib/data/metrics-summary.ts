@@ -1,4 +1,9 @@
 import { createAdminClient, createServerClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import {
+  isUpstashRestConfigured,
+  upstashGetJson,
+  upstashSetJson,
+} from "@/lib/utils/upstash-rest";
 import { getCategories } from "./api";
 import { getAllAffiliateProductsAdmin } from "./affiliates";
 import { getNewsletterKPIsAdmin } from "./newsletter-admin";
@@ -76,9 +81,19 @@ export interface B2BMetricsSummary {
   sponsorshipPackages: SponsorshipPackageSlot[];
 }
 
-// In-Memory Cache com TTL de 5 minutos (300 segundos)
+const METRICS_SUMMARY_CACHE_KEY = "cache:b2b_metrics_summary:v1";
+const METRICS_SUMMARY_TTL_SECONDS = 300; // 5 minutos
+
+// Cache L1 (Memória) + Coalescing Anti-Stampede + Cache L2 Distribuído (Upstash REST)
 let cachedSummary: B2BMetricsSummary | null = null;
 let cacheExpiresAt = 0;
+let inFlightSummaryPromise: Promise<B2BMetricsSummary> | null = null;
+
+export function resetMetricsSummaryCache(): void {
+  cachedSummary = null;
+  cacheExpiresAt = 0;
+  inFlightSummaryPromise = null;
+}
 
 export async function getB2BMetricsSummary(forceRefresh = false): Promise<B2BMetricsSummary> {
   const now = Date.now();
@@ -86,6 +101,55 @@ export async function getB2BMetricsSummary(forceRefresh = false): Promise<B2BMet
     return cachedSummary;
   }
 
+  if (!forceRefresh && inFlightSummaryPromise) {
+    return inFlightSummaryPromise;
+  }
+
+  const task = (async (): Promise<B2BMetricsSummary> => {
+    if (!forceRefresh && isUpstashRestConfigured()) {
+      const remoteSummary = await upstashGetJson<B2BMetricsSummary>(
+        METRICS_SUMMARY_CACHE_KEY,
+        900
+      );
+      if (remoteSummary && remoteSummary.cachedUntil) {
+        const remoteExpiresAt = Date.parse(remoteSummary.cachedUntil);
+        if (Number.isFinite(remoteExpiresAt) && remoteExpiresAt > Date.now()) {
+          cachedSummary = remoteSummary;
+          cacheExpiresAt = remoteExpiresAt;
+          return remoteSummary;
+        }
+      }
+    }
+
+    const summary = await computeB2BMetricsSummary();
+    const expiresAt = Date.now() + METRICS_SUMMARY_TTL_SECONDS * 1000;
+    cachedSummary = summary;
+    cacheExpiresAt = expiresAt;
+
+    if (isUpstashRestConfigured()) {
+      await upstashSetJson(
+        METRICS_SUMMARY_CACHE_KEY,
+        summary,
+        METRICS_SUMMARY_TTL_SECONDS,
+        900
+      );
+    }
+
+    return summary;
+  })();
+
+  inFlightSummaryPromise = task;
+  try {
+    return await task;
+  } finally {
+    if (inFlightSummaryPromise === task) {
+      inFlightSummaryPromise = null;
+    }
+  }
+}
+
+async function computeB2BMetricsSummary(): Promise<B2BMetricsSummary> {
+  const now = Date.now();
   const supabase = createAdminClient() || createServerClient();
 
   let totalPublished = 0;
@@ -402,9 +466,6 @@ export async function getB2BMetricsSummary(forceRefresh = false): Promise<B2BMet
     },
     sponsorshipPackages,
   };
-
-  cachedSummary = summary;
-  cacheExpiresAt = now + 300 * 1000; // 5 minutos
 
   return summary;
 }

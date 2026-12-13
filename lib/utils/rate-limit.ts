@@ -1,4 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  getUpstashRestConfig,
+  isUpstashRestConfigured,
+  upstashPipeline,
+} from "./upstash-rest";
 
 export interface RateLimitOptions {
   /**
@@ -37,11 +42,18 @@ interface WindowEntry {
   lastAccessed: number;
 }
 
-// Armazena janelas de requisições em memória por chave
+// Armazena janelas de requisições em memória por chave (com ordem LRU via Map)
 const memoryStore = new Map<string, WindowEntry>();
 let lastGcTimestamp = Date.now();
 const GC_INTERVAL_MS = 60 * 1000; // Limpeza a cada 60s
-const MAX_STORE_SIZE = 5000; // Limite de chaves antes de forçar GC
+const MAX_STORE_SIZE = 5000; // Teto rígido de chaves em memória
+let warnedMissingRedisInProd = false;
+
+export function resetRateLimitStateForTests(): void {
+  memoryStore.clear();
+  lastGcTimestamp = Date.now();
+  warnedMissingRedisInProd = false;
+}
 
 function pruneExpiredEntries(now: number) {
   for (const [key, entry] of memoryStore.entries()) {
@@ -50,6 +62,17 @@ function pruneExpiredEntries(now: number) {
       memoryStore.delete(key);
     }
   }
+
+  // Defesa contra OOM sob DDoS de IPs aleatórios na última hora:
+  // aplica eviction LRU até 80% de MAX_STORE_SIZE
+  if (memoryStore.size >= MAX_STORE_SIZE) {
+    const targetSize = Math.floor(MAX_STORE_SIZE * 0.8);
+    for (const oldestKey of memoryStore.keys()) {
+      if (memoryStore.size <= targetSize) break;
+      memoryStore.delete(oldestKey);
+    }
+  }
+
   lastGcTimestamp = now;
 }
 
@@ -62,17 +85,20 @@ function checkInMemoryRateLimit(
   const windowMs = windowSeconds * 1000;
   const threshold = now - windowMs;
 
-  // Limpeza de memória oportunista
-  if (now - lastGcTimestamp > GC_INTERVAL_MS || memoryStore.size > MAX_STORE_SIZE) {
+  // Limpeza de memória oportunista e teto rígido LRU
+  if (now - lastGcTimestamp > GC_INTERVAL_MS || memoryStore.size >= MAX_STORE_SIZE) {
     pruneExpiredEntries(now);
   }
 
   let entry = memoryStore.get(key);
   if (!entry) {
     entry = { timestamps: [], lastAccessed: now };
-    memoryStore.set(key, entry);
+  } else {
+    // Mantém ordem LRU movendo a chave recém-acessada para o fim do Map
+    memoryStore.delete(key);
   }
   entry.lastAccessed = now;
+  memoryStore.set(key, entry);
 
   // Descarta timestamps fora da janela deslizante
   entry.timestamps = entry.timestamps.filter((ts) => ts > threshold);
@@ -113,38 +139,8 @@ function checkInMemoryRateLimit(
 // 2. SUPORTE TRANSPARENTE AO UPSTASH REDIS REST (SE CONFIGURADO)
 // ==============================================================================
 
-interface UpstashRestConfig {
-  url: string;
-  token: string;
-}
-
-/**
- * Resolve o primeiro par válido (URL REST HTTP + token read/write) suportando
- * variáveis diretas do Upstash e variáveis provisionadas pela integração Vercel Storage/KV.
- */
-function getUpstashRestConfig(): UpstashRestConfig | null {
-  const candidates: Array<[string | undefined, string | undefined]> = [
-    [process.env.UPSTASH_REDIS_REST_URL, process.env.UPSTASH_REDIS_REST_TOKEN],
-    [
-      process.env.UPSTASH_REDIS_REST_KV_REST_API_URL,
-      process.env.UPSTASH_REDIS_REST_KV_REST_API_TOKEN,
-    ],
-    [process.env.KV_REST_API_URL, process.env.KV_REST_API_TOKEN],
-  ];
-
-  for (const [rawUrl, rawToken] of candidates) {
-    const url = (rawUrl || "").trim().replace(/\/+$/, "");
-    const token = (rawToken || "").trim();
-    if (url && token && /^https?:\/\//i.test(url)) {
-      return { url, token };
-    }
-  }
-
-  return null;
-}
-
 export function isDistributedRateLimitConfigured(): boolean {
-  return getUpstashRestConfig() !== null;
+  return isUpstashRestConfigured();
 }
 
 async function checkUpstashRateLimit(
@@ -154,83 +150,61 @@ async function checkUpstashRateLimit(
 ): Promise<RateLimitResult | null> {
   const config = getUpstashRestConfig();
   if (!config) {
+    if (process.env.NODE_ENV === "production" && !warnedMissingRedisInProd) {
+      warnedMissingRedisInProd = true;
+      console.warn(
+        "[RateLimit] Upstash Redis não configurado em produção — operando em fallback in-memory por instância serverless."
+      );
+    }
     return null;
   }
-  const { url, token } = config;
 
   const now = Date.now();
   const windowMs = windowSeconds * 1000;
   const clearBefore = now - windowMs;
 
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 1200); // 1.2s timeout
+  // Pipeline atômica Upstash: ZREMRANGEBYSCORE -> ZCARD -> ZADD -> EXPIRE
+  const memberId = `${now}-${Math.random().toString(36).substring(2, 8)}`;
+  const pipelineCommands = [
+    ["ZREMRANGEBYSCORE", key, "0", String(clearBefore)],
+    ["ZCARD", key],
+    ["ZADD", key, String(now), memberId],
+    ["EXPIRE", key, String(windowSeconds + 2)],
+  ];
 
-    // Pipeline atômica Upstash: ZREMRANGEBYSCORE -> ZCARD -> ZADD -> EXPIRE
-    const memberId = `${now}-${Math.random().toString(36).substring(2, 8)}`;
-    const pipelineCommands = [
-      ["ZREMRANGEBYSCORE", key, "0", String(clearBefore)],
-      ["ZCARD", key],
-      ["ZADD", key, String(now), memberId],
-      ["EXPIRE", key, String(windowSeconds + 2)],
-    ];
-
-    const response = await fetch(`${url}/pipeline`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(pipelineCommands),
-      signal: controller.signal,
-    });
-
-    clearTimeout(timeoutId);
-
-    if (!response.ok) {
-      return null;
-    }
-
-    const data = await response.json();
-    // data[1].result é o ZCARD antes da inserção
-    const currentCount = typeof data?.[1]?.result === "number" ? data[1].result : 0;
-
-    if (currentCount >= limit) {
-      // Remove o memberId recém-inserido para evitar que requisições bloqueadas prolonguem a janela (lockout infinito)
-      void fetch(`${url}/pipeline`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify([["ZREM", key, memberId]]),
-      }).catch(() => {});
-
-      const reset = now + windowMs;
-      return {
-        success: false,
-        limit,
-        remaining: 0,
-        reset,
-        retryAfter: windowSeconds,
-        isRedis: true,
-      };
-    }
-
-    const remaining = Math.max(0, limit - (currentCount + 1));
-    return {
-      success: true,
-      limit,
-      remaining,
-      reset: now + windowMs,
-      retryAfter: 0,
-      isRedis: true,
-    };
-  } catch (err) {
-    // Se o Upstash falhar ou der timeout, fallback transparente para in-memory
-    console.warn("[RateLimit] Falha ao comunicar com Upstash Redis, utilizando fallback in-memory:", err);
+  const data = await upstashPipeline(pipelineCommands, 1200);
+  if (!data) {
     return null;
   }
+
+  // data[1].result é o ZCARD antes da inserção
+  const currentCount = typeof data?.[1]?.result === "number" ? data[1].result : 0;
+
+  if (currentCount >= limit) {
+    // Aguarda o ZREM no caminho de bloqueio (timeout curto 600ms) para evitar que a Vercel
+    // congele o request antes de remover o memberId e impedir lockout prolongado.
+    await upstashPipeline([["ZREM", key, memberId]], 600);
+
+    const reset = now + windowMs;
+    return {
+      success: false,
+      limit,
+      remaining: 0,
+      reset,
+      retryAfter: windowSeconds,
+      isRedis: true,
+    };
+  }
+
+  const remaining = Math.max(0, limit - (currentCount + 1));
+  return {
+    success: true,
+    limit,
+    remaining,
+    reset: now + windowMs,
+    retryAfter: 0,
+    isRedis: true,
+  };
 }
 
 // ==============================================================================
