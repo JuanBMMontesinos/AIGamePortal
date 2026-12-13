@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAffiliateProductById, recordAffiliateClick } from "@/lib/data/affiliates";
 import { rateLimit, createRateLimitResponse } from "@/lib/utils/rate-limit";
+import { getSiteUrl } from "@/lib/utils";
+import {
+  scheduleAfterResponse,
+  shouldSkipAnalyticsTracking,
+} from "@/lib/utils/after-response";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +16,8 @@ export const dynamic = "force-dynamic";
  * 1. Aplica Rate Limiting anti-fraude (30 cliques/minuto por IP).
  * 2. Valida o ID do produto afiliado no acervo.
  * 3. Valida se a URL de destino possui protocolo seguro (http/https), prevenindo Open Redirect / XSS.
- * 4. Registra o evento de clique na tabela `affiliate_clicks` de forma assíncrona (apenas se válido e dentro do rate limit).
+ * 4. Registra o evento de clique na tabela `affiliate_clicks` via `after()` do `next/server`
+ *    (ignorando requisições de prefetch/bots para evitar falsos positivos e garantindo persistência serverless pós-307).
  * 5. Redireciona com HTTP 307 (Temporary Redirect) para a URL com tag de afiliado.
  * 6. Trata produtos inválidos/inativos ou URLs maliciosas com fallback seguro para a Home.
  */
@@ -34,7 +40,7 @@ export async function GET(
   }
 
   const { id } = await params;
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.com").replace(/\/+$/, "");
+  const siteUrl = getSiteUrl();
 
   // Se ID não fornecido, redireciona para a home
   if (!id || typeof id !== "string" || id.trim().length === 0) {
@@ -73,15 +79,21 @@ export async function GET(
       return NextResponse.redirect(new URL("/", siteUrl), { status: 307 });
     }
 
-    // Registro analítico assíncrono (não bloqueante para velocidade do usuário)
-    recordAffiliateClick({
-      productId: product.id,
-      postId: postId || null,
-      referrer: referrer || null,
-      userAgent: userAgent || null,
-    }).catch((err) => {
-      console.error("[Affiliate Out] Erro ao registrar clique:", err);
-    });
+    // Registro analítico pós-resposta via after() (não bloqueia o redirect nem congela em serverless)
+    if (!shouldSkipAnalyticsTracking(request)) {
+      await scheduleAfterResponse(
+        () =>
+          recordAffiliateClick({
+            productId: product.id,
+            postId: postId || null,
+            referrer: referrer || null,
+            userAgent: userAgent || null,
+          }),
+        (err) => {
+          console.error("[Affiliate Out] Erro ao registrar clique:", err);
+        }
+      );
+    }
 
     // Retorna redirecionamento HTTP 307 para o link de parceiro com headers anti-cache
     const response = NextResponse.redirect(destinationUrl, { status: 307 });

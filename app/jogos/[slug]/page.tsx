@@ -611,7 +611,7 @@ export default async function GameHubPage({ params }: GameHubPageProps) {
                   return (
                     <a
                       key={product.id}
-                      href={`/api/out/${encodeURIComponent(product.id)}`}
+                      href={`/api/out/${encodeURIComponent(product.id)}?ref=${encodeURIComponent(`/jogos/${hub.slug}`)}`}
                       target="_blank"
                       rel="sponsored nofollow"
                       className="group flex items-center gap-3 p-3 rounded-xl bg-white dark:bg-gamer-850 border border-zinc-200/80 dark:border-gamer-700 hover:border-brand-purple transition-all duration-200 hover:shadow-md"

@@ -527,9 +527,9 @@ Todas as tabelas possuem `ENABLE ROW LEVEL SECURITY`.
 4. **`public.affiliate_products`** (Fase 3):
    - `SELECT`: Liberado para `anon` e `authenticated` onde `is_active = true`.
    - `ALL`: Restrito a `service_role` (para gerenciamento seguro de links e comissões).
-5. **`public.affiliate_clicks`** (Fase 3):
-   - `INSERT`: Liberado para `anon`, `authenticated` e `service_role` (para rastreamento transparente em redirecionamentos).
-   - `SELECT`: Restrito a `service_role` (para resguardar dados sensíveis de conversão e parceiros).
+5. **`public.affiliate_clicks`** (Fase 3 + Hardening `20261213000002`):
+   - `REVOKE ALL ON TABLE public.affiliate_clicks FROM PUBLIC, anon, authenticated`.
+   - `INSERT` e `SELECT`: Restritos exclusivamente a `service_role` (os cliques são registrados apenas pelo backend em `/api/out/*` após rate limiting e filtro anti-prefetch/bot, impedindo click fraud direto pela `anon_key`).
 6. **`public.free_games_history`** (Fase 4):
    - `SELECT`: Liberado para `anon` e `authenticated` (permite leitura pública para feeds ou widgets comunitários).
    - `ALL`: Restrito a `service_role` (apenas bots autorizados inserem ou alteram o histórico).
@@ -562,3 +562,5 @@ Todas as tabelas possuem `ENABLE ROW LEVEL SECURITY`.
 | `20260923000001_ai_system_logs.sql` | Tabela centralizada `ai_system_logs`, índices parciais para tarefas incompletas, RLS restrito a `service_role` e RPC `purge_old_system_logs`. |
 | `20260926000001_gemini_api_keys.sql` | Tabela `gemini_api_keys` para gerenciamento e failover do pool de chaves da API Gemini com RLS restrito a `service_role`. |
 | `20261211000001_increment_post_views_rpc.sql` | Função RPC atômica `increment_post_views(post_slug TEXT)` com `SECURITY DEFINER` e acesso restrito a `service_role`. |
+| `20261213000001_newsletter_double_opt_in.sql` | Suporte a Double Opt-In em `newsletter_subscribers` (`status`, `confirmed_at`, `confirmation_sent_at`) e remetente padrão. |
+| `20261213000002_harden_affiliate_clicks_rls.sql` | Revoga `PUBLIC`/`anon`/`authenticated` e restringe `INSERT`/`SELECT` em `affiliate_clicks` exclusivamente para `service_role`. |

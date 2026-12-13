@@ -319,7 +319,7 @@ export default async function PostPage({ params }: PostPageProps) {
 
           {/* SLOT 1: Banner Horizontal de Topo (in-article-top: 728x90 desktop / 300x250 mobile) */}
           <div className="my-6">
-            <AdBanner format="in-article-top" fallbackProduct={secondaryDealProduct} />
+            <AdBanner format="in-article-top" fallbackProduct={secondaryDealProduct} postId={post.id} />
           </div>
 
           {/* Ficha Técnica do Jogo */}
@@ -332,7 +332,7 @@ export default async function PostPage({ params }: PostPageProps) {
             <ParsedArticleContent
               content={processedContent}
               paragraphThreshold={3}
-              adSlot={<AdBanner format="in-article-mid" fallbackProduct={dealProduct} />}
+              adSlot={<AdBanner format="in-article-mid" fallbackProduct={dealProduct} postId={post.id} />}
             />
           </div>
 
@@ -418,7 +418,7 @@ export default async function PostPage({ params }: PostPageProps) {
 
           {/* 3. Banner Fixo Skyscraper (Doca suavemente no topo durante a rolagem do artigo) */}
           <div className="sticky top-24 pt-2">
-            <AdBanner format="sidebar-sticky" fallbackProduct={secondaryDealProduct} />
+            <AdBanner format="sidebar-sticky" fallbackProduct={secondaryDealProduct} postId={post.id} />
           </div>
         </aside>
       </div>

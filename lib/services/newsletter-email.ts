@@ -236,7 +236,9 @@ export function buildWeeklyNewsletterTemplate(params: {
 
   const dealsHtml = deals
     .map((deal) => {
-      const dealUrl = deal.affiliate_url;
+      const dealUrl = deal.id
+        ? `${cleanSiteUrl}/api/out/${encodeURIComponent(deal.id)}?ref=newsletter`
+        : deal.affiliate_url;
       const priceText =
         deal.price_estimate && deal.price_estimate > 0
           ? `R$ ${deal.price_estimate.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`
@@ -473,12 +475,14 @@ ${secondaryPosts
 🛒 OFERTAS GAMER EM DESTAQUE
 ==================================================
 ${deals
-  .map(
-    (d) =>
-      `• ${d.title} (${d.store_name})\n  Preço: ${
-        d.price_estimate ? `R$ ${d.price_estimate.toFixed(2)}` : "Consulte"
-      }\n  Link: ${d.affiliate_url}`
-  )
+  .map((d) => {
+    const dealTextUrl = d.id
+      ? `${cleanSiteUrl}/api/out/${encodeURIComponent(d.id)}?ref=newsletter`
+      : d.affiliate_url;
+    return `• ${d.title} (${d.store_name})\n  Preço: ${
+      d.price_estimate ? `R$ ${d.price_estimate.toFixed(2)}` : "Consulte"
+    }\n  Link: ${dealTextUrl}`;
+  })
   .join("\n\n")}
 
 ==================================================

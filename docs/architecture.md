@@ -258,10 +258,11 @@ O sistema de afiliados foi desenhado para maximizar a conversão orgânica sem c
   Isso protege o portal de penalizações manuais ou algorítmicas de PageRank do Google.
 
 ### 7.2 Rota de Redirecionamento e Rastreamento ([app/api/out/[id]/route.ts](file:///d:/IAProjects/AIGamePortal/app/api/out/[id]/route.ts))
-- **Tratamento de Requisição**: `GET /api/out/[id]?postId=...`
-- **Registro Assíncrono de Métricas**: O evento de clique é gravado de forma não-bloqueante na tabela `affiliate_clicks` com `referrer` e `user_agent`.
+- **Tratamento de Requisição**: `GET /api/out/[id]?postId=...&ref=...`
+- **Persistência Pós-Resposta (`after()` de `next/server`)**: O evento de clique é agendado via `scheduleAfterResponse()` em `lib/utils/after-response.ts` (evitando congelamento serverless após o redirect `307`) com gravação restrita a `service_role`, validação de UUID e filtro anti-prefetch/bot.
 - **Redirecionamento Rápido**: Retorna status **HTTP 307 (Temporary Redirect)** diretamente para a `affiliate_url` do parceiro com cabeçalhos `Cache-Control: no-store` para assegurar a contagem exata de cada acesso.
-- **Fail-Safe**: Identificadores inválidos ou produtos desativados redirecionam instantaneamente para a Home do portal, sem expor mensagens de erro cruas ao usuário.
+- **Fail-Safe**: Identificadores inválidos ou produtos desativados redirecionam instantaneamente para `getSiteUrl()`, sem expor mensagens de erro cruas ao usuário.
+- **Cobertura Uniforme**: Além do markdown editorial e `AffiliateDealCard`, o box *"Onde Comprar"* de `/jogos/[slug]`, os fallbacks de `AdBanner.tsx` (via `<a>` nativo sem prefetch + `postId`) e os cards de ofertas da newsletter semanal (`?ref=newsletter`) trafegam por `/api/out/[id]`.
 
 ### 7.3 Card Gamer de Recomendação ([components/AffiliateDealCard.tsx](file:///d:/IAProjects/AIGamePortal/components/AffiliateDealCard.tsx))
 - Posicionado estrategicamente ao término da matéria.
@@ -302,7 +303,7 @@ O sistema foi arquitetado para **nunca deixar espaços pretos/brancos vazios** n
 - **Estratégia Default-Visible**: O banner de Fallback ("Destaques Gamer" com ofertas da Amazon Brasil ou Telegram) permanece montado e visível por padrão desde o primeiro instante de renderização.
 - **Detecção Confiável por `MutationObserver`**: O componente monitora o atributo oficial `data-ad-status` no `<ins class="adsbygoogle">`. Apenas quando o Google AdSense reporta explicitamente `data-ad-status="filled"` o fallback dá lugar ao anúncio programático.
 - **Tratamento de Ambientes Restritos**: Em `localhost`, redes com bloqueador de anúncios (AdBlock) ou em contas do AdSense com domínios pendentes de aprovação pelo Google, o AdSense não entrega criativos. O sistema detecta esse comportamento em 1.2 segundos (ou instantaneamente em erros/unfilled) e mantém a exibição do Fallback sem qualquer falha visual.
-- **Roteamento Comissionado Protegido**: Todos os cliques em produtos no fallback trafegam por `/api/out/[id]` com atributos `rel="sponsored nofollow"` e rastreamento assíncrono de telemetria.
+- **Roteamento Comissionado Protegido**: Todos os cliques em produtos no fallback trafegam por `/api/out/[id]` usando tags `<a>` nativas (sem prefetch automático do App Router), propagando `postId` nas páginas de notícia e gravando telemetria via `after()` de `next/server`.
 
 ### 8.4 Carregamento Não-Bloqueante de Scripts ([app/layout.tsx](file:///d:/IAProjects/AIGamePortal/app/layout.tsx))
 - A biblioteca `pagead2.googlesyndication.com/pagead/js/adsbygoogle.js` é carregada via `<Script strategy="afterInteractive" />` do Next.js.

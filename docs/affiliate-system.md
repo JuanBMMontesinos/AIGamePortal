@@ -127,7 +127,7 @@ INSERT INTO public.affiliate_products (
 
 ## 5. Rota de Redirecionamento e Tracking (`/api/out/[id]`)
 
-- **URL**: `/api/out/[id]?postId=[id_do_post]`
+- **URL**: `/api/out/[id]?postId=[id_do_post]&ref=[origem]`
 - **Características**:
   - **HTTP 307 (Temporary Redirect)**: Garante que os navegadores não façam cache permanente da URL, permitindo alterar o link de afiliado no banco a qualquer instante sem que o usuário acesse links desatualizados.
   - **Headers Anti-Cache**:
@@ -136,8 +136,10 @@ INSERT INTO public.affiliate_products (
     Pragma: no-cache
     Expires: 0
     ```
-  - **Auditoria Assíncrona**: O clique é inserido na tabela `affiliate_clicks` em background, sem onerar o tempo de resposta do redirecionamento.
-  - **Fail-Safe**: Qualquer ID inválido ou inativo conduz o visitante de forma elegante para a página inicial do portal.
+  - **Persistência Serverless Pós-Resposta (`after()` de `next/server`)**: O clique é agendado via `scheduleAfterResponse()` em [`lib/utils/after-response.ts`](../lib/utils/after-response.ts) utilizando `after()` do `next/server` para que a função serverless na Vercel não seja congelada após retornar o `307`, sem bloquear a velocidade de redirecionamento do leitor.
+  - **Filtro Anti-Prefetch & Anti-Bot**: Requisições de prefetch (`Sec-Purpose: prefetch`, `Next-Router-Prefetch: 1`, `X-Middleware-Prefetch: 1`) e crawlers conhecidos são ignorados na contagem para evitar cliques fantasmas (preservando o redirecionamento).
+  - **Gravação Restrita a `service_role` & Validação de UUID**: `recordAffiliateClick()` exige `SUPABASE_SERVICE_ROLE_KEY` (*fail-closed* quando o Supabase está configurado, sem fallback para `anon`), resolve IDs mock `aff-*` pelo ASIN antes do fallback genérico, valida UUID de `product_id`/`post_id` e faz retry com `post_id: null` caso um artigo tenha sido removido (erro `23503`).
+  - **Fail-Safe**: Qualquer ID inválido ou inativo conduz o visitante de forma elegante para a página inicial do portal (`getSiteUrl()`).
 
 ---
 
@@ -229,15 +231,12 @@ Disallow: /api/admin/
 ```
 
 ### 9.3 Privilégios de Acesso e Supabase RLS
-- **Leitura Pública vs Administrativa**:
-  - Usuários anônimos e leitores só têm permissão RLS para consultar produtos com `is_active = true`.
-  - A tabela analítica `affiliate_clicks` possui permissão de leitura restrita exclusivamente para `service_role`.
+- **Leitura Pública vs `service_role` Estrito em `affiliate_clicks`**:
+  - Usuários anônimos e leitores só têm permissão RLS para consultar produtos (`affiliate_products`) com `is_active = true`.
+  - A migration `20261213000002_harden_affiliate_clicks_rls.sql` revogou a política permissiva antiga de `INSERT` anônimo em `affiliate_clicks` (`REVOKE ALL ON TABLE public.affiliate_clicks FROM PUBLIC, anon, authenticated`), restringindo **tanto `INSERT` quanto `SELECT`** exclusivamente à role `service_role` (impedindo fraudes/spam direto pela `anon_key` pública sem passar pelo rate limit de `/api/out/*`).
+  - Em [`lib/data/affiliates.ts`](../lib/data/affiliates.ts), `recordAffiliateClick()` opera exclusivamente via `createAdminClient()` (`SUPABASE_SERVICE_ROLE_KEY`), com fallback controlado apenas em modo offline local sem banco configurado.
 - **Camada de Dados Administrativa**:
-  - As operações de gestão em [`lib/data/affiliates.ts`](../lib/data/affiliates.ts) (`getAllAffiliateProductsAdmin`, `toggleAffiliateProductActive`, `createAffiliateProductAdmin`, `deleteAffiliateProductAdmin`) utilizam a padronização:
-    ```typescript
-    const supabase = createAdminClient() || createServerClient();
-    ```
-  - Isso garante a passagem da chave `SUPABASE_SERVICE_ROLE_KEY` para contornar o bloqueio de RLS e calcular métricas de cliques por produto, com fallback resiliente para o catálogo mock caso a chave não esteja presente em ambiente local.
+  - As operações de gestão em [`lib/data/affiliates.ts`](../lib/data/affiliates.ts) (`getAllAffiliateProductsAdmin`, `toggleAffiliateProductActive`, `createAffiliateProductAdmin`, `deleteAffiliateProductAdmin`) utilizam `createAdminClient() || createServerClient()` com fallback resiliente para o catálogo mock local.
 
 ---
 
@@ -247,7 +246,7 @@ Disallow: /api/admin/
 - **Finalidade**: Salvaguarda exclusiva para links externos ou legados antigos (não utilizada na seleção normal de ofertas, que usa apenas produtos curados `/dp/<ASIN>`).
 - **Funcionamento**:
   1. Aplica o rate limit de 30 requisições por minuto por IP.
-  2. Registra o clique analítico em `affiliate_clicks`.
+  2. Registra o clique analítico em `affiliate_clicks` via `scheduleAfterResponse()` (`after()` de `next/server`) utilizando `service_role`, ignorando prefetches e bots.
   3. Constrói a URL via `buildSafeAmazonSearchUrl()` forçando filtro de departamento (`i=videogames` ou `i=computers` para Hardware/PC) e ordenação por relevância (`s=exact-aware-popularity-rank`), redirecionando via **HTTP 307** com a tag `aigameportal-20`.
 
 ---
@@ -255,14 +254,14 @@ Disallow: /api/admin/
 ## 11. Segurança de Redirecionamento e Proteção Anti-Fraude (Fase 6)
 
 ### 11.1 Mitigação de Click Fraud e Ataques DoS
-Endpoints de afiliados frequentemente são alvo de bots de raspagem, cliques automatizados fraudulentos ou concorrentes mal-intencionados que tentam inflar contadores e gerar poluição na tabela analítica `affiliate_clicks` ou esgotar limites de conexão do banco de dados.
+Endpoints de afiliados frequentemente são alvo de bots de raspagem, cliques automatizados fraudulentos, prefetches automáticos ou concorrentes mal-intencionados que tentam inflar contadores e gerar poluição na tabela analítica `affiliate_clicks` ou esgotar limites de conexão do banco de dados.
 
 - **Mecanismo de Proteção**:
-  Ambas as rotas ([`/api/out/[id]`](../app/api/out/[id]/route.ts) e [`/api/out/search`](../app/api/out/search/route.ts)) integram a engine de rate limiting ([lib/utils/rate-limit.ts](../lib/utils/rate-limit.ts)):
+  Ambas as rotas ([`/api/out/[id]`](../app/api/out/[id]/route.ts) e [`/api/out/search`](../app/api/out/search/route.ts)) integram a engine de rate limiting ([lib/utils/rate-limit.ts](../lib/utils/rate-limit.ts)) e o filtro anti-prefetch/bot ([lib/utils/after-response.ts](../lib/utils/after-response.ts)):
   - **Teto**: 30 cliques/buscas por minuto por IP do cliente.
   - **Identificação de IP**: Camada de precedência anti-spoofing (`cf-connecting-ip` -> `x-real-ip` -> `x-forwarded-for`).
   - **Resposta a Excesso**: HTTP 429 Too Many Requests com cabeçalhos RFC 6585 (`Retry-After`, `X-RateLimit-*`).
-  - **Isolamento de Banco**: Em caso de bloqueio 429, nenhuma linha é gravada em `affiliate_clicks`.
+  - **Isolamento de Banco & Prefetch**: Em caso de bloqueio 429 ou requisição de prefetch/bot, nenhuma linha é gravada em `affiliate_clicks`. Nos banners de fallback (`components/AdBanner.tsx`), os CTAs utilizam `<a>` nativo (eliminando prefetch automático do Next.js), e na newsletter semanal (`lib/services/newsletter-email.ts`) os links passam por `/api/out/[id]?ref=newsletter`.
 
 ### 11.2 Prevenção contra Open Redirect e Execução Arbitrária (XSS)
 O endpoint de redirecionamento dinâmico `/api/out/[id]` valida estritamente a URL de destino cadastrada no acervo antes de efetuar o redirecionamento:

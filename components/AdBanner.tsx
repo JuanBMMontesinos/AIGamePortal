@@ -20,6 +20,7 @@ export interface AdBannerProps {
   format: AdFormat;
   slotId?: string;
   fallbackProduct?: AffiliateProduct | null;
+  postId?: string | null;
   className?: string;
   showTelegramFallback?: boolean;
 }
@@ -39,6 +40,7 @@ export function AdBanner({
   format,
   slotId,
   fallbackProduct,
+  postId,
   className = "",
   showTelegramFallback = false,
 }: AdBannerProps) {
@@ -185,7 +187,7 @@ export function AdBanner({
             {showTelegramFallback ? (
               <TelegramPromoFallback format={format} />
             ) : (
-              <AffiliatePromoFallback format={format} product={product} />
+              <AffiliatePromoFallback format={format} product={product} postId={postId} />
             )}
           </div>
         )}
@@ -209,11 +211,15 @@ export function AdBanner({
 function AffiliatePromoFallback({
   format,
   product,
+  postId,
 }: {
   format: AdFormat;
   product: AffiliateProduct;
+  postId?: string | null;
 }) {
-  const outUrl = `/api/out/${encodeURIComponent(product.id)}`;
+  const outUrl = `/api/out/${encodeURIComponent(product.id)}${
+    postId ? `?postId=${encodeURIComponent(postId)}` : ""
+  }`;
   const formattedPrice =
     typeof product.price_estimate === "number"
       ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
@@ -257,7 +263,7 @@ function AffiliatePromoFallback({
           </div>
         </div>
 
-        <Link
+        <a
           href={outUrl}
           target="_blank"
           rel="sponsored nofollow"
@@ -266,7 +272,7 @@ function AffiliatePromoFallback({
           <ShoppingBag className="w-3.5 h-3.5" />
           <span>Ver na Amazon</span>
           <ExternalLink className="w-3 h-3 opacity-70" />
-        </Link>
+        </a>
       </div>
     );
   }
@@ -307,7 +313,7 @@ function AffiliatePromoFallback({
           )}
         </div>
 
-        <Link
+        <a
           href={outUrl}
           target="_blank"
           rel="sponsored nofollow"
@@ -316,7 +322,7 @@ function AffiliatePromoFallback({
           <ShoppingBag className="w-3.5 h-3.5" />
           <span>Conferir Oferta</span>
           <ExternalLink className="w-3 h-3 opacity-70" />
-        </Link>
+        </a>
       </div>
     );
   }
@@ -359,7 +365,7 @@ function AffiliatePromoFallback({
         )}
       </div>
 
-      <Link
+      <a
         href={outUrl}
         target="_blank"
         rel="sponsored nofollow"
@@ -368,7 +374,7 @@ function AffiliatePromoFallback({
         <ShoppingBag className="w-4 h-4" />
         <span>Comprar na Amazon</span>
         <ExternalLink className="w-3.5 h-3.5 opacity-80" />
-      </Link>
+      </a>
 
       {/* Mini Bloco Adicional de Canal no Telegram no Rodapé do Skyscraper */}
       <div className="w-full pt-4 border-t border-zinc-200/60 dark:border-gamer-800/60 space-y-2">

@@ -500,16 +500,19 @@ Busca um produto afiliado pelo seu identificador primário.
 - **Parâmetros**: `id` (`string`): UUID do produto ou identificador mock.
 - **Retorno**: Objeto `AffiliateProduct` ou `null`.
 
-### `recordAffiliateClick(payload)`
-Registra assincronamente a ocorrência de clique para geração de relatórios de conversão e métricas de engajamento por matéria.
+### `recordAffiliateClick(payload, supabaseOverride?)`
+Registra cliques em `affiliate_clicks` exclusivamente via `service_role` (*fail-closed* quando o Supabase está configurado sem `SUPABASE_SERVICE_ROLE_KEY`), valida UUIDs de `product_id`/`post_id`, resolve IDs mock `aff-*` pelo ASIN antes do fallback e executa retry com `post_id: null` em caso de FK `23503`.
 - **Assinatura**:
   ```typescript
-  export async function recordAffiliateClick(payload: {
-    productId: string;
-    postId?: string | null;
-    referrer?: string | null;
-    userAgent?: string | null;
-  }): Promise<{ success: boolean; id?: string }>
+  export async function recordAffiliateClick(
+    payload: {
+      productId: string;
+      postId?: string | null;
+      referrer?: string | null;
+      userAgent?: string | null;
+    },
+    supabaseOverride?: any
+  ): Promise<{ success: boolean; id?: string }>
   ```
 
 ### `findBestAffiliateDeal(post, products)`
@@ -606,12 +609,12 @@ Endpoint dinâmico Next.js para rastreamento de links patrocinados e encaminhame
 - **Método**: `GET`
 - **URL**: `/api/out/[id]?postId=...&ref=...`
 - **Fluxo de Processamento**:
-  1. Extrai `id` do produto e metadados de requisição (`postId`, `Referer`, `User-Agent`).
+  1. Aplica rate limiting (30 req/min por IP) e extrai `id`, `postId`, `Referer` e `User-Agent`.
   2. Valida se o produto existe e está com `is_active: true`.
-  3. Caso inválido: Redireciona com HTTP 307 para a Home do portal (`/`).
+  3. Caso inválido ou URL malformada/insegura: Redireciona com HTTP 307 para `getSiteUrl()` (`/`).
   4. Caso válido:
-     - Grava evento assíncrono em `affiliate_clicks`.
-     - Retorna **HTTP 307 (Temporary Redirect)** para a `affiliate_url` com cabeçalhos anti-cache (`Cache-Control: no-store, no-cache, must-revalidate`).
+     - Agenda gravação em `affiliate_clicks` via `scheduleAfterResponse()` (`after()` de `next/server`) utilizando `service_role`, ignorando requisições prefetch/bot para evitar cliques fantasmas e impedindo congelamento serverless após o redirect.
+     - Retorna **HTTP 307 (Temporary Redirect)** para a `affiliate_url` com cabeçalhos anti-cache (`Cache-Control: no-store, no-cache, must-revalidate, proxy-revalidate`).
 
 ---
 
@@ -622,9 +625,9 @@ Endpoint dinâmico para monetização de matérias sem produtos físicos especí
 - **Método**: `GET`
 - **URL**: `/api/out/search?q=...&category=...&postId=...`
 - **Fluxo de Processamento**:
-  1. Sanitiza a query de busca (`q`).
-  2. Registra o produto de busca ou associa a busca em `affiliate_products`.
-  3. Registra assincronamente o clique em `affiliate_clicks`.
+  1. Aplica rate limiting (30 req/min por IP) e sanitiza a query de busca (`q`).
+  2. Constrói a URL filtrada por departamento na Amazon Brasil (`buildSafeAmazonSearchUrl`).
+  3. Agenda gravação em `affiliate_clicks` via `scheduleAfterResponse()` (`after()` de `next/server`) utilizando `service_role`, ignorando prefetches e bots.
   4. Redireciona via **HTTP 307** para a URL de busca na Amazon Brasil com a tag `aigameportal-20`.
 
 ---

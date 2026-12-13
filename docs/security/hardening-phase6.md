@@ -122,7 +122,7 @@ Ambas as rotas foram integradas ao utilitário de rate limiting ([lib/utils/rate
   X-RateLimit-Remaining: 0
   X-RateLimit-Reset: 1727025600
   ```
-- **Neutralização de Inserção**: O bloqueio ocorre antes da chamada `recordAffiliateClick`, garantindo que **nenhuma** linha seja gravada em `affiliate_clicks` quando o rate limit estiver ativo.
+- **Neutralização de Inserção & Hardening Serverless / RLS**: O bloqueio ocorre antes da chamada a `recordAffiliateClick`, e requisições de prefetch (`Sec-Purpose: prefetch`, `Next-Router-Prefetch: 1`, `X-Middleware-Prefetch: 1`) ou bots conhecidos são ignorados na contagem via `shouldSkipAnalyticsTracking()` ([lib/utils/after-response.ts](../../lib/utils/after-response.ts)), garantindo que **nenhuma** linha falsa seja gravada em `affiliate_clicks`. Em produção na Vercel, o registro usa `after()` (`next/server`) com `service_role` exclusivo e validação estrita via migration `20261213000002_harden_affiliate_clicks_rls.sql` (que revoga `INSERT` direto da role `anon`).
 
 ---
 
@@ -163,6 +163,6 @@ Se o protocolo for inseguro ou a URL for inválida, a requisição é desviada c
 | Chave estática padrão de unsubscribe | 🔴 Vulnerável (CWE-798) | 🟢 Eliminada (Fail-Closed) | Completo |
 | Rate Limiting em `/api/out/[id]` | 🔴 Inexistente | 🟢 30 req/min por IP | Completo |
 | Rate Limiting em `/api/out/search` | 🔴 Inexistente | 🟢 30 req/min por IP | Completo |
-| Click Fraud / DoS em `affiliate_clicks` | 🔴 Suscetível a flood | 🟢 Interceptação pré-DB | Completo |
+| Click Fraud / DoS em `affiliate_clicks` | 🔴 Suscetível a flood e `INSERT` `anon` | 🟢 Rate limit + Filtro Prefetch/Bot + `after()` + RLS `service_role` | Completo |
 | Validação de esquema em redirect de afiliados | 🟡 Parcial (apenas string) | 🟢 Estrito (http/https via new URL) | Completo |
 | Documentação em `.env.example` | 🟡 Chave não listada | 🟢 Documentada | Completo |
