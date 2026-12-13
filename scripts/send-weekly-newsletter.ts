@@ -2,12 +2,16 @@ import dotenv from "dotenv";
 dotenv.config({ path: ".env.local" });
 dotenv.config();
 
-import { createClient } from "@supabase/supabase-js";
 import { Resend } from "resend";
 import fs from "fs";
 import path from "path";
-import { Database, NewsletterSettings } from "../types/database";
+import { NewsletterSettings } from "../types/database";
 import { getSiteUrl } from "../lib/utils";
+import {
+  createAdminClient,
+  hasSupabaseAdminConfig,
+  hasSupabaseUrlConfig,
+} from "../lib/supabase/server";
 import {
   generateUnsubscribeToken,
   isBlockedTestEmail,
@@ -24,9 +28,6 @@ import {
 // CONFIGURAÇÕES & PARÂMETROS
 // ==============================================================================
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "";
-const supabaseServiceKey =
-  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 const resendApiKey = process.env.RESEND_API_KEY || "";
 const siteUrl = getSiteUrl();
 
@@ -46,16 +47,20 @@ if (testEmailArg) {
 }
 console.log("--------------------------------------------------------------------\n");
 
-const isSupabaseLive = Boolean(
-  supabaseUrl &&
-    supabaseServiceKey &&
-    !supabaseUrl.includes("your-project") &&
-    supabaseUrl.startsWith("http")
-);
+// Exige service_role explicitamente (sem fallback para ANON_KEY, bloqueado por RLS)
+if (hasSupabaseUrlConfig() && !hasSupabaseAdminConfig()) {
+  if (!isDryRun) {
+    console.error(
+      "❌ [ERRO CRÍTICO] SUPABASE_SERVICE_ROLE_KEY ausente. As tabelas newsletter_settings e newsletter_subscribers exigem service_role (RLS)."
+    );
+    process.exit(1);
+  }
+  console.warn(
+    "⚠️ [AVISO] SUPABASE_SERVICE_ROLE_KEY ausente — operando em modo prévia offline (--dry-run) sem acesso às tabelas protegidas por RLS."
+  );
+}
 
-const supabase = isSupabaseLive
-  ? createClient<Database>(supabaseUrl, supabaseServiceKey)
-  : null;
+const supabase = hasSupabaseAdminConfig() ? createAdminClient() : null;
 
 // ==============================================================================
 // 1. CONSULTA DE ASSINANTES ATIVOS & CONFIGURAÇÕES DO PAINEL

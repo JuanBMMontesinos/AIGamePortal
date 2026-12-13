@@ -540,6 +540,10 @@ Todas as tabelas possuem `ENABLE ROW LEVEL SECURITY`.
    - `REVOKE ALL`: Permissões públicas (`anon`) e de usuários logados (`authenticated`) são expressamente revogadas para evitar vazamento de telemetria de produção (CWE-284).
    - `ALL`: Restrito com política RLS exclusiva para `service_role`.
    - RPC `purge_old_system_logs`: Execução restrita a `service_role` com `SECURITY DEFINER`.
+9. **`public.newsletter_subscribers`** (Fase 3 + Double Opt-In + Hardening `20261213000003`):
+   - `REVOKE ALL ON TABLE public.newsletter_subscribers FROM PUBLIC, anon, authenticated`.
+   - `SELECT` e `ALL`: Restritos exclusivamente a `service_role` (impedindo bypass de Double Opt-In, Honeypot e Rate Limit via `anon_key` pública).
+   - Defaults da tabela: `is_active = false` e `status = 'pending'`.
 
 ---
 
@@ -564,3 +568,4 @@ Todas as tabelas possuem `ENABLE ROW LEVEL SECURITY`.
 | `20261211000001_increment_post_views_rpc.sql` | Função RPC atômica `increment_post_views(post_slug TEXT)` com `SECURITY DEFINER` e acesso restrito a `service_role`. |
 | `20261213000001_newsletter_double_opt_in.sql` | Suporte a Double Opt-In em `newsletter_subscribers` (`status`, `confirmed_at`, `confirmation_sent_at`) e remetente padrão. |
 | `20261213000002_harden_affiliate_clicks_rls.sql` | Revoga `PUBLIC`/`anon`/`authenticated` e restringe `INSERT`/`SELECT` em `affiliate_clicks` exclusivamente para `service_role`. |
+| `20261213000003_harden_newsletter_subscribers_rls.sql` | Revoga `INSERT` público (`anon`/`authenticated`) em `newsletter_subscribers`, restringe todo acesso a `service_role` e ajusta defaults para `is_active = false` e `status = 'pending'`. |

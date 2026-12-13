@@ -41,14 +41,17 @@ flowchart TD
 
 ## 2. Modelagem no Supabase
 
-Execute a migração disponível em [`supabase/migrations/20260916000001_newsletter_subscribers.sql`](../supabase/migrations/20260916000001_newsletter_subscribers.sql) no SQL Editor do Supabase:
+As migrations [`supabase/migrations/20260916000001_newsletter_subscribers.sql`](../supabase/migrations/20260916000001_newsletter_subscribers.sql), [`20261213000001_newsletter_double_opt_in.sql`](../supabase/migrations/20261213000001_newsletter_double_opt_in.sql) e [`20261213000003_harden_newsletter_subscribers_rls.sql`](../supabase/migrations/20261213000003_harden_newsletter_subscribers_rls.sql) definem a tabela `public.newsletter_subscribers` com defaults seguros para Double Opt-In e proteção estrita por RLS:
 
 ```sql
 CREATE TABLE IF NOT EXISTS public.newsletter_subscribers (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     email TEXT NOT NULL UNIQUE,
-    is_active BOOLEAN NOT NULL DEFAULT true,
+    is_active BOOLEAN NOT NULL DEFAULT false,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'unsubscribed')),
     subscribed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    confirmed_at TIMESTAMPTZ,
+    confirmation_sent_at TIMESTAMPTZ,
     unsubscribed_at TIMESTAMPTZ
 );
 
@@ -56,21 +59,15 @@ CREATE TABLE IF NOT EXISTS public.newsletter_subscribers (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_newsletter_subscribers_email_lower
     ON public.newsletter_subscribers (lower(trim(email)));
 
-CREATE INDEX IF NOT EXISTS idx_newsletter_subscribers_active
-    ON public.newsletter_subscribers (is_active)
-    WHERE is_active = true;
+CREATE INDEX IF NOT EXISTS idx_newsletter_subscribers_confirmed_active
+    ON public.newsletter_subscribers (is_active, status)
+    WHERE is_active = true AND status = 'confirmed';
 
--- Políticas RLS (Row Level Security)
+-- Políticas RLS (Row Level Security): 100% restrito a service_role
 ALTER TABLE public.newsletter_subscribers ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.newsletter_subscribers FROM PUBLIC, anon, authenticated;
+GRANT ALL ON TABLE public.newsletter_subscribers TO service_role;
 
--- Permitir que visitantes se inscrevam
-CREATE POLICY "Permitir inscricao publica na newsletter"
-    ON public.newsletter_subscribers
-    FOR INSERT
-    TO anon, authenticated
-    WITH CHECK (true);
-
--- Proteger e-mails contra vazamentos (apenas service_role pode ler)
 CREATE POLICY "Permitir leitura apenas para service_role"
     ON public.newsletter_subscribers
     FOR SELECT
@@ -126,7 +123,7 @@ import { NewsletterBox } from "@/components/NewsletterBox";
 - **Body**: `{ "email": "gamer@dominio.com" }`
 - **Validações & Double Opt-In**:
   - Regex RFC 5322, normalização para minúsculas e bloqueio de domínios reservados de teste (`@example.com`, `@madebyai.games`, `.test`, `.invalid`, etc.).
-  - Proteção CSRF Same-Site (apex + `www`) e execução obrigatória com `service_role` (sem fallback para `anon`).
+  - Proteção CSRF Same-Site (apex + `www`) e execução obrigatória *fail-closed* com `service_role` via `createAdminClient()` (retornando **HTTP 503** com log `DATABASE_UNAVAILABLE` caso falte `SUPABASE_SERVICE_ROLE_KEY`, sem fallback para `anon` e com mock estritamente proibido em `NODE_ENV=production`).
   - **Double Opt-In**: novos cadastros entram como `pending` (`is_active = false`) e recebem um link assinado (validade 48h) para `/newsletter/confirm`, que chama `POST /api/newsletter/confirm` para ativar (`is_active = true`, `status = 'confirmed'`).
   - **Proteção de Opt-Out**: e-mails que fizeram descadastro nunca são reativados silenciosamente pelo formulário público; a reativação direta só ocorre com `unsubscribeToken` válido a partir da tela `/newsletter/unsubscribe`.
   - Resposta uniforme HTTP 200 anti-enumeração (`requiresConfirmation: true`).
@@ -174,6 +171,7 @@ O workflow [`.github/workflows/cron-weekly-newsletter.yml`](../.github/workflows
   - Ordenação de artigos por `views_count DESC` com desempate determinístico por `published_at DESC`.
   - Filtro defensivo contra domínios reservados de teste (`isBlockedTestEmail`).
   - Guarda *fail-closed* para o segredo HMAC antes do envio real (`UNSUBSCRIBE_SECRET_MISSING`) e atualização de `newsletter_settings.last_dispatch_status` / `last_dispatch_log` também em erros precoces (`RESEND_KEY_MISSING`, zero artigos, etc.).
+- **Segurança no Acesso ao Banco**: `scripts/send-weekly-newsletter.ts` e `lib/data/newsletter-admin.ts` exigem estritamente `SUPABASE_SERVICE_ROLE_KEY` (`createAdminClient()`), sem fallback silencioso para `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 - **Segredos e Variáveis no GitHub (`Environment: Production` ou `Repository Secrets/Variables`)**:
   - `RESEND_API_KEY` (`secrets`): Chave de API gerada no painel da Resend.
   - `RESEND_FROM_EMAIL` (`secrets` ou `vars`): E-mail remetente autenticado (ex: `Made By AI Games <newsletter@madebyai.work>`).

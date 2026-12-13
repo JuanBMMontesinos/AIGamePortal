@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import {
   getNewsletterSettingsAdmin,
   updateNewsletterSettingsAdmin,
@@ -71,7 +70,7 @@ export async function PATCH(request: NextRequest) {
 
       const res = await toggleSubscriberActiveAdmin(id, is_active);
       if (!res.success) {
-        return NextResponse.json({ error: res.error }, { status: 400 });
+        return NextResponse.json({ error: res.error }, { status: res.statusCode || 400 });
       }
 
       return NextResponse.json({ success: true, message: "Status do assinante atualizado." });
@@ -96,7 +95,7 @@ export async function PATCH(request: NextRequest) {
 
     const result = await updateNewsletterSettingsAdmin(payload);
     if (!result.success) {
-      return NextResponse.json({ error: result.error }, { status: 400 });
+      return NextResponse.json({ error: result.error }, { status: result.statusCode || 400 });
     }
 
     return NextResponse.json({
@@ -227,7 +226,7 @@ export async function DELETE(request: NextRequest) {
 
   const res = await deleteSubscriberAdmin(id);
   if (!res.success) {
-    return NextResponse.json({ error: res.error }, { status: 400 });
+    return NextResponse.json({ error: res.error }, { status: res.statusCode || 400 });
   }
 
   return NextResponse.json({ success: true, message: "Assinante removido com sucesso." });

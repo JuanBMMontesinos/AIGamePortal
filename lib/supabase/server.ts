@@ -22,6 +22,14 @@ function isValidServiceRoleKey(key: string): boolean {
 }
 
 /**
+ * Avalia dinamicamente se alguma URL válida do Supabase está configurada no ambiente,
+ * independentemente de ANON_KEY ou SERVICE_ROLE_KEY estarem presentes.
+ */
+export function hasSupabaseUrlConfig(): boolean {
+  return isValidSupabaseUrl(getSupabaseUrl());
+}
+
+/**
  * Avalia dinamicamente se o cliente público (anonKey) está configurado no ambiente.
  */
 export function hasSupabaseClientConfig(): boolean {

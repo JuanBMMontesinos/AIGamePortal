@@ -1,3 +1,5 @@
+import fs from "fs";
+import path from "path";
 import { NextRequest } from "next/server";
 import {
   generateSubscribeConfirmToken,
@@ -643,6 +645,158 @@ async function runTests() {
       if (origRedisEnv[k] !== undefined) process.env[k] = origRedisEnv[k];
       else delete process.env[k];
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 10. Hardening Fail-Closed de service_role (Rotas, Admin, Cron & Migration RLS)
+  // ---------------------------------------------------------------------------
+  console.log("\n[TESTE 10] Fail-Closed Estrito de service_role (Rotas, Admin, Cron & RLS):");
+  const {
+    getNewsletterKPIsAdmin,
+    updateNewsletterSettingsAdmin,
+    toggleSubscriberActiveAdmin,
+    deleteSubscriberAdmin,
+  } = await import("@/lib/data/newsletter-admin");
+
+  const envRef = process.env as Record<string, string | undefined>;
+  const origNodeEnv = envRef.NODE_ENV;
+  const origUrlPublic = envRef.NEXT_PUBLIC_SUPABASE_URL;
+  const origUrlServer = envRef.SUPABASE_URL;
+  const origAnon = envRef.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const origService = envRef.SUPABASE_SERVICE_ROLE_KEY;
+
+  try {
+    // 10.1: SUPABASE_URL presente sem ANON_KEY e sem SERVICE_ROLE_KEY -> 503 (sem mock: true)
+    envRef.NODE_ENV = "test";
+    envRef.NEXT_PUBLIC_SUPABASE_URL = "https://mock-test.supabase.co";
+    delete envRef.SUPABASE_URL;
+    delete envRef.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    delete envRef.SUPABASE_SERVICE_ROLE_KEY;
+
+    const urlOnlySubRes = await subscribeHandler(
+      new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          origin: "https://madebyai.work",
+          "cf-connecting-ip": "198.51.100.151",
+        },
+        body: JSON.stringify({ email: "urlonly1@gmail.com", website_url_hp: "" }),
+      })
+    );
+    const urlOnlyUnsubRes = await unsubPostHandler(
+      new NextRequest("https://madebyai.work/api/newsletter/unsubscribe", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          origin: "https://madebyai.work",
+          "cf-connecting-ip": "198.51.100.152",
+        },
+        body: JSON.stringify({ email: testEmail, token: validToken }),
+      })
+    );
+    const urlOnlyConfirmRes = await confirmPostHandler(
+      new NextRequest("https://madebyai.work/api/newsletter/confirm", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          origin: "https://madebyai.work",
+          "cf-connecting-ip": "198.51.100.153",
+        },
+        body: JSON.stringify({
+          email: testEmail,
+          token: confirmData!.token,
+          exp: confirmData!.expiresAt,
+        }),
+      })
+    );
+    assert(
+      urlOnlySubRes.status === 503 &&
+        urlOnlyUnsubRes.status === 503 &&
+        urlOnlyConfirmRes.status === 503,
+      `10.1: URL configurada sem ANON_KEY e sem SERVICE_ROLE_KEY retorna 503 em /subscribe, /unsubscribe e /confirm (obtidos: ${urlOnlySubRes.status}, ${urlOnlyUnsubRes.status}, ${urlOnlyConfirmRes.status})`
+    );
+
+    // 10.2: NODE_ENV=production sem variáveis Supabase -> HTTP 503 (nunca mock: true em produção)
+    envRef.NODE_ENV = "production";
+    delete envRef.NEXT_PUBLIC_SUPABASE_URL;
+    delete envRef.SUPABASE_URL;
+    delete envRef.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    delete envRef.SUPABASE_SERVICE_ROLE_KEY;
+
+    const prodNoEnvSubRes = await subscribeHandler(
+      new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          origin: "https://madebyai.work",
+          "cf-connecting-ip": "198.51.100.154",
+        },
+        body: JSON.stringify({ email: "prodcheck@gmail.com", website_url_hp: "" }),
+      })
+    );
+    assert(
+      prodNoEnvSubRes.status === 503,
+      `10.2: NODE_ENV=production sem variáveis Supabase bloqueia mock fallback e retorna HTTP 503 (obtido: ${prodNoEnvSubRes.status})`
+    );
+
+    // 10.3: newsletter-admin.ts sem SERVICE_ROLE_KEY (com URL presente) aplica fail-closed
+    envRef.NODE_ENV = "test";
+    envRef.NEXT_PUBLIC_SUPABASE_URL = "https://mock-test.supabase.co";
+    envRef.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon_key_for_test_only";
+    delete envRef.SUPABASE_SERVICE_ROLE_KEY;
+
+    const adminUpdateFail = await updateNewsletterSettingsAdmin({ is_enabled: true });
+    const adminToggleFail = await toggleSubscriberActiveAdmin("sub-id-1", true);
+    const adminDeleteFail = await deleteSubscriberAdmin("sub-id-1");
+    const adminKpisFail = await getNewsletterKPIsAdmin();
+    assert(
+      adminUpdateFail.success === false &&
+        adminUpdateFail.statusCode === 503 &&
+        adminToggleFail.success === false &&
+        adminToggleFail.statusCode === 503 &&
+        adminDeleteFail.success === false &&
+        adminDeleteFail.statusCode === 503 &&
+        adminKpisFail.totalSubscribers === 0 &&
+        adminKpisFail.activeSubscribers === 0,
+      "10.3: newsletter-admin.ts falha explicitamente (503 e contadores zerados) sem SUPABASE_SERVICE_ROLE_KEY"
+    );
+
+    // 10.4: Auditoria estática do cron send-weekly-newsletter.ts (zero fallback para ANON_KEY)
+    const cronNewsletterSrc = fs.readFileSync(
+      path.resolve("scripts/send-weekly-newsletter.ts"),
+      "utf8"
+    );
+    assert(
+      !cronNewsletterSrc.includes("NEXT_PUBLIC_SUPABASE_ANON_KEY") &&
+        cronNewsletterSrc.includes("createAdminClient") &&
+        cronNewsletterSrc.includes("hasSupabaseAdminConfig"),
+      "10.4: scripts/send-weekly-newsletter.ts não faz fallback para NEXT_PUBLIC_SUPABASE_ANON_KEY"
+    );
+
+    // 10.5: Auditoria estática da migration 20261213000003_harden_newsletter_subscribers_rls.sql
+    const rlsMigrationSrc = fs.readFileSync(
+      path.resolve("supabase/migrations/20261213000003_harden_newsletter_subscribers_rls.sql"),
+      "utf8"
+    );
+    assert(
+      rlsMigrationSrc.includes('DROP POLICY IF EXISTS "Permitir inscricao publica na newsletter" ON public.newsletter_subscribers;') &&
+        rlsMigrationSrc.includes("REVOKE ALL ON TABLE public.newsletter_subscribers FROM PUBLIC, anon, authenticated;") &&
+        rlsMigrationSrc.includes("ALTER COLUMN is_active SET DEFAULT false") &&
+        rlsMigrationSrc.includes("ALTER COLUMN status SET DEFAULT 'pending'") &&
+        rlsMigrationSrc.includes("TO service_role"),
+      "10.5: Migration 20261213000003 revoga INSERT anon/authenticated e define defaults seguros (is_active=false, status=pending)"
+    );
+  } finally {
+    envRef.NODE_ENV = origNodeEnv;
+    if (origUrlPublic !== undefined) envRef.NEXT_PUBLIC_SUPABASE_URL = origUrlPublic;
+    else delete envRef.NEXT_PUBLIC_SUPABASE_URL;
+    if (origUrlServer !== undefined) envRef.SUPABASE_URL = origUrlServer;
+    else delete envRef.SUPABASE_URL;
+    if (origAnon !== undefined) envRef.NEXT_PUBLIC_SUPABASE_ANON_KEY = origAnon;
+    else delete envRef.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (origService !== undefined) envRef.SUPABASE_SERVICE_ROLE_KEY = origService;
+    else delete envRef.SUPABASE_SERVICE_ROLE_KEY;
   }
 
   console.log(`\n🎉 AUDITORIA DE NEWSLETTER CONCLUÍDA: ${passed}/${total} TESTES PASSARAM!`);

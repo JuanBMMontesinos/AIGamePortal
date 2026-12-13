@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   createAdminClient,
-  hasSupabaseAdminConfig,
-  hasSupabaseClientConfig,
+  hasSupabaseUrlConfig,
 } from "@/lib/supabase/server";
 import { getSiteUrl } from "@/lib/utils";
 import {
@@ -154,9 +153,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // 5. Execução da mutação estritamente com service_role (sem fallback silencioso para anon)
-  const hasAnySupabase = hasSupabaseClientConfig() || hasSupabaseAdminConfig();
-  if (!hasAnySupabase) {
+  // 5. Execução da mutação estritamente com service_role (sem fallback para anon e sem mock em produção)
+  const allowOfflineMock =
+    process.env.NODE_ENV !== "production" && !hasSupabaseUrlConfig();
+  if (allowOfflineMock) {
     return NextResponse.json({
       success: true,
       message: "Descadastro simulado com sucesso (Supabase offline).",

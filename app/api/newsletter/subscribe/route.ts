@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
 import {
   createAdminClient,
-  hasSupabaseAdminConfig,
-  hasSupabaseClientConfig,
+  hasSupabaseUrlConfig,
 } from "@/lib/supabase/server";
 import { getSiteUrl } from "@/lib/utils";
 import {
@@ -132,7 +131,8 @@ export async function POST(request: NextRequest) {
     }
 
     const maskedEmail = maskEmailForLog(cleanEmail);
-    const hasAnySupabase = hasSupabaseClientConfig() || hasSupabaseAdminConfig();
+    const allowOfflineMock =
+      process.env.NODE_ENV !== "production" && !hasSupabaseUrlConfig();
     const rawUnsubToken =
       typeof body.unsubscribeToken === "string" ? body.unsubscribeToken.trim() : "";
 
@@ -147,7 +147,7 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      if (!hasAnySupabase) {
+      if (allowOfflineMock) {
         return NextResponse.json(
           {
             success: true,
@@ -260,7 +260,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!hasAnySupabase) {
+    if (allowOfflineMock) {
       console.warn(
         "[Newsletter Subscribe] Supabase não configurado. Simulando Double Opt-In em mock local:",
         maskedEmail

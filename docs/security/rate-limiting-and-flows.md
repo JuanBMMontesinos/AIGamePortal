@@ -123,11 +123,11 @@ O Supabase possui regras estritas de RLS configuradas em migrações SQL:
 - Sob essas condições, requisições do painel administrativo recebiam dados vazios ou erros de violação de RLS no banco de dados.
 
 ### 3.2 Solução Implementada
-1. **Refinamento de `createAdminClient()` em [`lib/supabase/server.ts`](../../lib/supabase/server.ts)**:
+1. **Refinamento de `createAdminClient()` e `hasSupabaseUrlConfig()` em [`lib/supabase/server.ts`](../../lib/supabase/server.ts)**:
    - Valida formalmente a variável de ambiente `SUPABASE_SERVICE_ROLE_KEY`.
    - Caso a chave esteja ausente ou contenha o valor padrão de exemplo (`your-service-role-key-here`), retorna `null` explicitamente, em vez de misturar permissões com a chave anônima.
-   - Exporta a flag `isServiceRoleConfigured: boolean`.
-2. **Padronização na Camada de Dados**:
-   - Os fluxos administrativos de leitura contínua adotam `createAdminClient() || createServerClient()`.
-   - Já os endpoints públicos mutáveis de newsletter (`/api/newsletter/subscribe` e `/api/newsletter/unsubscribe`) exigem **estritamente** `createAdminClient()` (`service_role`), retornando **HTTP 503** caso a chave administrativa falte, para impedir falhas silenciosas de RLS com a chave anônima.
-   - Em desenvolvimento local sem nenhuma variável Supabase configurada: fallback gracioso para simulação mock sem travar a compilação ou a interface.
+   - Exporta a flag `isServiceRoleConfigured: boolean` e o helper dinâmico `hasSupabaseUrlConfig(): boolean`.
+2. **Padronização na Camada de Dados e Revogação de `anon` na Newsletter**:
+   - A migration `20261213000003_harden_newsletter_subscribers_rls.sql` revogou `INSERT` público (`anon`/`authenticated`) em `newsletter_subscribers` e ajustou os defaults da tabela para `is_active = false` e `status = 'pending'`, fechando bypass direto do Double Opt-In pela `anon_key`.
+   - Os endpoints públicos de newsletter (`/api/newsletter/subscribe`, `/api/newsletter/confirm` e `/api/newsletter/unsubscribe`), o módulo administrativo (`lib/data/newsletter-admin.ts`) e o cron (`scripts/send-weekly-newsletter.ts`) exigem **estritamente** `createAdminClient()` (`service_role`), sem fallback silencioso para `anon_key`, retornando **HTTP 503** caso a chave administrativa falte.
+   - Em `NODE_ENV === "production"`, o modo mock offline é estritamente bloqueado (nunca retorna `mock: true` em produção); apenas em desenvolvimento/testes locais sem nenhuma URL Supabase configurada aplica fallback para simulação offline.

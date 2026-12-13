@@ -26,13 +26,14 @@ ON CONFLICT (id) DO NOTHING;
 ```
 
 ### Comportamento do Pipeline Semanal (`scripts/send-weekly-newsletter.ts`):
-1. **Verificação Prévia (Etapa 0/4)**: O script consulta `newsletter_settings.is_enabled` antes de buscar matérias ou montar templates.
-2. **Se Desabilitado**:
+1. **Exigência Estrita de `service_role`**: O script (assim como a camada administrativa `lib/data/newsletter-admin.ts` e as APIs `/api/admin/newsletter` e `/api/newsletter/*`) exige `SUPABASE_SERVICE_ROLE_KEY` via `createAdminClient()`, sem fallback silencioso para `NEXT_PUBLIC_SUPABASE_ANON_KEY` (retornando **HTTP 503** nas APIs ou abortando em produção com erro explícito caso falte a chave).
+2. **Verificação Prévia (Etapa 0/4)**: O script consulta `newsletter_settings.is_enabled` antes de buscar matérias ou montar templates.
+3. **Se Desabilitado**:
    - Registra no log o motivo da pausa (`disabled_reason`).
    - Atualiza `last_dispatch_status = 'skipped'` no Supabase.
    - **Encerra com sucesso (exit code 0)** sem realizar nenhuma chamada à API do Resend e sem disparar nenhum e-mail, garantindo que o fluxo do GitHub Actions não falhe com alerta vermelho desnecessário.
-3. **Se Habilitado**:
-   - Executa a compilação das 5 matérias mais lidas + ofertas e dispara os e-mails para a base ativa.
+4. **Se Habilitado**:
+   - Executa a compilação das 5 matérias mais lidas + ofertas e dispara os e-mails para a base ativa confirmada.
 
 ---
 

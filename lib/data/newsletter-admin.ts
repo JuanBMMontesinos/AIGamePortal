@@ -1,9 +1,29 @@
-import { createServerClient, createAdminClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import {
+  createAdminClient,
+  hasSupabaseUrlConfig,
+} from "@/lib/supabase/server";
 import { NewsletterSettings, NewsletterSubscriber } from "@/types/database";
 import {
   isMissingColumnError,
   resolveNewsletterFromAddress,
 } from "@/lib/services/newsletter-email";
+
+const SERVICE_ROLE_MISSING_ERROR =
+  "SUPABASE_SERVICE_ROLE_KEY não configurada no servidor (RLS exige service_role).";
+
+function shouldUseOfflineMock(): boolean {
+  return process.env.NODE_ENV !== "production" && !hasSupabaseUrlConfig();
+}
+
+function getStrictAdminClient(actionLabel: string) {
+  const supabase = createAdminClient();
+  if (!supabase) {
+    console.error(
+      `[Newsletter Admin] SUPABASE_SERVICE_ROLE_KEY ausente em ${actionLabel} — acesso bloqueado por segurança (RLS exige service_role).`
+    );
+  }
+  return supabase;
+}
 
 export interface NewsletterAdminKPIs {
   isEnabled: boolean;
@@ -39,12 +59,12 @@ export const DEFAULT_NEWSLETTER_SETTINGS: NewsletterSettings = {
  * Carrega as configurações globais da Newsletter (sempre garantindo is_enabled: false caso não haja registro)
  */
 export async function getNewsletterSettingsAdmin(): Promise<NewsletterSettings> {
-  if (!isSupabaseConfigured) {
+  if (shouldUseOfflineMock()) {
     return { ...DEFAULT_NEWSLETTER_SETTINGS };
   }
 
   try {
-    const supabase = createAdminClient() || createServerClient();
+    const supabase = getStrictAdminClient("getNewsletterSettingsAdmin");
     if (!supabase) return { ...DEFAULT_NEWSLETTER_SETTINGS };
 
     const { data, error } = await supabase
@@ -69,8 +89,8 @@ export async function getNewsletterSettingsAdmin(): Promise<NewsletterSettings> 
  */
 export async function updateNewsletterSettingsAdmin(
   payload: Partial<NewsletterSettings>
-): Promise<{ success: boolean; settings?: NewsletterSettings; error?: string }> {
-  if (!isSupabaseConfigured) {
+): Promise<{ success: boolean; settings?: NewsletterSettings; error?: string; statusCode?: number }> {
+  if (shouldUseOfflineMock()) {
     return {
       success: true,
       settings: {
@@ -82,8 +102,10 @@ export async function updateNewsletterSettingsAdmin(
   }
 
   try {
-    const supabase = createAdminClient() || createServerClient();
-    if (!supabase) return { success: false, error: "Cliente Supabase indisponível." };
+    const supabase = getStrictAdminClient("updateNewsletterSettingsAdmin");
+    if (!supabase) {
+      return { success: false, statusCode: 503, error: SERVICE_ROLE_MISSING_ERROR };
+    }
 
     const updateData = {
       ...payload,
@@ -128,7 +150,7 @@ export async function getNewsletterKPIsAdmin(): Promise<NewsletterAdminKPIs> {
 
   const resendFromEmail = resolveNewsletterFromAddress(settings);
 
-  if (!isSupabaseConfigured) {
+  if (shouldUseOfflineMock()) {
     return {
       isEnabled: settings.is_enabled,
       disabledReason: settings.disabled_reason,
@@ -147,7 +169,7 @@ export async function getNewsletterKPIsAdmin(): Promise<NewsletterAdminKPIs> {
   }
 
   try {
-    const supabase = createAdminClient() || createServerClient();
+    const supabase = getStrictAdminClient("getNewsletterKPIsAdmin");
     if (!supabase) {
       return {
         isEnabled: settings.is_enabled,
@@ -249,7 +271,7 @@ export async function getNewsletterSubscribersAdmin(options?: {
   const status = options?.status || "all";
   const limit = options?.limit || 100;
 
-  if (!isSupabaseConfigured) {
+  if (shouldUseOfflineMock()) {
     const mockList: NewsletterSubscriber[] = [
       {
         id: "mock-sub-1",
@@ -297,7 +319,7 @@ export async function getNewsletterSubscribersAdmin(options?: {
   }
 
   try {
-    const supabase = createAdminClient() || createServerClient();
+    const supabase = getStrictAdminClient("getNewsletterSubscribersAdmin");
     if (!supabase) return [];
 
     let query = supabase
@@ -337,14 +359,16 @@ export async function getNewsletterSubscribersAdmin(options?: {
 export async function toggleSubscriberActiveAdmin(
   id: string,
   is_active: boolean
-): Promise<{ success: boolean; error?: string }> {
-  if (!isSupabaseConfigured) {
+): Promise<{ success: boolean; error?: string; statusCode?: number }> {
+  if (shouldUseOfflineMock()) {
     return { success: true };
   }
 
   try {
-    const supabase = createAdminClient() || createServerClient();
-    if (!supabase) return { success: false, error: "Cliente indisponível." };
+    const supabase = getStrictAdminClient("toggleSubscriberActiveAdmin");
+    if (!supabase) {
+      return { success: false, statusCode: 503, error: SERVICE_ROLE_MISSING_ERROR };
+    }
 
     const nowIso = new Date().toISOString();
     const payload = is_active
@@ -380,14 +404,16 @@ export async function toggleSubscriberActiveAdmin(
  */
 export async function deleteSubscriberAdmin(
   id: string
-): Promise<{ success: boolean; error?: string }> {
-  if (!isSupabaseConfigured) {
+): Promise<{ success: boolean; error?: string; statusCode?: number }> {
+  if (shouldUseOfflineMock()) {
     return { success: true };
   }
 
   try {
-    const supabase = createAdminClient() || createServerClient();
-    if (!supabase) return { success: false, error: "Cliente indisponível." };
+    const supabase = getStrictAdminClient("deleteSubscriberAdmin");
+    if (!supabase) {
+      return { success: false, statusCode: 503, error: SERVICE_ROLE_MISSING_ERROR };
+    }
 
     const { error } = await supabase
       .from("newsletter_subscribers")
