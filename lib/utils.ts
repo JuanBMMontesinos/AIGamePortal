@@ -322,6 +322,60 @@ export function isAllowedImageHost(urlOrHost: string): boolean {
 }
 
 /**
+ * Domínios e CDNs que bloqueiam hotlinking via Cloudflare Managed Challenge / CORP same-origin,
+ * impedindo o carregamento direto como subrecurso <img> no navegador.
+ */
+export const HOTLINK_BLOCKED_IMAGE_HOSTS: readonly string[] = [
+  "images.nintendolife.com",
+  "videogameschronicle.com",
+  "gematsu.com",
+  "destructoid.com",
+] as const;
+
+/**
+ * Verifica se a URL ou hostname pertence a um domínio com bloqueio ativo de hotlinking.
+ */
+export function isHotlinkBlockedImageHost(urlOrHost: string): boolean {
+  if (!urlOrHost || typeof urlOrHost !== "string") return false;
+
+  let hostname = "";
+  const trimmed = urlOrHost.trim().toLowerCase();
+
+  try {
+    if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+      hostname = new URL(trimmed).hostname.toLowerCase();
+    } else if (!trimmed.includes("/") && !trimmed.includes(":") && !trimmed.includes("?")) {
+      hostname = trimmed;
+    } else {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+
+  if (!hostname) return false;
+
+  return HOTLINK_BLOCKED_IMAGE_HOSTS.some(
+    (blocked) => hostname === blocked || hostname.endsWith("." + blocked)
+  );
+}
+
+/**
+ * Decodifica entidades HTML de ampersand (`&amp;`, `&#38;`, `&#x26;`) repetidamente
+ * em URLs raspadas de metatags ou feeds RSS.
+ */
+export function decodeHtmlEntitiesInUrl(url: string): string {
+  if (!url || typeof url !== "string") return "";
+  let current = url.trim();
+  let previous = "";
+  while (current !== previous) {
+    previous = current;
+    current = current.replace(/&amp;|&#38;|&#x26;/gi, "&");
+  }
+  return current;
+}
+
+/**
  * Valida se uma string é uma URL válida de imagem de capa HTTP/HTTPS,
  * descartando áudios/vídeos, SVGs de placeholder, pixels de rastreamento e CDNs bloqueados.
  * Aplica também verificação de domínios autorizados para prevenção de SSRF.
@@ -353,8 +407,8 @@ export function isValidImageUrl(url?: string | null): boolean {
     return false;
   }
 
-  // Rejeita CDNs que utilizam Cloudflare Bot Challenge bloqueando hotlinking (ex: Nintendo Life)
-  if (lower.includes("images.nintendolife.com")) {
+  // Rejeita CDNs/domínios que utilizam Cloudflare Bot Challenge bloqueando hotlinking
+  if (isHotlinkBlockedImageHost(trimmed)) {
     return false;
   }
 

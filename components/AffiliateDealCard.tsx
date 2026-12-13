@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Image from "next/image";
 import { ShoppingBag, ExternalLink, Sparkles, ShieldCheck, Tag } from "lucide-react";
 import { AffiliateProduct } from "@/types/database";
+import { isValidImageUrl } from "@/lib/utils";
 
 interface AffiliateDealCardProps {
   product: AffiliateProduct | null;
@@ -68,7 +69,7 @@ export function AffiliateDealCard({
       <div className="mt-4 flex flex-col sm:flex-row sm:items-center gap-5 sm:gap-6">
         {/* Imagem do Produto com Fallback Elegante */}
         <div className="relative h-40 w-full sm:h-32 sm:w-36 shrink-0 overflow-hidden rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center group">
-          {!imageError && product.image_url ? (
+          {!imageError && isValidImageUrl(product.image_url) ? (
             <Image
               src={product.image_url}
               alt={product.title}

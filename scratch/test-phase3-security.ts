@@ -120,7 +120,19 @@ async function runPhase3Tests() {
   );
   assert(
     !isValidImageUrl("https://images.nintendolife.com/cover.jpg"),
-    "isValidImageUrl rejeita CDN com Cloudflare Bot Challenge"
+    "isValidImageUrl rejeita CDN com Cloudflare Bot Challenge (nintendolife)"
+  );
+  assert(
+    !isValidImageUrl("https://www.videogameschronicle.com/files/2026/12/Pod-YT-200.jpg"),
+    "isValidImageUrl rejeita domínio com Cloudflare Challenge (videogameschronicle.com)"
+  );
+  assert(
+    !isValidImageUrl("https://www.gematsu.com/wp-content/uploads/2026/12/Wuthering-Waves-Update_12-11-26.jpg"),
+    "isValidImageUrl rejeita domínio com Cloudflare Challenge (gematsu.com)"
+  );
+  assert(
+    !isValidImageUrl("https://www.destructoid.com/wp-content/uploads/2026/11/test.png"),
+    "isValidImageUrl rejeita domínio com Cloudflare Challenge (destructoid.com)"
   );
 
   // ----------------------------------------------------------------------------
@@ -244,17 +256,38 @@ async function runPhase3Tests() {
         autoRefreshToken: false,
       },
     });
-    const { data: posts, error } = await supabase.from("posts").select("id, title, cover_image_url");
+    const posts: Array<{ id: string; title: string; cover_image_url: string | null }> = [];
+    let from = 0;
+    let error: any = null;
+
+    while (true) {
+      const res = await supabase
+        .from("posts")
+        .select("id, title, cover_image_url")
+        .range(from, from + 999);
+      if (res.error) {
+        error = res.error;
+        break;
+      }
+      if (!res.data || res.data.length === 0) break;
+      posts.push(...res.data);
+      if (res.data.length < 1000) break;
+      from += 1000;
+    }
 
     if (error) {
       console.warn("  ⚠️ Não foi possível consultar o Supabase:", error.message);
-    } else if (posts && posts.length > 0) {
+    } else if (posts.length > 0) {
       let compatibleCount = 0;
       let incompatibleUrls: string[] = [];
 
       for (const p of posts) {
         if (!p.cover_image_url) continue;
-        if (isAllowedImageHost(p.cover_image_url)) {
+        if (
+          isAllowedImageHost(p.cover_image_url) &&
+          isValidImageUrl(p.cover_image_url) &&
+          !p.cover_image_url.includes("&amp;")
+        ) {
           compatibleCount++;
         } else {
           incompatibleUrls.push(p.cover_image_url);
@@ -263,7 +296,7 @@ async function runPhase3Tests() {
 
       assert(
         incompatibleUrls.length === 0,
-        `Todas as imagens de matérias ativas (${compatibleCount} itens) são 100% compatíveis com a nova política restritiva`,
+        `Todas as imagens de matérias ativas (${compatibleCount} itens) são 100% compatíveis e sem bloqueio/entidades HTML`,
         incompatibleUrls.length > 0 ? `Incompatíveis: ${incompatibleUrls.join(", ")}` : undefined
       );
     }

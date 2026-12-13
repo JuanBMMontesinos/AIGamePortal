@@ -3,6 +3,7 @@ import { SupabaseClient } from "@supabase/supabase-js";
 import { GameHub } from "@/types/database";
 import { logAITask, logAISuccess } from "./logger";
 import { GeminiPool } from "./gemini-pool";
+import { isValidImageUrl } from "@/lib/utils";
 
 export interface HubMatchResult {
   matched: boolean;
@@ -356,12 +357,14 @@ export async function matchOrSuggestGameHub(params: {
               : ["Multiplataforma"],
             metacritic_score: typeof suggestion.metacritic_score === "number" ? suggestion.metacritic_score : null,
             cover_image_url:
-              suggestion.cover_image_url?.trim() ||
-              defaultCoverUrl ||
+              [defaultCoverUrl, suggestion.cover_image_url]
+                .map((u) => u?.trim())
+                .find((u): u is string => Boolean(u && isValidImageUrl(u))) ||
               "https://images.unsplash.com/photo-1550745165-9bc0b252726f?q=80&w=800&auto=format&fit=crop",
             banner_image_url:
-              suggestion.banner_image_url?.trim() ||
-              defaultCoverUrl ||
+              [defaultCoverUrl, suggestion.banner_image_url]
+                .map((u) => u?.trim())
+                .find((u): u is string => Boolean(u && isValidImageUrl(u))) ||
               "https://images.unsplash.com/photo-1511512578047-dfb367046420?q=80&w=1920&auto=format&fit=crop",
             synopsis:
               suggestion.synopsis?.trim() ||

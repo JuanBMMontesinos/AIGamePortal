@@ -28,12 +28,18 @@ import { matchOrSuggestGameHub } from "../lib/services/hub-matcher";
 import { sendDiscordNewsAlert } from "../lib/services/discord-notifier";
 import { enrichGameMetadata } from "../lib/services/game-enricher";
 import {
+  decodeHtmlEntitiesInUrl,
   getSiteUrl,
   isValidImageUrl,
   isAllowedImageHost,
   sanitizeMetadataText,
   sanitizePlatformTags,
 } from "../lib/utils";
+import {
+  fetchGameArtworkUrl,
+  getFallbackCoverForCategory,
+  probeRemoteImage,
+} from "../lib/services/cover-resolver";
 import { logAITask, logAISuccess, logAIFailure } from "../lib/services/logger";
 
 // ============================================================================
@@ -152,38 +158,6 @@ const OFFICIAL_FEEDS: FeedConfig[] = [
 const MAX_ITEMS_PER_FEED = Number(process.env.MAX_ITEMS_PER_FEED) || 3;
 const SIMILARITY_THRESHOLD = 0.82;
 const LOOKBACK_HOURS = 48;
-
-// Fallback de imagens gamer de alta qualidade categorizadas por plataforma/assunto
-const FALLBACK_COVERS_BY_CATEGORY: Record<string, string[]> = {
-  playstation: [
-    "https://images.unsplash.com/photo-1606813907291-d86efa9b94db?q=80&w=1200&auto=format&fit=crop",
-    "https://images.unsplash.com/photo-1550745165-9bc0b252726f?q=80&w=1200&auto=format&fit=crop",
-  ],
-  xbox: [
-    "https://images.unsplash.com/photo-1621259182978-fbf93132d53d?q=80&w=1200&auto=format&fit=crop",
-    "https://images.unsplash.com/photo-1605901309584-818e25960a8f?q=80&w=1200&auto=format&fit=crop",
-  ],
-  nintendo: [
-    "https://images.unsplash.com/photo-1578632767115-351597cf2477?q=80&w=1200&auto=format&fit=crop",
-    "https://images.unsplash.com/photo-1563089145-599997674d42?q=80&w=1200&auto=format&fit=crop",
-  ],
-  "pc-gaming": [
-    "https://images.unsplash.com/photo-1587202372775-e229f172b9d7?q=80&w=1200&auto=format&fit=crop",
-    "https://images.unsplash.com/photo-1542751371-adc38448a05e?q=80&w=1200&auto=format&fit=crop",
-  ],
-  hardware: [
-    "https://images.unsplash.com/photo-1591799264318-7e6ef8ddb7ea?q=80&w=1200&auto=format&fit=crop",
-    "https://images.unsplash.com/photo-1587202372775-e229f172b9d7?q=80&w=1200&auto=format&fit=crop",
-  ],
-  industria: [
-    "https://images.unsplash.com/photo-1551836022-d5d88e9218df?q=80&w=1200&auto=format&fit=crop",
-    "https://images.unsplash.com/photo-1522071820081-009f0129c71c?q=80&w=1200&auto=format&fit=crop",
-  ],
-  geral: [
-    "https://images.unsplash.com/photo-1511512578047-dfb367046420?q=80&w=1200&auto=format&fit=crop",
-    "https://images.unsplash.com/photo-1538481199705-c710c4e965fc?q=80&w=1200&auto=format&fit=crop",
-  ],
-};
 
 // ============================================================================
 // SYSTEM PROMPT & DIRETRIZES EDITORIAIS (GEMINI 1.5 FLASH)
@@ -427,92 +401,6 @@ function isLikelyLowResOrLogoUrl(url: string): boolean {
 }
 
 /**
- * Lê a largura (em pixels) dos cabeçalhos PNG, JPEG ou WebP em um buffer parcial
- */
-function extractImageWidthFromBuffer(buf: Buffer): number | null {
-  if (buf.length < 24) return null;
-
-  // PNG: assinatura 89 50 4E 47, IHDR width nos bytes 16..19
-  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
-    return buf.readUInt32BE(16);
-  }
-
-  // WebP: RIFF....WEBP
-  if (
-    buf.toString("ascii", 0, 4) === "RIFF" &&
-    buf.toString("ascii", 8, 12) === "WEBP" &&
-    buf.length >= 30
-  ) {
-    const chunk = buf.toString("ascii", 12, 16);
-    if (chunk === "VP8 " && buf.length >= 30) {
-      return buf.readUInt16LE(26) & 0x3fff;
-    }
-    if (chunk === "VP8L" && buf.length >= 25) {
-      const b0 = buf[21];
-      const b1 = buf[22];
-      return 1 + (((b1 & 0x3f) << 8) | b0);
-    }
-    if (chunk === "VP8X" && buf.length >= 27) {
-      return 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16));
-    }
-  }
-
-  // JPEG: FF D8 ... SOF0..SOF3 / SOF5..SOF7 / SOF9..SOF11
-  if (buf[0] === 0xff && buf[1] === 0xd8) {
-    let offset = 2;
-    while (offset + 8 < buf.length) {
-      if (buf[offset] !== 0xff) {
-        offset++;
-        continue;
-      }
-      const marker = buf[offset + 1];
-      if (marker === 0xd8 || marker === 0xd9 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
-        offset += 2;
-        continue;
-      }
-      const segLength = buf.readUInt16BE(offset + 2);
-      if (
-        (marker >= 0xc0 && marker <= 0xc3) ||
-        (marker >= 0xc5 && marker <= 0xc7) ||
-        (marker >= 0xc9 && marker <= 0xcb) ||
-        (marker >= 0xcd && marker <= 0xcf)
-      ) {
-        if (offset + 8 < buf.length) {
-          return buf.readUInt16BE(offset + 7);
-        }
-        return null;
-      }
-      if (segLength < 2) break;
-      offset += 2 + segLength;
-    }
-  }
-
-  return null;
-}
-
-/**
- * Inspeciona cabeçalhos da imagem remota (Range 0-64KB) para verificar largura real (>= 1200px para Discover)
- */
-async function probeImageWidth(url: string): Promise<number | null> {
-  try {
-    const res = await fetch(url, {
-      headers: {
-        Range: "bytes=0-65535",
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-      },
-      signal: AbortSignal.timeout(4000),
-    });
-    if (!res.ok && res.status !== 206) return null;
-    const arrayBuffer = await res.arrayBuffer();
-    const buf = Buffer.from(arrayBuffer);
-    return extractImageWidthFromBuffer(buf);
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Tenta obter a imagem OpenGraph diretamente da página web via fetch com headers reais
  */
 async function fetchOgImage(url: string): Promise<string | null> {
@@ -531,8 +419,11 @@ async function fetchOgImage(url: string): Promise<string | null> {
       html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
       html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i) ||
       html.match(/<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i);
-    if (ogMatch && isValidImageUrl(ogMatch[1])) {
-      return ogMatch[1];
+    if (ogMatch) {
+      const decoded = decodeHtmlEntitiesInUrl(ogMatch[1]);
+      if (isValidImageUrl(decoded)) {
+        return decoded;
+      }
     }
   } catch {
     // Falha silenciosa permitindo seguir para os outros fallbacks
@@ -574,7 +465,7 @@ async function scrapeArticle(item: Parser.Item, feedConfig: FeedConfig): Promise
   const coverCandidates: string[] = [];
   const addCandidate = (candidate?: string | null) => {
     if (!candidate) return;
-    const trimmed = candidate.trim();
+    const trimmed = decodeHtmlEntitiesInUrl(candidate.trim());
     if (!isValidImageUrl(trimmed) || isLikelyLowResOrLogoUrl(trimmed)) return;
     if (!coverCandidates.includes(trimmed)) {
       coverCandidates.push(trimmed);
@@ -628,12 +519,12 @@ async function scrapeArticle(item: Parser.Item, feedConfig: FeedConfig): Promise
     });
   }
 
-  // Valida candidatos por ordem de qualidade garantindo largura >= 1200px quando detectável
+  // Valida candidatos por ordem de qualidade (fail-closed: exige 200/206, image/*, sem challenge e >= 1200px)
   for (const candidate of coverCandidates) {
     if (!isAllowedImageHost(candidate)) continue;
-    const probedWidth = await probeImageWidth(candidate);
-    if (probedWidth !== null && probedWidth < 1200) {
-      console.log(`     🖼️ [Discover Cover] Ignorando imagem pequena (${probedWidth}px < 1200px): ${candidate}`);
+    const probe = await probeRemoteImage(candidate, { minWidth: 1200 });
+    if (!probe.ok) {
+      console.log(`     🖼️ [Discover Cover] Rejeitando candidato (${probe.reason || probe.status}): ${candidate}`);
       continue;
     }
     imageUrl = candidate;
@@ -645,14 +536,6 @@ async function scrapeArticle(item: Parser.Item, feedConfig: FeedConfig): Promise
     if (rawFeedHtml) {
       cleanText = cleanHtmlText(rawFeedHtml);
     }
-  }
-
-  // 7. Fallback final temático por plataforma/categoria com URLs verificadas e autorizadas (w=1200)
-  if (!imageUrl || !isAllowedImageHost(imageUrl)) {
-    const categoryCovers =
-      FALLBACK_COVERS_BY_CATEGORY[feedConfig.defaultCategorySlug] || FALLBACK_COVERS_BY_CATEGORY.geral;
-    const hash = Math.abs(originalTitle.split("").reduce((acc, char) => acc + char.charCodeAt(0), 0));
-    imageUrl = categoryCovers[hash % categoryCovers.length];
   }
 
   return {
@@ -1546,6 +1429,20 @@ export async function runNewsSync() {
         };
 
         // --------------------------------------------------------------------
+        // Resolução de Capa Verificada (Raspagem -> Artwork RAWG/Steam -> Hub -> Fallback)
+        // --------------------------------------------------------------------
+        const resolvedCategorySlug = slugify(
+          generated.suggested_category || feedConfig.defaultCategorySlug || "geral"
+        );
+        let safeCoverImageUrl: string | null =
+          scraped.imageUrl && isValidImageUrl(scraped.imageUrl) ? scraped.imageUrl : null;
+
+        if (!safeCoverImageUrl && enrichedGameMetadata.game_name) {
+          console.log(`     🎨 [Cover Resolver] Buscando artwork oficial para "${enrichedGameMetadata.game_name}"...`);
+          safeCoverImageUrl = await fetchGameArtworkUrl(enrichedGameMetadata.game_name, { minWidth: 600 });
+        }
+
+        // --------------------------------------------------------------------
         // Auto-Clustering de Tópicos & Hubs de Jogos Permanentes (Fase 4)
         // --------------------------------------------------------------------
         console.log("     🎮 Avaliando associação a Hubs de Jogos Permanentes...");
@@ -1560,13 +1457,24 @@ export async function runNewsSync() {
             gameMetadata: enrichedGameMetadata,
             aiClient: ai,
             autoCreate: true,
-            defaultCoverUrl: scraped.imageUrl,
+            defaultCoverUrl: safeCoverImageUrl,
           });
 
           if (hubMatch.matched && hubMatch.hubId) {
             gameHubId = hubMatch.hubId;
             associatedHubSlug = hubMatch.hub?.slug || null;
             console.log(`     🎯 [Game Hub] Matéria vinculada ao Hub: "${hubMatch.hub?.name}" (/jogos/${associatedHubSlug}) ${hubMatch.isNew ? "(✨ Hub Criado pela IA)" : ""}`);
+
+            if (!safeCoverImageUrl && hubMatch.hub) {
+              for (const hubImgCandidate of [hubMatch.hub.banner_image_url, hubMatch.hub.cover_image_url]) {
+                if (!hubImgCandidate || !isValidImageUrl(hubImgCandidate)) continue;
+                const probe = await probeRemoteImage(hubImgCandidate, { minWidth: 460 });
+                if (probe.ok) {
+                  safeCoverImageUrl = hubImgCandidate;
+                  break;
+                }
+              }
+            }
           } else {
             console.log("     ℹ️ [Game Hub] Nenhum Hub associado para esta matéria geral.");
           }
@@ -1574,12 +1482,12 @@ export async function runNewsSync() {
           console.warn(`     ⚠️ Erro ao processar Hub de Jogo: ${hubErr?.message || hubErr}`);
         }
 
-        // Garantia de segurança (Anti-SSRF): assegura que a imagem inserida seja de um host expressamente autorizado
-        let safeCoverImageUrl = scraped.imageUrl;
-        if (!safeCoverImageUrl || !isAllowedImageHost(safeCoverImageUrl)) {
-          const fallbackCovers =
-            FALLBACK_COVERS_BY_CATEGORY[feedConfig.defaultCategorySlug] || FALLBACK_COVERS_BY_CATEGORY.geral;
-          safeCoverImageUrl = fallbackCovers[0];
+        // Garantia final de segurança e disponibilidade: assegura capa válida e acessível
+        if (!safeCoverImageUrl || !isValidImageUrl(safeCoverImageUrl)) {
+          safeCoverImageUrl = getFallbackCoverForCategory(
+            resolvedCategorySlug || feedConfig.defaultCategorySlug,
+            sanitizedTitle
+          );
         }
 
         const newPost = {
@@ -1666,7 +1574,6 @@ export async function runNewsSync() {
         // --------------------------------------------------------------------
         // PASSO F: Revalidação On-Demand do Cache Next.js (ISR)
         // --------------------------------------------------------------------
-        const resolvedCategorySlug = slugify(generated.suggested_category || feedConfig.defaultCategorySlug || "geral");
         await triggerISRRevalidation(siteUrl, revalidateSecret, {
           slug: saved.slug,
           categorySlug: resolvedCategorySlug,
@@ -1683,7 +1590,7 @@ export async function runNewsSync() {
           url: canonicalArticleUrl,
           tldr: generated.tldr || [],
           category: feedConfig.defaultCategorySlug || generated.suggested_category || "geral",
-          coverImageUrl: scraped.imageUrl,
+          coverImageUrl: safeCoverImageUrl,
           isRumor: isRumor,
           reliabilityScore: reliabilityScore,
           platforms: generated.game_metadata?.platforms,
@@ -1703,7 +1610,7 @@ export async function runNewsSync() {
               tldr: generated.tldr || [],
               excerpt: generated.excerpt,
               category: feedConfig.defaultCategorySlug || generated.suggested_category || "geral",
-              coverImageUrl: scraped.imageUrl,
+              coverImageUrl: safeCoverImageUrl,
               isRumor: isRumor,
               reliabilityScore: reliabilityScore,
               platforms: generated.game_metadata?.platforms,
