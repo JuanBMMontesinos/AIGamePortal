@@ -2,121 +2,10 @@ import Link from "next/link";
 import { Flame, TrendingUp, ArrowUpRight } from "lucide-react";
 import { Post, Category, AffiliateProduct } from "@/types/database";
 import { formatRelativeTime } from "@/lib/utils";
+import { extractCommunityPulseItems } from "@/lib/utils/community-pulse";
 import { AdBanner } from "@/components/AdBanner";
 import { NewsletterBox } from "@/components/NewsletterBox";
 import { SocialLinks } from "@/components/social-links";
-
-interface PulseItem {
-  name: string;
-  label: string;
-  score: number;
-  colorClass: string;
-  barClass: string;
-  slug?: string;
-}
-
-const DEFAULT_PULSE: PulseItem[] = [
-  {
-    name: "Ghost of Yōtei",
-    label: "94% Positivo",
-    score: 94,
-    colorClass: "text-emerald-500",
-    barClass: "bg-emerald-500",
-    slug: "ghost-of-yotei-gameplay-ps5-pro-combate",
-  },
-  {
-    name: "GTA VI Trailer 2",
-    label: "98% Hype Extremo",
-    score: 98,
-    colorClass: "text-brand-purple",
-    barClass: "bg-gradient-to-r from-brand-purple to-brand-cyan",
-    slug: "gta-vi-rockstar-fisica-agua-trailer-2-detalhes",
-  },
-  {
-    name: "Switch 2 Preço/Specs",
-    label: "82% Empolgado",
-    score: 82,
-    colorClass: "text-amber-500",
-    barClass: "bg-amber-500",
-    slug: "nintendo-switch-2-oled-120hz-retrocompatibilidade-total",
-  },
-];
-
-/**
- * Converte notícias reais do Supabase em métricas dinâmicas do Pulso da Comunidade
- */
-function extractPulseItems(posts: Post[] = []): PulseItem[] {
-  const items: PulseItem[] = [];
-  const seenNames = new Set<string>();
-
-  for (const post of posts) {
-    if (!post.community_sentiment && !post.game_metadata?.game_name) continue;
-
-    // Obtém o nome limpo do jogo ou do tópico
-    let rawName = post.game_metadata?.game_name?.trim();
-    if (!rawName || rawName.toLowerCase().includes("não confirmad") || rawName.toLowerCase().includes("share of")) {
-      const parts = post.title.split(/[:–—]/);
-      rawName = parts[0]?.trim() || post.title;
-    }
-
-    // Limita tamanho para caber no widget
-    const cleanName = rawName.length > 25 ? `${rawName.slice(0, 24)}...` : rawName;
-    const lowerKey = cleanName.toLowerCase();
-    if (seenNames.has(lowerKey)) continue;
-    seenNames.add(lowerKey);
-
-    const sentiment = (post.community_sentiment || "").toLowerCase();
-    let score = 91;
-    let label = "91% Positivo";
-    let colorClass = "text-emerald-500";
-    let barClass = "bg-emerald-500";
-
-    if (
-      sentiment.includes("hype") ||
-      sentiment.includes("grande empolgação") ||
-      sentiment.includes("explosiv") ||
-      sentiment.includes("muito positivo")
-    ) {
-      score = 96;
-      label = "96% Hype Extremo";
-      colorClass = "text-brand-purple";
-      barClass = "bg-gradient-to-r from-brand-purple to-brand-cyan";
-    } else if (
-      sentiment.includes("cautela") ||
-      sentiment.includes("debate") ||
-      sentiment.includes("divid") ||
-      sentiment.includes("mudança")
-    ) {
-      score = 85;
-      label = "85% Debate Acalorado";
-      colorClass = "text-amber-500";
-      barClass = "bg-amber-500";
-    } else if (
-      sentiment.includes("entusiasmo") ||
-      sentiment.includes("celebrou") ||
-      sentiment.includes("positivo") ||
-      sentiment.includes("elogi")
-    ) {
-      score = 93;
-      label = "93% Positivo";
-      colorClass = "text-emerald-500";
-      barClass = "bg-emerald-500";
-    }
-
-    items.push({
-      name: cleanName,
-      label,
-      score,
-      colorClass,
-      barClass,
-      slug: post.slug,
-    });
-
-    if (items.length >= 3) break;
-  }
-
-  return items.length >= 2 ? items : DEFAULT_PULSE;
-}
 
 interface SidebarProps {
   trendingPosts: Post[];
@@ -133,7 +22,7 @@ export function Sidebar({
   showAdBanner = true,
   featuredProduct = null,
 }: SidebarProps) {
-  const pulseItems = extractPulseItems(pulsePosts);
+  const pulseItems = extractCommunityPulseItems(pulsePosts);
 
   return (
     <aside className="w-full space-y-8">
@@ -190,43 +79,46 @@ export function Sidebar({
         </div>
       </div>
 
-      {/* 2. Radar de Sentimento da Comunidade (AI Sentiment Pulse Conectado ao Supabase) */}
-      <div className="rounded-2xl border border-zinc-200 dark:border-gamer-800 bg-gradient-to-b from-brand-purple/5 to-brand-cyan/5 dark:from-brand-purple/10 dark:to-transparent p-6 relative overflow-hidden">
-        <div className="flex items-center gap-2 mb-3">
-          <div className="p-1.5 rounded-lg bg-brand-cyan/10 text-brand-cyan">
-            <TrendingUp className="w-4 h-4" />
+      {/* 2. Radar de Sentimento da Comunidade (Qualitativo conectado ao Supabase) */}
+      {pulseItems.length > 0 && (
+        <div className="rounded-2xl border border-zinc-200 dark:border-gamer-800 bg-gradient-to-b from-brand-purple/5 to-brand-cyan/5 dark:from-brand-purple/10 dark:to-transparent p-6 relative overflow-hidden">
+          <div className="flex items-center gap-2 mb-3">
+            <div className="p-1.5 rounded-lg bg-brand-cyan/10 text-brand-cyan">
+              <TrendingUp className="w-4 h-4" />
+            </div>
+            <h3 className="font-bold text-base text-zinc-900 dark:text-white">
+              Pulso da Comunidade
+            </h3>
           </div>
-          <h3 className="font-bold text-base text-zinc-900 dark:text-white">
-            Pulso da Comunidade
-          </h3>
-        </div>
-        <p className="text-xs text-zinc-600 dark:text-zinc-400 mb-4 leading-relaxed">
-          Nossa IA analisa em tempo real reações no Reddit, X e fóruns especializados para medir o hype e a recepção pública dos maiores lançamentos.
-        </p>
+          <p className="text-xs text-zinc-600 dark:text-zinc-400 mb-4 leading-relaxed">
+            Síntese editorial da recepção da comunidade nas matérias mais recentes do portal.
+          </p>
 
-        <div className="space-y-3.5">
-          {pulseItems.map((item) => (
-            <Link
-              key={item.slug || item.name}
-              href={item.slug ? `/noticias/${item.slug}` : "#"}
-              className="block group space-y-1.5 hover:opacity-90 transition-opacity"
-            >
-              <div className="flex justify-between text-xs font-semibold">
-                <span className="text-zinc-700 dark:text-zinc-300 group-hover:text-brand-purple dark:group-hover:text-brand-purple transition-colors truncate max-w-[65%]">
-                  {item.name}
-                </span>
-                <span className={item.colorClass}>{item.label}</span>
-              </div>
-              <div className="w-full h-1.5 rounded-full bg-zinc-200 dark:bg-gamer-800 overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-500 ${item.barClass}`}
-                  style={{ width: `${item.score}%` }}
-                />
-              </div>
-            </Link>
-          ))}
+          <div className="space-y-3.5">
+            {pulseItems.map((item) => (
+              <Link
+                key={item.slug}
+                href={`/noticias/${item.slug}`}
+                className="block group space-y-1.5 p-2.5 -mx-2 rounded-xl hover:bg-zinc-100/70 dark:hover:bg-gamer-800/40 transition-colors"
+              >
+                <div className="flex items-center justify-between gap-2 text-xs font-semibold">
+                  <span className="text-zinc-800 dark:text-zinc-200 group-hover:text-brand-purple transition-colors truncate">
+                    {item.name}
+                  </span>
+                  <span
+                    className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold border ${item.colorClass} ${item.badgeBgClass}`}
+                  >
+                    {item.badgeLabel}
+                  </span>
+                </div>
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-snug line-clamp-2">
+                  {item.summary}
+                </p>
+              </Link>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* 3. Atalhos Rápidos por Categoria */}
       <div className="rounded-2xl border border-zinc-200 dark:border-gamer-800 bg-white dark:bg-gamer-900 p-6 shadow-sm">

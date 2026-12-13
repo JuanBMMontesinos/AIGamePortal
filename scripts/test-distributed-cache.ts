@@ -124,9 +124,11 @@ async function runTests() {
     upstashDel,
   } = await import("@/lib/utils/upstash-rest");
   const { rateLimit, resetRateLimitStateForTests } = await import("@/lib/utils/rate-limit");
-  const { getB2BMetricsSummary, resetMetricsSummaryCache } = await import(
-    "@/lib/data/metrics-summary"
-  );
+  const {
+    METRICS_SUMMARY_CACHE_KEY,
+    getB2BMetricsSummary,
+    resetMetricsSummaryCache,
+  } = await import("@/lib/data/metrics-summary");
   const { logAIFailure, resetLoggerDeduplicationCache } = await import("@/lib/services/logger");
 
   const clearUpstashEnv = () => {
@@ -312,7 +314,7 @@ async function runTests() {
     assert(
       concurrentA === concurrentB &&
         setCallsOnColdStart === 1 &&
-        server.kv.has("cache:b2b_metrics_summary:v1"),
+        server.kv.has(METRICS_SUMMARY_CACHE_KEY),
       "3.1 Single-flight coalescing evita stampede em chamadas concorrentes e popula L2 no Upstash"
     );
 
@@ -339,7 +341,7 @@ async function runTests() {
     // forceRefresh = true recomputa e propaga novo snapshot no L2
     await new Promise((r) => setTimeout(r, 15));
     const refreshed = await getB2BMetricsSummary(true);
-    const storedInL2 = await upstashGetJson<{ generatedAt: string }>("cache:b2b_metrics_summary:v1");
+    const storedInL2 = await upstashGetJson<{ generatedAt: string }>(METRICS_SUMMARY_CACHE_KEY);
     assert(
       refreshed.generatedAt !== concurrentA.generatedAt &&
         storedInL2?.generatedAt === refreshed.generatedAt,

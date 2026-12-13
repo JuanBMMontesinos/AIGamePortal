@@ -129,13 +129,18 @@ O painel administrativo dispõe do botão **"Exportar Pitch Deck B2B"**, que abr
   - Limite geral: Máximo de **10 requisições por minuto** por IP (`prefix: "metrics_summary_endpoint"`).
   - Limite do parâmetro `?refresh=true`: Máximo de **3 requisições por minuto** por IP (`prefix: "metrics_summary_refresh"`).
   - Retorno em caso de excesso: `HTTP 429 Too Many Requests` com cabeçalhos RFC 6585 (`Retry-After`, `X-RateLimit-*`).
-- **Camada de Cache Híbrida L1 + L2 Distribuída + Anti-Stampede (`lib/data/metrics-summary.ts`)**: TTL de 5 minutos (300s) em memória local (L1) sincronizado com cache distribuído Upstash Redis REST (L2, chave `cache:b2b_metrics_summary:v1`) via `lib/utils/upstash-rest.ts` e coalescing em voo (*single-flight*) contra *cache stampede*. Requisições com `?refresh=true` recomputam e propagam o novo snapshot para o L2 compartilhado entre todas as instâncias serverless.
+- **Camada de Cache Híbrida L1 + L2 Distribuída + Anti-Stampede (`lib/data/metrics-summary.ts`)**: TTL de 5 minutos (300s) em memória local (L1) sincronizado com cache distribuído Upstash Redis REST (L2, chave `cache:b2b_metrics_summary:v2`) via `lib/utils/upstash-rest.ts` e coalescing em voo (*single-flight*) contra *cache stampede*. Requisições com `?refresh=true` recomputam e propagam o novo snapshot para o L2 compartilhado entre todas as instâncias serverless.
+- **Agregação SQL sem Truncamento & Transparência B2B (`supabase/migrations/20261213000004_metrics_aggregation_rpcs.sql`)**:
+  - `get_posts_metrics_summary()` e `get_affiliate_clicks_summary()` agregam no PostgreSQL (`COUNT`, `FILTER` 24h/7d por `published_at`/`clicked_at`, `SUM(views_count)` e `GROUP BY`) sem limite de 500 posts ou 1.000 cliques, com fallback paginado `.range()` zero-downtime.
+  - Em banco conectado (`dataSource: "live"`), totais zerados são preservados com fidelidade (sem injeção de valores fictícios `150`/`384`/`348`/`120000`), e o painel `/admin/metricas` + Pitch Deck diferenciam explicitamente números **Auditados** vs **Benchmark / Estimativa**.
+  - Indicadores externos sem telemetria automática no banco (`newsletterOpenRatePercent`, `newsletterClickRatePercent`, `discordMembers`, `twitterFollowersEstimated`, `avgTimeOnPageSeconds`) retornam `null` (*"Não integrado"*) por padrão, aceitando valores auditados opcionais via variáveis `B2B_*`.
 
 ### 5.2 Exemplo de Resposta JSON (Privada / Completa)
 ```json
 {
   "success": true,
   "data": {
+    "dataSource": "live",
     "generatedAt": "2026-09-22T15:30:00.000Z",
     "cachedUntil": "2026-09-22T15:35:00.000Z",
     "posts": {
@@ -173,9 +178,13 @@ O painel administrativo dispõe do botão **"Exportar Pitch Deck B2B"**, que abr
     },
     "audience": {
       "newsletterSubscribersActive": 348,
-      "newsletterOpenRatePercent": 46.8,
-      "discordMembers": 1250,
-      "monthlyProjectedPageviews": 128250
+      "newsletterOpenRatePercent": null,
+      "newsletterClickRatePercent": null,
+      "discordMembers": null,
+      "discordDealsPosted": 24,
+      "twitterFollowersEstimated": null,
+      "monthlyProjectedPageviews": 128250,
+      "avgTimeOnPageSeconds": null
     },
     "sponsorshipPackages": [
       {

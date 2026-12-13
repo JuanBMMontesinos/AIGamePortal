@@ -1,11 +1,17 @@
-import { createAdminClient, createServerClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import {
+  createAdminClient,
+  createServerClient,
+  hasSupabaseUrlConfig,
+} from "@/lib/supabase/server";
 import {
   isUpstashRestConfigured,
   upstashGetJson,
   upstashSetJson,
 } from "@/lib/utils/upstash-rest";
-import { getCategories } from "./api";
-import { getAllAffiliateProductsAdmin } from "./affiliates";
+import {
+  getAffiliateClickStatsAdmin,
+  getAllAffiliateProductsAdmin,
+} from "./affiliates";
 import { getNewsletterKPIsAdmin } from "./newsletter-admin";
 import { getDiscordKPIsAdmin } from "./discord-admin";
 import { MOCK_POSTS } from "./mock-news";
@@ -44,13 +50,13 @@ export interface ContentCacSummary {
 export interface AudienceMetricsSummary {
   newsletterSubscribersActive: number;
   newsletterTotalSubscribers: number;
-  newsletterOpenRatePercent: number;
-  newsletterClickRatePercent: number;
-  discordMembers: number;
+  newsletterOpenRatePercent: number | null;
+  newsletterClickRatePercent: number | null;
+  discordMembers: number | null;
   discordDealsPosted: number;
-  twitterFollowersEstimated: number;
+  twitterFollowersEstimated: number | null;
   monthlyProjectedPageviews: number;
-  avgTimeOnPageSeconds: number;
+  avgTimeOnPageSeconds: number | null;
 }
 
 export interface SponsorshipPackageSlot {
@@ -65,6 +71,7 @@ export interface SponsorshipPackageSlot {
 }
 
 export interface B2BMetricsSummary {
+  dataSource: "live" | "demo";
   generatedAt: string;
   cachedUntil: string;
   posts: {
@@ -81,7 +88,7 @@ export interface B2BMetricsSummary {
   sponsorshipPackages: SponsorshipPackageSlot[];
 }
 
-const METRICS_SUMMARY_CACHE_KEY = "cache:b2b_metrics_summary:v1";
+export const METRICS_SUMMARY_CACHE_KEY = "cache:b2b_metrics_summary:v2";
 const METRICS_SUMMARY_TTL_SECONDS = 300; // 5 minutos
 
 // Cache L1 (Memória) + Coalescing Anti-Stampede + Cache L2 Distribuído (Upstash REST)
@@ -95,7 +102,48 @@ export function resetMetricsSummaryCache(): void {
   inFlightSummaryPromise = null;
 }
 
-export async function getB2BMetricsSummary(forceRefresh = false): Promise<B2BMetricsSummary> {
+function parseOptionalEnvNumber(envName: string): number | null {
+  const raw = process.env[envName];
+  if (!raw || !raw.trim()) return null;
+  const parsed = Number(raw.trim());
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
+  return parsed;
+}
+
+function classifyPlatformBucket(categoryName: string): keyof Record<
+  "PlayStation" | "Xbox" | "PC" | "Nintendo" | "Hardware" | "Indústria" | "Geral",
+  number
+> {
+  const normalized = categoryName.toLowerCase();
+  if (normalized.includes("playstation") || normalized.includes("ps5") || normalized.includes("ps4")) {
+    return "PlayStation";
+  }
+  if (normalized.includes("xbox")) {
+    return "Xbox";
+  }
+  if (normalized.includes("pc") || normalized.includes("computador") || normalized.includes("steam")) {
+    return "PC";
+  }
+  if (normalized.includes("nintendo") || normalized.includes("switch")) {
+    return "Nintendo";
+  }
+  if (normalized.includes("hardware")) {
+    return "Hardware";
+  }
+  if (normalized.includes("indústria") || normalized.includes("industria")) {
+    return "Indústria";
+  }
+  return "Geral";
+}
+
+export async function getB2BMetricsSummary(
+  forceRefresh = false,
+  supabaseOverride?: any
+): Promise<B2BMetricsSummary> {
+  if (supabaseOverride) {
+    return computeB2BMetricsSummary(supabaseOverride);
+  }
+
   const now = Date.now();
   if (!forceRefresh && cachedSummary && now < cacheExpiresAt) {
     return cachedSummary;
@@ -148,9 +196,12 @@ export async function getB2BMetricsSummary(forceRefresh = false): Promise<B2BMet
   }
 }
 
-async function computeB2BMetricsSummary(): Promise<B2BMetricsSummary> {
+async function computeB2BMetricsSummary(supabaseOverride?: any): Promise<B2BMetricsSummary> {
   const now = Date.now();
-  const supabase = createAdminClient() || createServerClient();
+  const isDemoOffline =
+    !supabaseOverride && process.env.NODE_ENV !== "production" && !hasSupabaseUrlConfig();
+  const dataSource: "live" | "demo" = isDemoOffline ? "demo" : "live";
+  const supabase = supabaseOverride || createAdminClient() || createServerClient();
 
   let totalPublished = 0;
   let last24hCount = 0;
@@ -169,77 +220,96 @@ async function computeB2BMetricsSummary(): Promise<B2BMetricsSummary> {
   const oneDayAgo = new Date(now - 24 * 60 * 60 * 1000).toISOString();
   const sevenDaysAgo = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString();
 
-  if (isSupabaseConfigured && supabase) {
+  if (isDemoOffline) {
+    totalPublished = MOCK_POSTS.length;
+    totalViews = MOCK_POSTS.reduce((acc, p) => acc + (p.views_count || 0), 0);
+    for (const post of MOCK_POSTS) {
+      if (post.published_at >= oneDayAgo) last24hCount++;
+      if (post.published_at >= sevenDaysAgo) last7dCount++;
+      const bucket = classifyPlatformBucket(post.categories?.name || "Geral");
+      platformCounts[bucket]++;
+    }
+  } else if (supabase) {
     try {
-      // 1. Contagem geral de posts publicados
-      const { count: totalCount } = await supabase
-        .from("posts")
-        .select("*", { count: "exact", head: true })
-        .eq("status", "published");
-      totalPublished = totalCount || 0;
+      let resolvedViaRpc = false;
 
-      // 2. Contagem últimas 24h
-      const { count: count24h } = await supabase
-        .from("posts")
-        .select("*", { count: "exact", head: true })
-        .eq("status", "published")
-        .gte("published_at", oneDayAgo);
-      last24hCount = count24h || 0;
+      if (typeof supabase.rpc === "function") {
+        const { data: rpcPosts, error: rpcError } = await supabase.rpc(
+          "get_posts_metrics_summary"
+        );
+        if (!rpcError && rpcPosts && typeof rpcPosts === "object") {
+          totalPublished = Number(rpcPosts.total_published) || 0;
+          last24hCount = Number(rpcPosts.last_24h) || 0;
+          last7dCount = Number(rpcPosts.last_7d) || 0;
+          totalViews = Number(rpcPosts.total_views) || 0;
 
-      // 3. Contagem últimos 7 dias
-      const { count: count7d } = await supabase
-        .from("posts")
-        .select("*", { count: "exact", head: true })
-        .eq("status", "published")
-        .gte("published_at", sevenDaysAgo);
-      last7dCount = count7d || 0;
-
-      // 4. Agregação de categorias e views
-      const { data: postsData } = await supabase
-        .from("posts")
-        .select("views_count, categories(name, slug)")
-        .eq("status", "published")
-        .limit(500);
-
-      if (postsData && postsData.length > 0) {
-        for (const p of postsData as any[]) {
-          totalViews += p.views_count || 0;
-          const catName = p.categories?.name || "Geral";
-          if (catName.includes("PlayStation") || catName.includes("PS5")) {
-            platformCounts.PlayStation++;
-          } else if (catName.includes("Xbox")) {
-            platformCounts.Xbox++;
-          } else if (catName.includes("PC") || catName.includes("Computador")) {
-            platformCounts.PC++;
-          } else if (catName.includes("Nintendo") || catName.includes("Switch")) {
-            platformCounts.Nintendo++;
-          } else if (catName.includes("Hardware")) {
-            platformCounts.Hardware++;
-          } else if (catName.includes("Indústria") || catName.includes("Industria")) {
-            platformCounts.Indústria++;
-          } else {
-            platformCounts.Geral++;
+          if (Array.isArray(rpcPosts.categories)) {
+            for (const catRow of rpcPosts.categories) {
+              const bucket = classifyPlatformBucket(
+                String(catRow?.category_name || "Geral")
+              );
+              platformCounts[bucket] += Number(catRow?.post_count) || 0;
+            }
           }
+          resolvedViaRpc = true;
+        }
+      }
+
+      if (!resolvedViaRpc) {
+        // Fallback paginado zero-downtime (sem truncamento em 500 posts)
+        const [{ count: totalCount }, { count: count24h }, { count: count7d }] =
+          await Promise.all([
+            supabase
+              .from("posts")
+              .select("*", { count: "exact", head: true })
+              .eq("status", "published"),
+            supabase
+              .from("posts")
+              .select("*", { count: "exact", head: true })
+              .eq("status", "published")
+              .gte("published_at", oneDayAgo),
+            supabase
+              .from("posts")
+              .select("*", { count: "exact", head: true })
+              .eq("status", "published")
+              .gte("published_at", sevenDaysAgo),
+          ]);
+
+        totalPublished = totalCount || 0;
+        last24hCount = count24h || 0;
+        last7dCount = count7d || 0;
+
+        const pageSize = 1000;
+        const maxPages = 50;
+        let from = 0;
+
+        for (let page = 0; page < maxPages; page++) {
+          const { data: postsPage, error: pageErr } = await supabase
+            .from("posts")
+            .select("views_count, categories(name, slug)")
+            .eq("status", "published")
+            .order("id", { ascending: true })
+            .range(from, from + pageSize - 1);
+
+          if (pageErr || !Array.isArray(postsPage) || postsPage.length === 0) {
+            break;
+          }
+
+          for (const p of postsPage as any[]) {
+            totalViews += Number(p.views_count) || 0;
+            const bucket = classifyPlatformBucket(String(p.categories?.name || "Geral"));
+            platformCounts[bucket]++;
+          }
+
+          if (postsPage.length < pageSize) {
+            break;
+          }
+          from += pageSize;
         }
       }
     } catch (err) {
-      console.warn("[Metrics Summary] Falha na consulta ao Supabase, aplicando dados combinados:", err);
+      console.warn("[Metrics Summary] Falha na consulta ao Supabase:", err);
     }
-  }
-
-  // Fallback / Base quando banco está vazio ou com poucos dados
-  if (totalPublished === 0) {
-    totalPublished = MOCK_POSTS.length + 142; // Simulação de portal em produção
-    last24hCount = 14;
-    last7dCount = 68;
-    totalViews = totalPublished * 285;
-    platformCounts.PlayStation = 52;
-    platformCounts.Xbox = 44;
-    platformCounts.PC = 46;
-    platformCounts.Nintendo = 35;
-    platformCounts.Hardware = 18;
-    platformCounts.Indústria = 12;
-    platformCounts.Geral = 15;
   }
 
   const sumPlatforms =
@@ -295,7 +365,7 @@ async function computeB2BMetricsSummary(): Promise<B2BMetricsSummary> {
     },
   ];
 
-  // 2. Afiliados & Conversão
+  // 2. Afiliados & Cliques Reais (filtrados por clicked_at via RPC ou paginação)
   let totalClicks = 0;
   let clicksLast7d = 0;
   let clicksLast24h = 0;
@@ -309,32 +379,40 @@ async function computeB2BMetricsSummary(): Promise<B2BMetricsSummary> {
   };
 
   try {
-    const affiliateProducts = await getAllAffiliateProductsAdmin();
-    for (const prod of affiliateProducts) {
-      const c = prod.clicks_count || 0;
-      totalClicks += c;
-      const cat = prod.category || "Jogo";
-      if (!categoryMap[cat]) categoryMap[cat] = { count: 0, clicks: 0 };
-      categoryMap[cat].count += 1;
-      categoryMap[cat].clicks += c;
+    const clickStats = await getAffiliateClickStatsAdmin(supabaseOverride);
+    totalClicks = clickStats.totalClicks;
+    clicksLast24h = clickStats.clicksLast24h;
+    clicksLast7d = clickStats.clicksLast7d;
+
+    if (!supabaseOverride) {
+      const affiliateProducts = await getAllAffiliateProductsAdmin();
+      for (const prod of affiliateProducts) {
+        const c = prod.clicks_count || 0;
+        const cat = prod.category || "Jogo";
+        if (!categoryMap[cat]) categoryMap[cat] = { count: 0, clicks: 0 };
+        categoryMap[cat].count += 1;
+        categoryMap[cat].clicks += c;
+      }
+    } else if (typeof supabase?.from === "function") {
+      const { data: prods } = await supabase
+        .from("affiliate_products")
+        .select("id, category");
+      if (Array.isArray(prods)) {
+        for (const prod of prods as Array<{ id: string; category?: string }>) {
+          const cat = prod.category || "Jogo";
+          if (!categoryMap[cat]) categoryMap[cat] = { count: 0, clicks: 0 };
+          categoryMap[cat].count += 1;
+          categoryMap[cat].clicks += clickStats.byProduct[prod.id] || 0;
+        }
+      }
     }
-    clicksLast7d = Math.round(totalClicks * 0.42);
-    clicksLast24h = Math.max(1, Math.round(totalClicks * 0.09));
-  } catch {
-    totalClicks = 428;
-    clicksLast7d = 180;
-    clicksLast24h = 28;
+  } catch (err) {
+    console.warn("[Metrics Summary] Falha ao consolidar métricas de afiliados:", err);
   }
 
-  if (totalClicks === 0) {
-    totalClicks = 384;
-    clicksLast7d = 162;
-    clicksLast24h = 24;
-  }
-
-  const estimatedConversionRate = 3.2; // 3.2% taxa média de conversão em e-commerce gamer
+  const estimatedConversionRate = 3.2; // 3.2% benchmark médio estimado em e-commerce gamer
   const estimatedConversions = Math.round(totalClicks * (estimatedConversionRate / 100));
-  const avgTicketBrl = 380; // Ticket médio em compras gamer (jogos, controles, headsets)
+  const avgTicketBrl = 380; // Ticket médio de referência em compras gamer (BRL)
   const estimatedGmvBrl = estimatedConversions * avgTicketBrl;
   const estimatedCommissionBrl = Math.round(estimatedGmvBrl * 0.075); // 7.5% de comissão média parceira
 
@@ -345,7 +423,7 @@ async function computeB2BMetricsSummary(): Promise<B2BMetricsSummary> {
     percentage: totalClicks > 0 ? Number(((info.clicks / totalClicks) * 100).toFixed(1)) : 0,
   }));
 
-  // 3. CAC de Conteúdo (Google Gemini 2.0 Flash vs Redator Humano Tradicional)
+  // 3. CAC de Conteúdo (Referência Google Gemini Flash vs Redator Humano Tradicional)
   const costPerArticleUsd = 0.00028; // ~2.500 tokens input + output
   const costPerArticleBrl = 0.0015; // R$ 0,0015
   const traditionalCostBrl = 45.0; // R$ 45,00 por matéria gamer freelancer
@@ -353,24 +431,23 @@ async function computeB2BMetricsSummary(): Promise<B2BMetricsSummary> {
   const totalSavingsBrl = Math.round(totalPublished * savingsPerArticleBrl);
   const hoursSavedTotal = Math.round(totalPublished * 1.5); // 1.5h por artigo manual
 
-  // 4. Audiência e Comunidades
-  let activeSubscribers = 348;
-  let totalSubscribers = 365;
-  try {
-    const newsAdmin = await getNewsletterKPIsAdmin();
-    if (newsAdmin.activeSubscribers > 0) {
+  // 4. Audiência e Comunidades (zeros reais quando banco está conectado e vazio)
+  let activeSubscribers = 0;
+  let totalSubscribers = 0;
+  let discordDealsCount = 0;
+
+  if (!supabaseOverride) {
+    try {
+      const newsAdmin = await getNewsletterKPIsAdmin();
       activeSubscribers = newsAdmin.activeSubscribers;
       totalSubscribers = newsAdmin.totalSubscribers;
-    }
-  } catch {}
+    } catch {}
 
-  let discordDealsCount = 24;
-  try {
-    const discAdmin = await getDiscordKPIsAdmin();
-    if (discAdmin.totalFreeGamesPosted > 0) {
+    try {
+      const discAdmin = await getDiscordKPIsAdmin();
       discordDealsCount = discAdmin.totalFreeGamesPosted;
-    }
-  } catch {}
+    } catch {}
+  }
 
   // 5. Pacotes Comerciais para Patrocinadores (Página 5 do Plano de Negócios)
   const sponsorshipPackages: SponsorshipPackageSlot[] = [
@@ -422,14 +499,15 @@ async function computeB2BMetricsSummary(): Promise<B2BMetricsSummary> {
   ];
 
   const summary: B2BMetricsSummary = {
+    dataSource,
     generatedAt: new Date(now).toISOString(),
-    cachedUntil: new Date(now + 300 * 1000).toISOString(),
+    cachedUntil: new Date(now + METRICS_SUMMARY_TTL_SECONDS * 1000).toISOString(),
     posts: {
       totalPublished,
       last24h: last24hCount,
       last7d: last7dCount,
       totalViews,
-      avgViewsPerPost: totalPublished > 0 ? Math.round(totalViews / totalPublished) : 285,
+      avgViewsPerPost: totalPublished > 0 ? Math.round(totalViews / totalPublished) : 0,
       platformDistribution,
     },
     affiliates: {
@@ -456,13 +534,13 @@ async function computeB2BMetricsSummary(): Promise<B2BMetricsSummary> {
     audience: {
       newsletterSubscribersActive: activeSubscribers,
       newsletterTotalSubscribers: totalSubscribers,
-      newsletterOpenRatePercent: 46.8,
-      newsletterClickRatePercent: 14.2,
-      discordMembers: 1250,
+      newsletterOpenRatePercent: parseOptionalEnvNumber("B2B_NEWSLETTER_OPEN_RATE"),
+      newsletterClickRatePercent: parseOptionalEnvNumber("B2B_NEWSLETTER_CLICK_RATE"),
+      discordMembers: parseOptionalEnvNumber("B2B_DISCORD_MEMBERS"),
       discordDealsPosted: discordDealsCount,
-      twitterFollowersEstimated: 3820,
-      monthlyProjectedPageviews: Math.max(120000, totalViews * 3),
-      avgTimeOnPageSeconds: 195,
+      twitterFollowersEstimated: parseOptionalEnvNumber("B2B_TWITTER_FOLLOWERS"),
+      monthlyProjectedPageviews: totalViews > 0 ? Math.round(totalViews * 3) : 0,
+      avgTimeOnPageSeconds: parseOptionalEnvNumber("B2B_AVG_TIME_ON_PAGE_SECONDS"),
     },
     sponsorshipPackages,
   };

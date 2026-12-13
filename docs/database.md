@@ -569,3 +569,4 @@ Todas as tabelas possuem `ENABLE ROW LEVEL SECURITY`.
 | `20261213000001_newsletter_double_opt_in.sql` | Suporte a Double Opt-In em `newsletter_subscribers` (`status`, `confirmed_at`, `confirmation_sent_at`) e remetente padrão. |
 | `20261213000002_harden_affiliate_clicks_rls.sql` | Revoga `PUBLIC`/`anon`/`authenticated` e restringe `INSERT`/`SELECT` em `affiliate_clicks` exclusivamente para `service_role`. |
 | `20261213000003_harden_newsletter_subscribers_rls.sql` | Revoga `INSERT` público (`anon`/`authenticated`) em `newsletter_subscribers`, restringe todo acesso a `service_role` e ajusta defaults para `is_active = false` e `status = 'pending'`. |
+| `20261213000004_metrics_aggregation_rpcs.sql` | Cria RPCs SQL `get_posts_metrics_summary()` e `get_affiliate_clicks_summary()` (`SECURITY DEFINER`, restritas a `service_role`) para agregação B2B sem truncamento em memória. |

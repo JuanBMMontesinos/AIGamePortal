@@ -44,6 +44,8 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 | `UPSTASH_REDIS_REST_TOKEN` | **Privado** (Servidor / Vercel) | Opcional | Token Bearer REST (leitura/escrita) do Upstash Redis. Aceita automaticamente fallback para `UPSTASH_REDIS_REST_KV_REST_API_TOKEN` e `KV_REST_API_TOKEN` (Vercel Storage). `READ_ONLY_TOKEN` não é utilizado. | `AXxx...` |
 | `DISCORD_WEBHOOK_FREE_GAMES` | **Privado** (Pipeline / Servidor) | Opcional (Fase 4) | URL do Webhook do Discord para alertas de jogos grátis (fallback quando `discord_settings.deals_webhook_url` não estiver definido). | `https://discord.com/api/webhooks/123.../abc...` |
 | `DISCORD_WEBHOOK_NEWS` | **Privado** (Pipeline / Servidor) | Opcional (Fase 4) | URL do Webhook do Discord para Breaking News nível 5/5 (fallback quando `discord_settings.news_webhook_url` não estiver definido). | `https://discord.com/api/webhooks/123.../xyz...` |
+| `B2B_NEWSLETTER_OPEN_RATE` / `B2B_NEWSLETTER_CLICK_RATE` | **Privado** (Servidor / Admin) | Opcional (Fase 4) | Taxas externas (%) auditadas na Resend exibidas em `/admin/metricas` (retornam `null` / "Não integrado" se vazias). | `41.5` / `11.2` |
+| `B2B_DISCORD_MEMBERS` / `B2B_TWITTER_FOLLOWERS` / `B2B_AVG_TIME_ON_PAGE_SECONDS` | **Privado** (Servidor / Admin) | Opcional (Fase 4) | Contagens externas auditadas de comunidade e Analytics (segundos por sessão) para o Pitch Deck B2B (retornam `null` se vazias). | `420` / `910` / `165` |
 
 ---
 
@@ -209,6 +211,7 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
    - *(Opcional - Fase 3)* `RESEND_FROM_EMAIL`
    - *(Opcional - Fase 3)* `NEWSLETTER_UNSUBSCRIBE_SECRET` (Obrigatório para sincronia HMAC entre Vercel e GitHub Environment `Production`)
    - *(Opcional - Produção Serverless)* `UPSTASH_REDIS_REST_URL` e `UPSTASH_REDIS_REST_TOKEN` — ou os pares equivalentes gerados automaticamente pela integração **Vercel Storage / Upstash** (`UPSTASH_REDIS_REST_KV_REST_API_URL` + `UPSTASH_REDIS_REST_KV_REST_API_TOKEN` ou `KV_REST_API_URL` + `KV_REST_API_TOKEN`, sempre com token leitura/escrita; `READ_ONLY_TOKEN` e URLs `rediss://` são ignorados) — recomendado configurar na Vercel para compartilhar Rate Limiting (`/api/newsletter/*`, `/api/admin/auth`, `/api/out/*`), Cache L2 B2B (`metrics-summary.ts`) e De-duplicação de Erros (`logger.ts`) entre todas as instâncias serverless
+   - *(Opcional - Telemetria Externa B2B)* `B2B_NEWSLETTER_OPEN_RATE`, `B2B_NEWSLETTER_CLICK_RATE`, `B2B_DISCORD_MEMBERS`, `B2B_TWITTER_FOLLOWERS`, `B2B_AVG_TIME_ON_PAGE_SECONDS` (exibidas como "Não integrado" quando ausentes, sem números hardcoded)
 
 > [!IMPORTANT]
 > **GitHub Actions — Secrets vs Variables (`vars.*`) e Environments:**

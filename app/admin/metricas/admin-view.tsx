@@ -82,58 +82,86 @@ export function AdminMetricsView({ initialSummary }: AdminMetricsViewProps) {
     router.refresh();
   };
 
+  const publicSiteUrl = (
+    process.env.NEXT_PUBLIC_SITE_URL || "https://madebyai.work"
+  ).replace(/\/+$/, "");
+
   const handleCopyPitch = () => {
+    const optionalTimeStr =
+      summary.audience.avgTimeOnPageSeconds !== null
+        ? `\n- Tempo Médio por Sessão (externo): ~${Math.round(summary.audience.avgTimeOnPageSeconds / 60)} minutos e ${summary.audience.avgTimeOnPageSeconds % 60}s`
+        : "";
+    const optionalNewsletterRates =
+      summary.audience.newsletterOpenRatePercent !== null ||
+      summary.audience.newsletterClickRatePercent !== null
+        ? `\n${
+            summary.audience.newsletterOpenRatePercent !== null
+              ? `- Taxa de Abertura da Newsletter (externo): ${summary.audience.newsletterOpenRatePercent}%\n`
+              : ""
+          }${
+            summary.audience.newsletterClickRatePercent !== null
+              ? `- Taxa de Cliques (CTR Newsletter, externo): ${summary.audience.newsletterClickRatePercent}%`
+              : ""
+          }`
+        : "";
+    const optionalDiscordLine =
+      summary.audience.discordMembers !== null
+        ? `\n- Comunidade no Discord (externo): ~${summary.audience.discordMembers.toLocaleString("pt-BR")} membros`
+        : "";
+    const optionalTwitterLine =
+      summary.audience.twitterFollowersEstimated !== null
+        ? `\n- Seguidores no X/Twitter (externo): ~${summary.audience.twitterFollowersEstimated.toLocaleString("pt-BR")} seguidores`
+        : "";
+
     const pitchText = `================================================================
 MEDIA KIT B2B & PITCH DECK COMERCIAL — MADE BY AI GAMES
 Portal de Notícias Gamer Impulsionado por IA de Nova Geração
+Origem dos Dados: ${summary.dataSource === "live" ? "Produção (Banco Auditado + Benchmarks)" : "Modo Demonstração Offline"}
 Relatório Gerado em: ${new Date(summary.generatedAt).toLocaleDateString("pt-BR")}
 ================================================================
 
 1. AUDIÊNCIA & ALCANCE DA PLATAFORMA
 ----------------------------------------------------------------
-- Visualizações Mensais Projetadas: ${summary.audience.monthlyProjectedPageviews.toLocaleString("pt-BR")} views
-- Total de Matérias Publicadas: ${summary.posts.totalPublished} notícias especializadas
-- Visualizações Acumuladas no Portal: ${summary.posts.totalViews.toLocaleString("pt-BR")} visualizações
-- Tempo Médio por Sessão: ~${Math.round(summary.audience.avgTimeOnPageSeconds / 60)} minutos e ${summary.audience.avgTimeOnPageSeconds % 60}s
-- Infraestrutura: 100% Edge Caching Cloudflare (99.99% disponibilidade)
+- Total de Matérias Publicadas (Auditado): ${summary.posts.totalPublished} notícias especializadas
+- Visualizações Acumuladas no Portal (Auditado): ${summary.posts.totalViews.toLocaleString("pt-BR")} visualizações
+- Alcance Mensal Projetado (Estimativa): ${summary.audience.monthlyProjectedPageviews.toLocaleString("pt-BR")} views${optionalTimeStr}
+- Infraestrutura: Edge Caching Cloudflare
 
-2. COBERTURA EDITORIAL POR PLATAFORMA
+2. COBERTURA EDITORIAL POR PLATAFORMA (Auditado)
 ----------------------------------------------------------------
 ${summary.posts.platformDistribution.map((p) => `- ${p.platform}: ${p.count} matérias (${p.percentage}%)`).join("\n")}
 
 3. ENGAJAMENTO COMERCIAL & AFILIADOS
 ----------------------------------------------------------------
-- Cliques Totais em Links de Produtos Gamer: ${summary.affiliates.totalClicks.toLocaleString("pt-BR")} cliques
-- Taxa de Conversão Estimada (Benchmark): ${summary.affiliates.estimatedConversionRate}%
+- Cliques Totais em Links de Produtos Gamer (Auditado): ${summary.affiliates.totalClicks.toLocaleString("pt-BR")} cliques (últimos 7 dias: ${summary.affiliates.clicksLast7d.toLocaleString("pt-BR")})
+- Taxa de Conversão (Benchmark de Mercado): ${summary.affiliates.estimatedConversionRate}%
 - Volume Bruto de Mercadorias (GMV Estimado): R$ ${summary.affiliates.estimatedGmvBrl.toLocaleString("pt-BR")},00
 - Categorias Líderes: Consoles, Hardware para PC, Acessórios e Periféricos
 
 4. COMUNIDADE & CANAIS DIRETOS
 ----------------------------------------------------------------
-- Base Ativa na Newsletter Semanal: ${summary.audience.newsletterSubscribersActive} inscritos qualificados
-- Taxa de Abertura da Newsletter: ${summary.audience.newsletterOpenRatePercent}% (Benchmark de mercado: 22%)
-- Taxa de Cliques (CTR Newsletter): ${summary.audience.newsletterClickRatePercent}%
-- Comunidade no Discord: ~${summary.audience.discordMembers} gamers ativos
+- Base Confirmada na Newsletter Semanal (Auditado): ${summary.audience.newsletterSubscribersActive} inscritos ativos
+- Ofertas de Jogos Grátis Postadas no Discord (Auditado): ${summary.audience.discordDealsPosted} ofertas${optionalNewsletterRates}${optionalDiscordLine}${optionalTwitterLine}
 
-5. OPORTUNIDADES & PACOTES DE PATROCÍNIO (PÁGINA 5 DO PLANO)
+5. OPORTUNIDADES & PACOTES DE PATROCÍNIO
 ----------------------------------------------------------------
 A) FABRICANTES DE PERIFÉRICOS & HARDWARE
    - Formato: Hero Takeover 970x250 + Selo 'Setup Recomendado' nos artigos de PC
-   - Entrega: 85.000 a 120.000 impressões/mês de alta intenção de compra
+   - Entrega Estimada: 85.000 a 120.000 impressões/mês
    - Valor Sugerido: R$ 3.500 / mês
 
 B) ESTÚDIOS INDIE & LANÇAMENTOS DE GAMES
    - Formato: Central Gamer Permanente (/jogos) + Matéria com Selo Editorial IA + Disparo na Newsletter
-   - Entrega: 25.000 a 45.000 gamers engajados
+   - Entrega Estimada: 25.000 a 45.000 jogadores engajados
    - Valor Sugerido: R$ 1.800 / lançamento
 
 C) SERVIDORES DE JOGOS & HOSPEDAGEM
    - Formato: Canal dedicado no Discord + Banner Fixo na Sidebar de notícias multiplayer
-   - Entrega: 40.000 a 70.000 visualizações de jogadores de PC
+   - Entrega Estimada: 40.000 a 70.000 visualizações de jogadores de PC
    - Valor Sugerido: R$ 2.200 / mês
 
-Contato Comercial: comercial@madebyaigames.com
-Painel de Telemetria: https://aigameportal.com/admin/metricas
+Contato Comercial: comercial@madebyai.work
+Painel de Telemetria: ${publicSiteUrl}/admin/metricas
 ================================================================`;
 
     navigator.clipboard.writeText(pitchText);
@@ -283,6 +311,18 @@ Painel de Telemetria: https://aigameportal.com/admin/metricas
           </div>
         )}
 
+        {/* Aviso quando operando em modo demonstração offline */}
+        {summary.dataSource === "demo" && (
+          <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-center justify-between gap-3">
+            <span>
+              <strong>Modo Demonstração Offline:</strong> Supabase não configurado neste ambiente; os números exibem dados locais de exemplo.
+            </span>
+            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/30 shrink-0">
+              Demo Local
+            </span>
+          </div>
+        )}
+
         {/* ========================================================================= */}
         {/* CARDS HERO DE KPIs DE PATROCÍNIO (PÁGINA 5 DO PLANO) */}
         {/* ========================================================================= */}
@@ -291,7 +331,12 @@ Painel de Telemetria: https://aigameportal.com/admin/metricas
           <div className="p-5 rounded-2xl bg-zinc-900/70 border border-zinc-800 relative overflow-hidden group hover:border-brand-purple/40 transition-all">
             <div className="absolute top-0 right-0 w-24 h-24 bg-brand-purple/10 rounded-full blur-xl group-hover:bg-brand-purple/20 transition-all pointer-events-none" />
             <div className="flex items-center justify-between text-zinc-400 mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider">Alcance Mensal Projetado</span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-bold uppercase tracking-wider">Alcance Projetado</span>
+                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                  Estimativa
+                </span>
+              </div>
               <div className="p-2 rounded-xl bg-brand-purple/10 text-brand-purple">
                 <TrendingUp className="w-4 h-4" />
               </div>
@@ -301,9 +346,9 @@ Painel de Telemetria: https://aigameportal.com/admin/metricas
             </div>
             <p className="text-[11px] text-zinc-400 mt-2 flex items-center gap-1.5">
               <span className="text-emerald-400 font-bold flex items-center">
-                <CheckCircle2 className="w-3 h-3 mr-0.5" /> Zero Custo
+                <CheckCircle2 className="w-3 h-3 mr-0.5" /> {summary.posts.totalViews.toLocaleString("pt-BR")} views auditadas
               </span>
-              em servidor via Cloudflare Edge
+              (projeção 3x)
             </p>
           </div>
 
@@ -311,7 +356,12 @@ Painel de Telemetria: https://aigameportal.com/admin/metricas
           <div className="p-5 rounded-2xl bg-zinc-900/70 border border-zinc-800 relative overflow-hidden group hover:border-emerald-500/40 transition-all">
             <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/10 rounded-full blur-xl group-hover:bg-emerald-500/20 transition-all pointer-events-none" />
             <div className="flex items-center justify-between text-zinc-400 mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider">CAC por Artigo Gerado</span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-bold uppercase tracking-wider">CAC por Artigo</span>
+                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                  Benchmark
+                </span>
+              </div>
               <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
                 <Zap className="w-4 h-4" />
               </div>
@@ -329,7 +379,12 @@ Painel de Telemetria: https://aigameportal.com/admin/metricas
           <div className="p-5 rounded-2xl bg-zinc-900/70 border border-zinc-800 relative overflow-hidden group hover:border-brand-cyan/40 transition-all">
             <div className="absolute top-0 right-0 w-24 h-24 bg-brand-cyan/10 rounded-full blur-xl group-hover:bg-brand-cyan/20 transition-all pointer-events-none" />
             <div className="flex items-center justify-between text-zinc-400 mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider">Cliques Comerciais</span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-bold uppercase tracking-wider">Cliques Comerciais</span>
+                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                  Auditado
+                </span>
+              </div>
               <div className="p-2 rounded-xl bg-brand-cyan/10 text-brand-cyan">
                 <MousePointerClick className="w-4 h-4" />
               </div>
@@ -338,7 +393,7 @@ Painel de Telemetria: https://aigameportal.com/admin/metricas
               {summary.affiliates.totalClicks.toLocaleString("pt-BR")}
             </div>
             <p className="text-[11px] text-zinc-400 mt-2 flex items-center gap-1.5">
-              <span className="text-brand-cyan font-bold">{summary.affiliates.estimatedConversionRate}% conv.</span> ~R$ {summary.affiliates.estimatedGmvBrl.toLocaleString("pt-BR")} GMV
+              <span className="text-brand-cyan font-bold">+{summary.affiliates.clicksLast7d} (7d reais)</span> • ~R$ {summary.affiliates.estimatedGmvBrl.toLocaleString("pt-BR")} GMV est.
             </p>
           </div>
 
@@ -346,7 +401,12 @@ Painel de Telemetria: https://aigameportal.com/admin/metricas
           <div className="p-5 rounded-2xl bg-zinc-900/70 border border-zinc-800 relative overflow-hidden group hover:border-indigo-500/40 transition-all">
             <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/10 rounded-full blur-xl group-hover:bg-indigo-500/20 transition-all pointer-events-none" />
             <div className="flex items-center justify-between text-zinc-400 mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider">Assinantes Newsletter</span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-bold uppercase tracking-wider">Newsletter Ativos</span>
+                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                  Auditado
+                </span>
+              </div>
               <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-400">
                 <Mail className="w-4 h-4" />
               </div>
@@ -355,7 +415,14 @@ Painel de Telemetria: https://aigameportal.com/admin/metricas
               {summary.audience.newsletterSubscribersActive}
             </div>
             <p className="text-[11px] text-zinc-400 mt-2 flex items-center gap-1.5">
-              <span className="text-indigo-400 font-bold">{summary.audience.newsletterOpenRatePercent}% abertura</span> taxa líder no setor gamer
+              {summary.audience.newsletterOpenRatePercent !== null ? (
+                <>
+                  <span className="text-indigo-400 font-bold">{summary.audience.newsletterOpenRatePercent}% abertura</span>
+                  <span>(externo)</span>
+                </>
+              ) : (
+                <span className="text-zinc-500">Taxa de abertura: Não integrado (ENV)</span>
+              )}
             </p>
           </div>
         </section>
@@ -618,39 +685,59 @@ Painel de Telemetria: https://aigameportal.com/admin/metricas
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-4 rounded-xl bg-zinc-950/70 border border-zinc-800">
-              <span className="text-[11px] text-zinc-500 font-medium uppercase">Cliques Registrados</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-zinc-500 font-medium uppercase">Cliques Registrados</span>
+                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                  Auditado
+                </span>
+              </div>
               <div className="text-2xl font-black text-white mt-1">
                 {summary.affiliates.totalClicks.toLocaleString("pt-BR")}
               </div>
               <span className="text-[11px] text-emerald-400 mt-1 block">
-                +{summary.affiliates.clicksLast7d} nos últimos 7 dias
+                +{summary.affiliates.clicksLast7d} nos últimos 7 dias ({summary.affiliates.clicksLast24h} em 24h)
               </span>
             </div>
 
             <div className="p-4 rounded-xl bg-zinc-950/70 border border-zinc-800">
-              <span className="text-[11px] text-zinc-500 font-medium uppercase">Taxa de Conversão Estimada</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-zinc-500 font-medium uppercase">Conversão Benchmark</span>
+                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                  Estimativa
+                </span>
+              </div>
               <div className="text-2xl font-black text-brand-cyan mt-1">
                 {summary.affiliates.estimatedConversionRate}%
               </div>
               <span className="text-[11px] text-zinc-400 mt-1 block">
-                ~{summary.affiliates.estimatedConversions} compras concretizadas
+                ~{summary.affiliates.estimatedConversions} compras estimadas
               </span>
             </div>
 
             <div className="p-4 rounded-xl bg-zinc-950/70 border border-zinc-800">
-              <span className="text-[11px] text-zinc-500 font-medium uppercase">Volume Bruto (GMV Gerado)</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-zinc-500 font-medium uppercase">Volume Bruto (GMV)</span>
+                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                  Estimativa
+                </span>
+              </div>
               <div className="text-2xl font-black text-emerald-400 mt-1">
                 R$ {summary.affiliates.estimatedGmvBrl.toLocaleString("pt-BR")}
               </div>
-              <span className="text-[11px] text-zinc-400 mt-1 block">Ticket médio de R$ {summary.affiliates.avgTicketBrl}</span>
+              <span className="text-[11px] text-zinc-400 mt-1 block">Ticket de ref. R$ {summary.affiliates.avgTicketBrl}</span>
             </div>
 
             <div className="p-4 rounded-xl bg-zinc-950/70 border border-zinc-800">
-              <span className="text-[11px] text-zinc-500 font-medium uppercase">Comissão Estimada Portal</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-zinc-500 font-medium uppercase">Comissão Projetada</span>
+                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                  Estimativa
+                </span>
+              </div>
               <div className="text-2xl font-black text-brand-purple mt-1">
                 R$ {summary.affiliates.estimatedCommissionBrl.toLocaleString("pt-BR")}
               </div>
-              <span className="text-[11px] text-zinc-400 mt-1 block">Média de 7.5% de repasse</span>
+              <span className="text-[11px] text-zinc-400 mt-1 block">Média de 7.5% (benchmark)</span>
             </div>
           </div>
 
@@ -682,17 +769,33 @@ Painel de Telemetria: https://aigameportal.com/admin/metricas
                 <Mail className="w-5 h-5" />
               </div>
               <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-400">
-                Canal Proprietário
+                Canal Proprietário (Auditado)
               </span>
             </div>
             <h3 className="text-base font-bold text-white">Newsletter Semanal</h3>
             <div className="text-2xl font-black text-white">
-              {summary.audience.newsletterSubscribersActive} assinantes
+              {summary.audience.newsletterSubscribersActive} assinantes ativos
             </div>
             <p className="text-xs text-zinc-400">
-              Audiência hiper-fiel com taxa de abertura de{" "}
-              <strong className="text-indigo-400">{summary.audience.newsletterOpenRatePercent}%</strong> e CTR de{" "}
-              <strong className="text-indigo-400">{summary.audience.newsletterClickRatePercent}%</strong>.
+              {summary.audience.newsletterOpenRatePercent !== null ||
+              summary.audience.newsletterClickRatePercent !== null ? (
+                <>
+                  {summary.audience.newsletterOpenRatePercent !== null && (
+                    <>
+                      Taxa de abertura:{" "}
+                      <strong className="text-indigo-400">{summary.audience.newsletterOpenRatePercent}%</strong>.{" "}
+                    </>
+                  )}
+                  {summary.audience.newsletterClickRatePercent !== null && (
+                    <>
+                      CTR:{" "}
+                      <strong className="text-indigo-400">{summary.audience.newsletterClickRatePercent}%</strong>.
+                    </>
+                  )}
+                </>
+              ) : (
+                "Open rate e CTR não integrados automaticamente (configure B2B_NEWSLETTER_OPEN_RATE / B2B_NEWSLETTER_CLICK_RATE se desejar exibir)."
+              )}
             </p>
           </div>
 
@@ -708,11 +811,20 @@ Painel de Telemetria: https://aigameportal.com/admin/metricas
             </div>
             <h3 className="text-base font-bold text-white">Servidor no Discord</h3>
             <div className="text-2xl font-black text-white">
-              ~{summary.audience.discordMembers.toLocaleString("pt-BR")} membros
+              {summary.audience.discordDealsPosted} ofertas publicadas
             </div>
             <p className="text-xs text-zinc-400">
-              Canal de avisos automatizados de jogos grátis da Epic Games e Steam com{" "}
-              <strong className="text-purple-400">{summary.audience.discordDealsPosted} ofertas</strong> publicadas.
+              {summary.audience.discordMembers !== null ? (
+                <>
+                  Comunidade com{" "}
+                  <strong className="text-purple-400">
+                    ~{summary.audience.discordMembers.toLocaleString("pt-BR")} membros
+                  </strong>{" "}
+                  (valor externo configurado).
+                </>
+              ) : (
+                "Contagem auditada via free_games_history. Membros no servidor: Não integrado (B2B_DISCORD_MEMBERS)."
+              )}
             </p>
           </div>
 
@@ -728,10 +840,14 @@ Painel de Telemetria: https://aigameportal.com/admin/metricas
             </div>
             <h3 className="text-base font-bold text-white">X / Twitter & Web</h3>
             <div className="text-2xl font-black text-white">
-              ~{summary.audience.twitterFollowersEstimated.toLocaleString("pt-BR")} seguidores
+              {summary.audience.twitterFollowersEstimated !== null
+                ? `~${summary.audience.twitterFollowersEstimated.toLocaleString("pt-BR")} seguidores`
+                : "Não integrado"}
             </div>
             <p className="text-xs text-zinc-400">
-              Robô publicador automático com distribuição instantânea de breaking news e matérias exclusivas.
+              {summary.audience.twitterFollowersEstimated !== null
+                ? "Publicador automático integrado (valor externo configurado via B2B_TWITTER_FOLLOWERS)."
+                : "API de leitura de seguidores não integrada (configure B2B_TWITTER_FOLLOWERS caso queira exibir)."}
             </p>
           </div>
         </section>
@@ -844,32 +960,36 @@ Painel de Telemetria: https://aigameportal.com/admin/metricas
 
             {/* Conteúdo Formatado do Pitch */}
             <div className="p-4 sm:p-6 rounded-2xl bg-zinc-950 border border-zinc-800 text-xs font-mono text-zinc-300 space-y-4 max-h-[50vh] overflow-y-auto select-all print:max-h-none print:bg-white print:text-zinc-900 print:border-zinc-300">
-              <div className="text-brand-cyan font-bold"># RELATÓRIO EXECUTIVO DE MÍDIA — MADE BY AI GAMES (FASE 4)</div>
+              <div className="text-brand-cyan font-bold"># RELATÓRIO EXECUTIVO DE MÍDIA — MADE BY AI GAMES</div>
               <div>
-                <strong>Audiência Mensal:</strong> {summary.audience.monthlyProjectedPageviews.toLocaleString("pt-BR")}{" "}
-                visualizações projetadas com sustentação Cloudflare Edge
+                <strong>Audiência & Alcance:</strong> {summary.posts.totalViews.toLocaleString("pt-BR")} views
+                auditadas no portal (projeção estimada mensal: {summary.audience.monthlyProjectedPageviews.toLocaleString("pt-BR")} views)
               </div>
               <div>
-                <strong>Cobertura Editorial:</strong> {summary.posts.totalPublished} matérias especializadas publicadas
+                <strong>Cobertura Editorial (Auditado):</strong> {summary.posts.totalPublished} matérias especializadas publicadas
                 (PlayStation {summary.posts.platformDistribution[0]?.percentage}%, Xbox{" "}
                 {summary.posts.platformDistribution[1]?.percentage}%, PC{" "}
                 {summary.posts.platformDistribution[2]?.percentage}%, Nintendo{" "}
                 {summary.posts.platformDistribution[3]?.percentage}%)
               </div>
               <div>
-                <strong>Intenção Comercial:</strong> {summary.affiliates.totalClicks.toLocaleString("pt-BR")} cliques em
-                produtos gamer com {summary.affiliates.estimatedConversionRate}% de conversão estimada e R${" "}
-                {summary.affiliates.estimatedGmvBrl.toLocaleString("pt-BR")} em GMV gerado.
+                <strong>Intenção Comercial:</strong> {summary.affiliates.totalClicks.toLocaleString("pt-BR")} cliques
+                auditados em links afiliados (últimos 7 dias: {summary.affiliates.clicksLast7d.toLocaleString("pt-BR")}); benchmark estimado de {summary.affiliates.estimatedConversionRate}% de conversão (GMV est. R${" "}
+                {summary.affiliates.estimatedGmvBrl.toLocaleString("pt-BR")})
               </div>
               <div>
-                <strong>Newsletter & Retenção:</strong> {summary.audience.newsletterSubscribersActive} inscritos ativos
-                com {summary.audience.newsletterOpenRatePercent}% de taxa de abertura e Discord com{" "}
-                {summary.audience.discordMembers} membros.
+                <strong>Newsletter & Discord (Auditado):</strong> {summary.audience.newsletterSubscribersActive} assinantes ativos e{" "}
+                {summary.audience.discordDealsPosted} ofertas publicadas no Discord
+                {summary.audience.newsletterOpenRatePercent !== null
+                  ? ` • Abertura (externo): ${summary.audience.newsletterOpenRatePercent}%`
+                  : ""}
+                {summary.audience.discordMembers !== null
+                  ? ` • Membros Discord (externo): ~${summary.audience.discordMembers.toLocaleString("pt-BR")}`
+                  : ""}
               </div>
               <div>
-                <strong>Proposta de Valor Tecnológica:</strong> Produção ultra-ágil com IA Google Gemini (CAC R${" "}
-                {summary.cac.costPerArticleBrl.toFixed(4)}/notícia), gerando margem comercial de 99.9% para reinvestimento
-                em mídia e alcance para os patrocinadores.
+                <strong>Proposta de Valor Tecnológica (Benchmark):</strong> Produção ultra-ágil com IA Google Gemini (CAC ref. R${" "}
+                {summary.cac.costPerArticleBrl.toFixed(4)}/notícia), gerando margem operacional estimada de 99.9%.
               </div>
             </div>
 

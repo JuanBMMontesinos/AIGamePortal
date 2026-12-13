@@ -3,6 +3,7 @@ import {
   createAdminClient,
   hasSupabaseAdminConfig,
   hasSupabaseClientConfig,
+  hasSupabaseUrlConfig,
   isSupabaseConfigured,
 } from "@/lib/supabase/server";
 import { AffiliateProduct, Post } from "@/types/database";
@@ -529,6 +530,14 @@ export interface AffiliateAdminItem extends AffiliateProduct {
   clicks_count: number;
 }
 
+export interface AffiliateClickStats {
+  totalClicks: number;
+  clicksLast24h: number;
+  clicksLast7d: number;
+  byProduct: Record<string, number>;
+  source: "rpc" | "paginated" | "mock";
+}
+
 export interface AffiliateKPIs {
   total_products: number;
   active_products: number;
@@ -542,11 +551,143 @@ export interface AffiliateKPIs {
   };
 }
 
+function shouldUseOfflineAffiliateMock(): boolean {
+  return process.env.NODE_ENV !== "production" && !hasSupabaseUrlConfig();
+}
+
+/**
+ * Obtém estatísticas reais de cliques de afiliados (total, 24h, 7d e por produto)
+ * via RPC SQL `get_affiliate_clicks_summary` (zero truncamento), com fallback paginado
+ * por `clicked_at` caso a migration ainda não tenha sido aplicada.
+ */
+export async function getAffiliateClickStatsAdmin(
+  supabaseOverride?: any
+): Promise<AffiliateClickStats> {
+  if (!supabaseOverride && shouldUseOfflineAffiliateMock()) {
+    const byProduct: Record<string, number> = {};
+    let totalClicks = 0;
+    MOCK_AFFILIATE_PRODUCTS.forEach((p, idx) => {
+      const count = Math.max(0, 42 - idx * 2);
+      byProduct[p.id] = count;
+      totalClicks += count;
+    });
+    return {
+      totalClicks,
+      clicksLast24h: Math.round(totalClicks * 0.08),
+      clicksLast7d: Math.round(totalClicks * 0.35),
+      byProduct,
+      source: "mock",
+    };
+  }
+
+  const supabase = supabaseOverride || createAdminClient();
+  if (!supabase) {
+    return {
+      totalClicks: 0,
+      clicksLast24h: 0,
+      clicksLast7d: 0,
+      byProduct: {},
+      source: "paginated",
+    };
+  }
+
+  try {
+    // 1. Caminho primário: RPC SQL atômica sem limite de linhas
+    if (typeof supabase.rpc === "function") {
+      const { data: rpcData, error: rpcError } = await supabase.rpc(
+        "get_affiliate_clicks_summary"
+      );
+      if (!rpcError && rpcData && typeof rpcData === "object") {
+        const byProduct: Record<string, number> = {};
+        if (Array.isArray(rpcData.by_product)) {
+          for (const row of rpcData.by_product) {
+            if (row?.product_id) {
+              byProduct[String(row.product_id)] = Number(row.clicks_count) || 0;
+            }
+          }
+        }
+        return {
+          totalClicks: Number(rpcData.total_clicks) || 0,
+          clicksLast24h: Number(rpcData.clicks_last_24h) || 0,
+          clicksLast7d: Number(rpcData.clicks_last_7d) || 0,
+          byProduct,
+          source: "rpc",
+        };
+      }
+    }
+
+    // 2. Fallback paginado (zero-downtime antes da migration) com filtro real por clicked_at
+    const now = Date.now();
+    const oneDayAgo = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+    const sevenDaysAgo = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString();
+
+    const [{ count: totalCount }, { count: count24h }, { count: count7d }] =
+      await Promise.all([
+        supabase
+          .from("affiliate_clicks")
+          .select("*", { count: "exact", head: true }),
+        supabase
+          .from("affiliate_clicks")
+          .select("*", { count: "exact", head: true })
+          .gte("clicked_at", oneDayAgo),
+        supabase
+          .from("affiliate_clicks")
+          .select("*", { count: "exact", head: true })
+          .gte("clicked_at", sevenDaysAgo),
+      ]);
+
+    const byProduct: Record<string, number> = {};
+    const pageSize = 1000;
+    const maxPages = 50;
+    let from = 0;
+
+    for (let page = 0; page < maxPages; page++) {
+      const { data: pageRows, error: pageErr } = await supabase
+        .from("affiliate_clicks")
+        .select("product_id")
+        .order("id", { ascending: true })
+        .range(from, from + pageSize - 1);
+
+      if (pageErr || !Array.isArray(pageRows) || pageRows.length === 0) {
+        break;
+      }
+
+      for (const row of pageRows as Array<{ product_id?: string | null }>) {
+        if (row?.product_id) {
+          byProduct[row.product_id] = (byProduct[row.product_id] || 0) + 1;
+        }
+      }
+
+      if (pageRows.length < pageSize) {
+        break;
+      }
+      from += pageSize;
+    }
+
+    return {
+      totalClicks: typeof totalCount === "number" ? totalCount : Object.values(byProduct).reduce((a, b) => a + b, 0),
+      clicksLast24h: typeof count24h === "number" ? count24h : 0,
+      clicksLast7d: typeof count7d === "number" ? count7d : 0,
+      byProduct,
+      source: "paginated",
+    };
+  } catch (err) {
+    console.warn("[Affiliate Stats] Erro ao agregar cliques de afiliados:", err);
+    return {
+      totalClicks: 0,
+      clicksLast24h: 0,
+      clicksLast7d: 0,
+      byProduct: {},
+      source: "paginated",
+    };
+  }
+}
+
 /**
  * Consulta todos os produtos (ativos e inativos) com contagem consolidada de cliques para o Admin
  */
 export async function getAllAffiliateProductsAdmin(): Promise<AffiliateAdminItem[]> {
-  if (!isSupabaseConfigured) {
+  if (shouldUseOfflineAffiliateMock()) {
     return MOCK_AFFILIATE_PRODUCTS.map((p, idx) => ({
       ...p,
       clicks_count: Math.max(0, 42 - idx * 2),
@@ -556,37 +697,28 @@ export async function getAllAffiliateProductsAdmin(): Promise<AffiliateAdminItem
   try {
     const supabase = createAdminClient() || createServerClient();
     if (!supabase) {
-      return MOCK_AFFILIATE_PRODUCTS.map((p) => ({ ...p, clicks_count: 0 }));
+      return [];
     }
 
-    const { data: prods, error: pErr } = await supabase
-      .from("affiliate_products")
-      .select("*")
-      .order("is_active", { ascending: false })
-      .order("created_at", { ascending: false });
+    const [{ data: prods, error: pErr }, clickStats] = await Promise.all([
+      supabase
+        .from("affiliate_products")
+        .select("*")
+        .order("is_active", { ascending: false })
+        .order("created_at", { ascending: false }),
+      getAffiliateClickStatsAdmin(supabase),
+    ]);
 
     if (pErr || !prods) {
-      return MOCK_AFFILIATE_PRODUCTS.map((p) => ({ ...p, clicks_count: 0 }));
-    }
-
-    const { data: clicks } = await supabase
-      .from("affiliate_clicks")
-      .select("product_id");
-
-    const clickMap = new Map<string, number>();
-    const clickRows = (clicks || []) as unknown as { product_id: string }[];
-    for (const c of clickRows) {
-      if (c && c.product_id) {
-        clickMap.set(c.product_id, (clickMap.get(c.product_id) || 0) + 1);
-      }
+      return [];
     }
 
     return (prods as AffiliateProduct[]).map((p) => ({
       ...p,
-      clicks_count: clickMap.get(p.id) || 0,
+      clicks_count: clickStats.byProduct[p.id] || 0,
     }));
   } catch {
-    return MOCK_AFFILIATE_PRODUCTS.map((p) => ({ ...p, clicks_count: 0 }));
+    return [];
   }
 }
 
@@ -872,21 +1004,27 @@ export async function deleteAffiliateProductAdmin(
 }
 
 /**
- * Retorna os KPIs consolidados para o dashboard do Admin
+ * Retorna os KPIs consolidados para o dashboard do Admin com cliques reais dos últimos 7 dias
  */
 export async function getAffiliateKPIs(): Promise<AffiliateKPIs> {
-  const products = await getAllAffiliateProductsAdmin();
+  const [products, clickStats] = await Promise.all([
+    getAllAffiliateProductsAdmin(),
+    getAffiliateClickStatsAdmin(),
+  ]);
   const totalProducts = products.length;
   const activeProducts = products.filter((p) => p.is_active).length;
   const inactiveProducts = totalProducts - activeProducts;
-  const totalClicks = products.reduce((acc, p) => acc + p.clicks_count, 0);
+  const totalClicks =
+    clickStats.totalClicks > 0
+      ? clickStats.totalClicks
+      : products.reduce((acc, p) => acc + p.clicks_count, 0);
 
   return {
     total_products: totalProducts,
     active_products: activeProducts,
     inactive_products: inactiveProducts,
     total_clicks: totalClicks,
-    clicks_last_7_days: Math.round(totalClicks * 0.4),
+    clicks_last_7_days: clickStats.clicksLast7d,
     stores_status: {
       amazon: { name: "Amazon Brasil", active: true, tag: AMAZON_DEFAULT_TAG },
       kabum: { name: "KaBuM!", active: false, status: "Aguardando aprovação no programa" },
