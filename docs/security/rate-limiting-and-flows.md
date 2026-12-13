@@ -62,7 +62,7 @@ Essa abordagem causava duas falhas críticas de segurança e usabilidade:
 2. **Insegurança e Descadastros Forjados**: Qualquer terceiro que soubesse o e-mail de um assinante poderia chamar o endpoint `GET` e cancelar sua inscrição de forma maliciosa.
 
 ### 2.2 Nova Arquitetura Criptográfica e Conformidade RFC 8058
-O novo fluxo resolve definitivamente essas questões combinando assinatura digital, separação de verbos HTTP e tela de confirmação:
+O novo fluxo resolve definitivamente essas questões combinando assinatura digital, separação de verbos HTTP, proteção CSRF Same-Site estrita e tela de confirmação:
 
 ```mermaid
 sequenceDiagram
@@ -78,7 +78,7 @@ sequenceDiagram
     Assinante->>UI: Clica no link do rodapé (?email=..&token=..)
     Note over UI: Exibe tela amigável: "Confirmar Cancelamento para {email}?"
     Assinante->>UI: Clica em "Confirmar Descadastro"
-    UI->>POST_Route: POST { email, token } (com validação Same-Origin CSRF)
+    UI->>POST_Route: POST { email, token } (validação CSRF Same-Site: apex + www)
     POST_Route->>POST_Route: Valida HMAC-SHA256(email, secret)
     POST_Route->>DB: UPDATE newsletter_subscribers SET is_active = false
     DB-->>POST_Route: Sucesso
@@ -86,24 +86,27 @@ sequenceDiagram
     UI-->>Assinante: Exibe tela de sucesso com botão "Reativar Inscrição"
 ```
 
+> [!NOTE]
+> A validação CSRF em `isAllowedSameSiteOrigin()` (`lib/utils/security.ts`) aceita o domínio canônico (`madebyai.work`) e sua variante `www.madebyai.work`, sem bypass por substring `localhost` em produção. Além disso, a rota `/newsletter/unsubscribe` ignora `?status=success` na URL para evitar *spoofing* visual sem mutação real, e o endpoint `/api/newsletter/subscribe` bloqueia domínios reservados de teste (`isBlockedTestEmail`).
+
 ### 2.3 Geração e Validação de Tokens HMAC-SHA256
 Em [`lib/utils/security.ts`](../../lib/utils/security.ts):
 - A função `generateUnsubscribeToken(email)` calcula:
   $$\text{HMAC-SHA256}(\text{normalized\_email}, \text{SECRET})$$
-  onde `SECRET` é resolvido a partir de `NEWSLETTER_UNSUBSCRIBE_SECRET`, `ADMIN_SECRET_KEY` ou `SUPABASE_SERVICE_ROLE_KEY`.
+  onde `SECRET` é resolvido a partir de `NEWSLETTER_UNSUBSCRIBE_SECRET`, `ADMIN_SECRET_KEY` ou `SUPABASE_SERVICE_ROLE_KEY`. Em produção e no GitHub Actions, `NEWSLETTER_UNSUBSCRIBE_SECRET` deve ser idêntico em ambos os ambientes.
 - A função `verifyUnsubscribeToken(email, token)` valida a assinatura utilizando `safeConstantTimeCompare` (mitigando ataques de temporização).
 
 ### 2.4 Conformidade com RFC 8058 (One-Click Unsubscribe)
 No disparo semanal executado por [`scripts/send-weekly-newsletter.ts`](../../scripts/send-weekly-newsletter.ts), cada e-mail é gerado com:
 1. **Cabeçalhos de 1-Clique para Clientes de E-mail**:
    ```http
-   List-Unsubscribe: <https://aigameportal.com/api/newsletter/unsubscribe?email=gamer%40dominio.com&token=3b8f...>
+   List-Unsubscribe: <https://madebyai.work/api/newsletter/unsubscribe?email=gamer%40dominio.com&token=3b8f...>
    List-Unsubscribe-Post: List-Unsubscribe=One-Click
    ```
    Quando o usuário clica no botão nativo "Cancelar inscrição" no cabeçalho do Gmail ou Yahoo, o cliente envia um `POST` direto para a URL assinada, processando o cancelamento sem exigir navegação.
 2. **Link Seguro no Rodapé HTML**:
    Aponta diretamente para a página de confirmação:
-   `https://aigameportal.com/newsletter/unsubscribe?email=gamer%40dominio.com&token=3b8f...`
+   `https://madebyai.work/newsletter/unsubscribe?email=gamer%40dominio.com&token=3b8f...`
 
 ---
 
@@ -124,9 +127,6 @@ O Supabase possui regras estritas de RLS configuradas em migrações SQL:
    - Caso a chave esteja ausente ou contenha o valor padrão de exemplo (`your-service-role-key-here`), retorna `null` explicitamente, em vez de misturar permissões com a chave anônima.
    - Exporta a flag `isServiceRoleConfigured: boolean`.
 2. **Padronização na Camada de Dados**:
-   Todos os arquivos de administração interna foram refatorados para o padrão seguro:
-   ```typescript
-   const supabase = createAdminClient() || createServerClient();
-   ```
-   - Em produção com `SUPABASE_SERVICE_ROLE_KEY`: o cliente administrativo executa operações com privilégios completos de serviço, bypassando o RLS com segurança.
-   - Em desenvolvimento local sem chaves: fallback gracioso para o catálogo mock sem travar a compilação ou a interface.
+   - Os fluxos administrativos de leitura contínua adotam `createAdminClient() || createServerClient()`.
+   - Já os endpoints públicos mutáveis de newsletter (`/api/newsletter/subscribe` e `/api/newsletter/unsubscribe`) exigem **estritamente** `createAdminClient()` (`service_role`), retornando **HTTP 503** caso a chave administrativa falte, para impedir falhas silenciosas de RLS com a chave anônima.
+   - Em desenvolvimento local sem nenhuma variável Supabase configurada: fallback gracioso para simulação mock sem travar a compilação ou a interface.

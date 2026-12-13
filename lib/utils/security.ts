@@ -95,3 +95,100 @@ export function verifyUnsubscribeToken(email: string, token: string): boolean {
   if (!expectedToken) return false;
   return safeConstantTimeCompare(token.trim(), expectedToken);
 }
+
+const BLOCKED_TEST_DOMAINS = new Set([
+  "example.com",
+  "example.org",
+  "example.net",
+  "test.com",
+  "localhost",
+  "madebyai.games",
+]);
+
+const BLOCKED_TEST_TLDS = [".example", ".test", ".invalid", ".localhost"];
+
+const LOCAL_DEV_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * Valida proteção CSRF Same-Site para origens permitidas (domínio apex e www).
+ * Requisições sem Origin e sem Referer (ex: agentes RFC 8058 One-Click) são permitidas,
+ * pois são autenticadas pelo token criptográfico HMAC-SHA256.
+ * Quando Origin está presente, valida exclusivamente Origin (impedindo bypass via Referer).
+ */
+export function isAllowedSameSiteOrigin(
+  origin: string | null,
+  referer: string | null,
+  siteUrl: string
+): boolean {
+  if (!origin && !referer) {
+    return true;
+  }
+
+  try {
+    const allowedUrl = new URL(siteUrl);
+    const baseHostname = allowedUrl.hostname.toLowerCase();
+    const apexHostname = baseHostname.replace(/^www\./, "");
+    const allowedHostnames = new Set([baseHostname, apexHostname, `www.${apexHostname}`]);
+    const allowLocalhost =
+      process.env.NODE_ENV !== "production" || LOCAL_DEV_HOSTNAMES.has(baseHostname);
+
+    const isHostnameAllowed = (hostname: string): boolean => {
+      const normalized = hostname.toLowerCase();
+      if (allowedHostnames.has(normalized)) {
+        return true;
+      }
+      if (allowLocalhost && LOCAL_DEV_HOSTNAMES.has(normalized)) {
+        return true;
+      }
+      return false;
+    };
+
+    if (origin) {
+      const originUrl = new URL(origin);
+      return isHostnameAllowed(originUrl.hostname);
+    }
+
+    if (referer) {
+      const refererUrl = new URL(referer);
+      return isHostnameAllowed(refererUrl.hostname);
+    }
+  } catch {
+    return false;
+  }
+
+  return false;
+}
+
+/**
+ * Identifica e-mails de domínios reservados para testes (RFC 2606 e domínios internos de teste),
+ * evitando poluição da base e risco de hard bounce na Resend.
+ */
+export function isBlockedTestEmail(email: string): boolean {
+  if (!email || typeof email !== "string") return true;
+  const normalized = email.trim().toLowerCase();
+  const atIndex = normalized.lastIndexOf("@");
+  if (atIndex === -1 || atIndex === normalized.length - 1) return true;
+
+  const domain = normalized.slice(atIndex + 1);
+  if (BLOCKED_TEST_DOMAINS.has(domain)) {
+    return true;
+  }
+
+  return BLOCKED_TEST_TLDS.some((suffix) => domain.endsWith(suffix));
+}
+
+/**
+ * Mascara endereço de e-mail para exibição segura em logs e auditoria (LGPD).
+ * Ex: "gamer@dominio.com" -> "ga***@dominio.com"
+ */
+export function maskEmailForLog(email: string): string {
+  if (!email || typeof email !== "string") return "invalid_email";
+  const clean = email.trim().toLowerCase();
+  const atIndex = clean.indexOf("@");
+  if (atIndex <= 0) return "***";
+
+  const local = clean.slice(0, atIndex);
+  const domain = clean.slice(atIndex + 1);
+  const prefix = local.slice(0, Math.min(2, local.length));
+  return `${prefix}***@${domain}`;
+}

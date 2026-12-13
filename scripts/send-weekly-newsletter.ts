@@ -10,7 +10,12 @@ import { Database, Post, AffiliateProduct, NewsletterSubscriber } from "../types
 import { MOCK_POSTS, MOCK_CATEGORIES } from "../lib/data/mock-news";
 import { MOCK_AFFILIATE_PRODUCTS } from "../lib/data/affiliates";
 import { isCuratedProductEligible } from "../lib/services/affiliate-curation";
-import { generateUnsubscribeToken } from "../lib/utils/security";
+import { getSiteUrl } from "../lib/utils";
+import {
+  generateUnsubscribeToken,
+  isBlockedTestEmail,
+  maskEmailForLog,
+} from "../lib/utils/security";
 import { logAITask, logAISuccess, logAIFailure } from "../lib/services/logger";
 
 // ==============================================================================
@@ -23,7 +28,7 @@ const supabaseServiceKey =
 const resendApiKey = process.env.RESEND_API_KEY || "";
 const resendFromEmail =
   process.env.RESEND_FROM_EMAIL || "Made By AI Games <newsletter@madebyai.work>";
-const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.com").replace(/\/+$/, "");
+const siteUrl = getSiteUrl();
 
 // Parse de argumentos CLI
 const args = process.argv.slice(2);
@@ -76,6 +81,7 @@ async function fetchTopArticles(): Promise<Post[]> {
     .eq("status", "published")
     .gte("published_at", sevenDaysAgo)
     .order("views_count", { ascending: false })
+    .order("published_at", { ascending: false })
     .limit(5);
 
   if (!recentError && recentPosts && recentPosts.length >= 3) {
@@ -127,12 +133,17 @@ async function fetchFeaturedDeals(): Promise<AffiliateProduct[]> {
 
 async function fetchActiveSubscribers(): Promise<string[]> {
   if (testEmailArg) {
-    return [testEmailArg];
+    if (isBlockedTestEmail(testEmailArg)) {
+      console.warn(
+        `⚠️ [AVISO] --test-email="${maskEmailForLog(testEmailArg)}" pertence a um domínio reservado de testes.`
+      );
+    }
+    return [testEmailArg.trim().toLowerCase()];
   }
 
   if (!supabase) {
     console.log("⚠️ Supabase não configurado. Modo de demonstração com e-mail simulado.");
-    return ["demo-gamer@madebyaigames.com"];
+    return ["demo-gamer@madebyai.com"];
   }
 
   const { data, error } = await supabase
@@ -147,13 +158,25 @@ async function fetchActiveSubscribers(): Promise<string[]> {
     );
     if (isDryRun) {
       console.log("ℹ️ Utilizando assinante de teste simulado para compilar a prévia no modo Dry-Run.");
-      return ["preview-subscriber@madebyaigames.com"];
+      return ["preview-subscriber@madebyai.com"];
     }
     return [];
   }
 
   const subscribers = (data || []) as unknown as { email: string }[];
-  return subscribers.map((row) => row.email.trim().toLowerCase());
+  const validEmails: string[] = [];
+  for (const row of subscribers) {
+    const clean = (row.email || "").trim().toLowerCase();
+    if (!clean) continue;
+    if (isBlockedTestEmail(clean)) {
+      console.warn(
+        `⚠️ [Filtro Defensivo] Assinante com domínio de teste reservado ignorado: ${maskEmailForLog(clean)}`
+      );
+      continue;
+    }
+    validEmails.push(clean);
+  }
+  return validEmails;
 }
 
 // ==============================================================================
@@ -164,12 +187,15 @@ function buildHtmlTemplate(
   featuredPost: Post,
   secondaryPosts: Post[],
   deals: AffiliateProduct[],
-  subscriberEmail: string
+  subscriberEmail: string,
+  unsubscribeToken?: string
 ): { html: string; text: string } {
-  const token = generateUnsubscribeToken(subscriberEmail);
-  const unsubscribeUrl = `${siteUrl}/newsletter/unsubscribe?email=${encodeURIComponent(
-    subscriberEmail
-  )}&token=${encodeURIComponent(token)}`;
+  const token = unsubscribeToken !== undefined ? unsubscribeToken : generateUnsubscribeToken(subscriberEmail);
+  const unsubscribeUrl = token
+    ? `${siteUrl}/newsletter/unsubscribe?email=${encodeURIComponent(
+        subscriberEmail
+      )}&token=${encodeURIComponent(token)}`
+    : `${siteUrl}/newsletter/unsubscribe`;
   const featuredUrl = `${siteUrl}/noticias/${featuredPost.slug}`;
   const currentDate = new Intl.DateTimeFormat("pt-BR", {
     day: "numeric",
@@ -547,6 +573,24 @@ async function checkNewsletterEnabled(): Promise<{ isEnabled: boolean; reason: s
   }
 }
 
+async function updateNewsletterDispatchStatus(
+  status: "success" | "failed" | "skipped",
+  logMessage: string
+): Promise<void> {
+  if (!supabase) return;
+  try {
+    await (supabase.from("newsletter_settings") as any)
+      .update({
+        last_dispatched_at: new Date().toISOString(),
+        last_dispatch_status: status,
+        last_dispatch_log: logMessage,
+      })
+      .eq("id", "default");
+  } catch {
+    // Ignora silenciosamente se a tabela ainda não existir
+  }
+}
+
 // ==============================================================================
 // 4. EXECUÇÃO PRINCIPAL
 // ==============================================================================
@@ -574,26 +618,15 @@ async function runWeeklyNewsletter() {
         console.log("ℹ️ Acesse /admin/newsletter para habilitar os disparos quando o serviço estiver pronto.");
         console.log("✅ Execução encerrada com status seguro (SKIPPED). Nenhum e-mail foi disparado.\n");
 
-        if (supabase) {
-          try {
-            await (supabase.from("newsletter_settings") as any)
-              .update({
-                last_dispatched_at: new Date().toISOString(),
-                last_dispatch_status: "skipped",
-                last_dispatch_log: `Disparo ignorado (desabilitado no painel): ${reason}`,
-              })
-              .eq("id", "default");
-          } catch (err) {
-            // Ignora se tabela ainda não tiver sido criada
-          }
-        }
+        const skipLog = `Disparo ignorado (desabilitado no painel): ${reason}`;
+        await updateNewsletterDispatchStatus("skipped", skipLog);
         await logAITask({
           service: "newsletter",
           action: "send_weekly_newsletter",
           level: "warn",
           status: "skipped",
           task_completed: true,
-          message: `Disparo semanal ignorado (desabilitado no painel): ${reason}`,
+          message: skipLog,
           metadata: { disabled_by_admin: true, reason },
         });
         return;
@@ -606,7 +639,9 @@ async function runWeeklyNewsletter() {
     console.log("🔍 [1/4] Buscando matérias mais relevantes dos últimos 7 dias...");
     const articles = await fetchTopArticles();
     if (articles.length === 0) {
-      console.error("❌ Nenhum artigo encontrado para compor a newsletter. Abortando.");
+      const noArticlesMsg = "Nenhum artigo encontrado para compor a newsletter semanal.";
+      console.error(`❌ ${noArticlesMsg} Abortando.`);
+      await updateNewsletterDispatchStatus("failed", noArticlesMsg);
       await logAITask({
         service: "newsletter",
         action: "send_weekly_newsletter",
@@ -614,7 +649,7 @@ async function runWeeklyNewsletter() {
         status: "failed",
         task_completed: false,
         failure_reason_code: "CONTENT_TOO_SHORT",
-        message: "Nenhum artigo encontrado para compor a newsletter semanal.",
+        message: noArticlesMsg,
       });
       process.exit(1);
     }
@@ -634,14 +669,27 @@ async function runWeeklyNewsletter() {
 
     if (subscribers.length === 0) {
       console.log("ℹ️ Nenhum assinante ativo encontrado. Finalizando sem disparos.");
+      await updateNewsletterDispatchStatus("skipped", "Nenhum assinante ativo elegível para envio.");
       return;
     }
 
     // 2. Modo Dry-Run: salva prévia do HTML em arquivo e sai sem gastar quotas
     if (isDryRun) {
       console.log("\n🧪 [DRY-RUN] Gerando arquivo de prévia HTML para inspeção...");
-      const previewEmail = subscribers[0] || "preview@madebyaigames.com";
-      const { html, text } = buildHtmlTemplate(featuredPost, secondaryPosts, deals, previewEmail);
+      const previewEmail = subscribers[0] || "preview@madebyai.com";
+      const previewToken = generateUnsubscribeToken(previewEmail);
+      if (!previewToken) {
+        console.warn(
+          "⚠️ [DRY-RUN AVISO] Segredo HMAC de unsubscribe ausente (NEWSLETTER_UNSUBSCRIBE_SECRET / ADMIN_SECRET_KEY / SUPABASE_SERVICE_ROLE_KEY). Links de cancelamento ficarão sem assinatura."
+        );
+      }
+      const { html, text } = buildHtmlTemplate(
+        featuredPost,
+        secondaryPosts,
+        deals,
+        previewEmail,
+        previewToken
+      );
 
       const previewDir = path.join(process.cwd(), "scratch");
       if (!fs.existsSync(previewDir)) {
@@ -656,11 +704,31 @@ async function runWeeklyNewsletter() {
       return;
     }
 
-    // 3. Validação da Chave Resend
+    // 3. Validação Fail-Closed do Segredo HMAC de Descadastro (antes de qualquer envio real)
+    const sampleToken = generateUnsubscribeToken(subscribers[0]);
+    if (!sampleToken) {
+      const secretMissingMsg =
+        "Segredo de assinatura de descadastro ausente (NEWSLETTER_UNSUBSCRIBE_SECRET / ADMIN_SECRET_KEY / SUPABASE_SERVICE_ROLE_KEY). Envio abortado por segurança (fail-closed).";
+      console.error(`❌ ${secretMissingMsg}`);
+      await updateNewsletterDispatchStatus("failed", secretMissingMsg);
+      await logAITask({
+        service: "newsletter",
+        action: "send_weekly_newsletter",
+        level: "critical",
+        status: "failed",
+        task_completed: false,
+        failure_reason_code: "UNSUBSCRIBE_SECRET_MISSING",
+        message: secretMissingMsg,
+      });
+      process.exit(1);
+    }
+
+    // 4. Validação da Chave Resend
     if (!resendApiKey || resendApiKey.includes("your-api-key")) {
-      console.error(
-        "❌ Chave RESEND_API_KEY não configurada no ambiente. Configure no .env.local ou secrets."
-      );
+      const resendMissingMsg =
+        "Chave RESEND_API_KEY não configurada no ambiente. Configure no .env.local ou secrets.";
+      console.error(`❌ ${resendMissingMsg}`);
+      await updateNewsletterDispatchStatus("failed", resendMissingMsg);
       await logAITask({
         service: "newsletter",
         action: "send_weekly_newsletter",
@@ -668,7 +736,7 @@ async function runWeeklyNewsletter() {
         status: "failed",
         task_completed: false,
         failure_reason_code: "RESEND_KEY_MISSING",
-        message: "Chave RESEND_API_KEY não configurada no ambiente. Configure no .env.local ou secrets.",
+        message: resendMissingMsg,
       });
       process.exit(1);
     }
@@ -683,10 +751,17 @@ async function runWeeklyNewsletter() {
     // Disparo iterativo com personalização do link de unsubscribe por inscrito
     for (let i = 0; i < subscribers.length; i++) {
       const email = subscribers[i];
-      const subject = `🎮 Resumo Gamer: ${featuredPost.title}`;
-      const { html, text } = buildHtmlTemplate(featuredPost, secondaryPosts, deals, email);
-
+      const maskedEmail = maskEmailForLog(email);
       const token = generateUnsubscribeToken(email);
+      if (!token) {
+        console.error(`  ❌ [${i + 1}/${subscribers.length}] Token de descadastro vazio para ${maskedEmail}. Abortando item.`);
+        failedCount++;
+        continue;
+      }
+
+      const subject = `🎮 Resumo Gamer: ${featuredPost.title}`;
+      const { html, text } = buildHtmlTemplate(featuredPost, secondaryPosts, deals, email, token);
+
       const oneClickUrl = `${siteUrl}/api/newsletter/unsubscribe?email=${encodeURIComponent(
         email
       )}&token=${encodeURIComponent(token)}`;
@@ -705,7 +780,7 @@ async function runWeeklyNewsletter() {
         });
 
         if (error) {
-          console.error(`  ❌ [${i + 1}/${subscribers.length}] Falha para ${email}:`, error.message);
+          console.error(`  ❌ [${i + 1}/${subscribers.length}] Falha para ${maskedEmail}:`, error.message);
           failedCount++;
           await logAITask({
             service: "newsletter",
@@ -714,13 +789,13 @@ async function runWeeklyNewsletter() {
             status: "failed",
             task_completed: false,
             failure_reason_code: "RESEND_BATCH_ERROR",
-            message: `Falha ao enviar e-mail para ${email}: ${error.message}`,
+            message: `Falha ao enviar e-mail para ${maskedEmail}: ${error.message}`,
             error: error.message,
-            metadata: { email, subject, index: i + 1, total: subscribers.length },
+            metadata: { email: maskedEmail, subject, index: i + 1, total: subscribers.length },
             is_retryable: true,
           });
         } else {
-          console.log(`  ✅ [${i + 1}/${subscribers.length}] Enviado com sucesso para ${email} (ID: ${data?.id})`);
+          console.log(`  ✅ [${i + 1}/${subscribers.length}] Enviado com sucesso para ${maskedEmail} (ID: ${data?.id})`);
           sentCount++;
         }
 
@@ -729,7 +804,7 @@ async function runWeeklyNewsletter() {
           await new Promise((resolve) => setTimeout(resolve, 200));
         }
       } catch (err: any) {
-        console.error(`  ❌ [${i + 1}/${subscribers.length}] Exceção para ${email}:`, err.message);
+        console.error(`  ❌ [${i + 1}/${subscribers.length}] Exceção para ${maskedEmail}:`, err.message);
         failedCount++;
         await logAITask({
           service: "newsletter",
@@ -738,27 +813,17 @@ async function runWeeklyNewsletter() {
           status: "failed",
           task_completed: false,
           failure_reason_code: "RESEND_BATCH_ERROR",
-          message: `Exceção ao disparar e-mail para ${email}: ${err?.message || err}`,
+          message: `Exceção ao disparar e-mail para ${maskedEmail}: ${err?.message || err}`,
           error: err,
-          metadata: { email, subject, index: i + 1, total: subscribers.length },
+          metadata: { email: maskedEmail, subject, index: i + 1, total: subscribers.length },
           is_retryable: true,
         });
       }
     }
 
-    if (supabase) {
-      try {
-        await (supabase.from("newsletter_settings") as any)
-          .update({
-            last_dispatched_at: new Date().toISOString(),
-            last_dispatch_status: failedCount > 0 && sentCount === 0 ? "failed" : "success",
-            last_dispatch_log: `Concluído: ${sentCount} enviados com sucesso, ${failedCount} falhas.`,
-          })
-          .eq("id", "default");
-      } catch (err) {
-        // Ignora se tabela ainda não tiver sido criada
-      }
-    }
+    const finalStatus = failedCount > 0 && sentCount === 0 ? "failed" : "success";
+    const finalSummary = `Concluído: ${sentCount} enviados com sucesso, ${failedCount} falhas.`;
+    await updateNewsletterDispatchStatus(finalStatus, finalSummary);
 
     const elapsed = ((Date.now() - startTime) / 1000).toFixed(2);
     console.log("\n====================================================================");
@@ -784,7 +849,9 @@ async function runWeeklyNewsletter() {
       });
     }
   } catch (error: any) {
-    console.error("❌ Falha crítica no pipeline da newsletter:", error.message || error);
+    const criticalMsg = `Falha crítica no pipeline da newsletter: ${error?.message || error}`;
+    console.error("❌", criticalMsg);
+    await updateNewsletterDispatchStatus("failed", criticalMsg);
     await logAITask({
       service: "newsletter",
       action: "send_weekly_newsletter_cycle",
@@ -792,7 +859,7 @@ async function runWeeklyNewsletter() {
       status: "failed",
       task_completed: false,
       failure_reason_code: "RESEND_BATCH_ERROR",
-      message: `Falha crítica no pipeline da newsletter: ${error?.message || error}`,
+      message: criticalMsg,
       error: error,
     });
     process.exit(1);

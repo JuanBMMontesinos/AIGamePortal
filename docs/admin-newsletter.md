@@ -44,7 +44,7 @@ ON CONFLICT (id) DO NOTHING;
   - ✅ **Verde Esmeralda (Habilitado)**: Disparos liberados para execução todo domingo às 10h BRT.
 - **Botão com Confirmação Modal**:
   - Ao pausar, solicita o preenchimento do motivo (ex: *"Aguardando validação do domínio no Resend"*).
-  - Ao habilitar, exige confirmação explícita do administrador.
+  - Ao habilitar, exige confirmação explícita do administrador e limpa automaticamente o campo `disabled_reason` (`null`) no banco de dados.
 
 ### 2.2 Diagnóstico de Conexão com o Resend
 - Verifica automaticamente se a variável `RESEND_API_KEY` está configurada no ambiente e se possui o formato oficial (`re_...`).
@@ -58,7 +58,7 @@ ON CONFLICT (id) DO NOTHING;
 
 ### 2.4 Sandbox de Disparo de Teste
 - Campo para digitação de um e-mail de teste.
-- Botão *"Disparar Teste"*: Envia um e-mail de homologação exclusivamente para o destinatário informado, permitindo validar o remetente e a entrega no Gmail/Outlook **sem precisar ativar o envio geral para toda a base**.
+- Botão *"Disparar Teste"*: Envia um e-mail de homologação exclusivamente para o destinatário informado, incluindo **link real de descadastro assinado com HMAC-SHA256** e cabeçalhos **RFC 8058 (`List-Unsubscribe` / `List-Unsubscribe-Post`)**, permitindo validar o remetente, a entrega no Gmail/Outlook e o fluxo completo de *unsubscribe* **sem precisar ativar o envio geral para toda a base**.
 
 ### 2.5 Gerenciamento da Base de Assinantes
 - Tabela com todos os e-mails capturados pelo portal.

@@ -21,7 +21,7 @@ function UnsubscribeContent() {
 
   // Estados de confirmação do descadastro
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [unsubscribed, setUnsubscribed] = useState(statusParam === "success");
+  const [unsubscribed, setUnsubscribed] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
   // Estados de reativação (resubscribe)

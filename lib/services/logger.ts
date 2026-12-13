@@ -14,9 +14,13 @@ import {
 // ============================================================================
 
 const SECRET_PATTERNS = [
-  // Chaves do Google Gemini / Google AI Studio (AIza...)
+  // Chaves do Google Gemini / Google AI Studio (AIza... e AQ....)
   {
     regex: /\bAIza[0-9A-Za-z-_]{30,45}\b/g,
+    replacement: "[REDACTED_GEMINI_KEY]",
+  },
+  {
+    regex: /\bAQ\.[A-Za-z0-9_-]{30,}\b/g,
     replacement: "[REDACTED_GEMINI_KEY]",
   },
   // Tokens de Bot do Telegram (ex: 123456789:ABCdefGHIjklMNOpqrsTUVwxyz123456789)

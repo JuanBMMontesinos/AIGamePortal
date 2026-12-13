@@ -239,6 +239,70 @@ async function runGeminiPoolTests() {
   const fallbackStatus = poolFallback.getStatus();
   assert(fallbackStatus.keys[0].source === "environment", "Identificou origem como environment no fallback");
 
+  // TESTE 10: Pool com 10 chaves tenta todas as 10 antes de esgotar
+  console.log("\n📌 10. Testando Cobertura Completa de Pool com 10 Chaves:");
+  const tenKeys = Array.from({ length: 10 }, (_, idx) => `AIzaSyTenKeyPoolItem${String(idx + 1).padStart(2, "0")}AAA`);
+  const tenPool = new GeminiPool(tenKeys, { rpmCooldownMs: 5000, logKeyRotation: false });
+  let tenKeyAttempts = 0;
+  let tenKeyCaughtExhausted = false;
+  try {
+    await tenPool.execute(async () => {
+      tenKeyAttempts++;
+      throw { status: 429, message: "RESOURCE_EXHAUSTED" };
+    });
+  } catch (err) {
+    if (err instanceof GeminiAllKeysExhaustedError) {
+      tenKeyCaughtExhausted = true;
+    }
+  }
+  assert(tenKeyAttempts === 10, `Pool de 10 chaves tentou todas as 10 chaves (tentativas: ${tenKeyAttempts})`);
+  assert(tenKeyCaughtExhausted, "Lançou GeminiAllKeysExhaustedError após tentar todas as 10 chaves");
+
+  // TESTE 11: Classificação e Retry de Erro Transitório (HTTP 503 UNAVAILABLE)
+  console.log("\n📌 11. Testando Retry de Erro Transitório HTTP 503 sem Penalizar Cota:");
+  const err503 = {
+    status: 503,
+    message: "This model is currently experiencing high demand. UNAVAILABLE",
+  };
+  const class503 = classifyGeminiError(err503);
+  assert(class503.isTransient === true && class503.isQuota === false, "Classifica HTTP 503 como transitório e não cota");
+
+  const transientPool = new GeminiPool(
+    ["AIzaSyTransientKey111111", "AIzaSyTransientKey222222"],
+    { maxTransientRetries: 2, transientRetryBaseMs: 10, logKeyRotation: false }
+  );
+  let transientCalls = 0;
+  const transientResult = await transientPool.execute(async (_ai, entry) => {
+    transientCalls++;
+    if (transientCalls === 1) {
+      throw err503;
+    }
+    return `Recuperado em ${entry.id}`;
+  });
+  assert(transientCalls === 2, `Executou retry automático após HTTP 503 (chamadas: ${transientCalls})`);
+  assert(transientResult.startsWith("Recuperado em"), "Retornou resultado com sucesso após recuperação de 503");
+  assert(transientPool.getStatus().coolingDownKeys === 0, "Erro 503 não colocou nenhuma chave em cooling_down");
+
+  // Quando todos os retries transitórios falham com 503, relança o erro 503 original (não GeminiAllKeysExhaustedError)
+  const failing503Pool = new GeminiPool(
+    ["AIzaSyFail503Key1111111", "AIzaSyFail503Key2222222"],
+    { maxTransientRetries: 2, transientRetryBaseMs: 10, logKeyRotation: false }
+  );
+  let rethrewOriginal503 = false;
+  let threwExhaustedOn503 = false;
+  try {
+    await failing503Pool.execute(async () => {
+      throw err503;
+    });
+  } catch (err: any) {
+    if (err instanceof GeminiAllKeysExhaustedError) {
+      threwExhaustedOn503 = true;
+    } else if (err?.status === 503) {
+      rethrewOriginal503 = true;
+    }
+  }
+  assert(rethrewOriginal503 && !threwExhaustedOn503, "Relançou erro 503 original ao esgotar maxTransientRetries sem confundir com cota");
+
   console.log("\n====================================================================");
   console.log(`📊 RESULTADO DOS TESTES: ${passedTests}/${totalTests} PASSARAM`);
   console.log("====================================================================");

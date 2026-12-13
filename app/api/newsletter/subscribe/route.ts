@@ -1,27 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-import { Database } from "@/types/database";
+import {
+  createAdminClient,
+  hasSupabaseAdminConfig,
+  hasSupabaseClientConfig,
+} from "@/lib/supabase/server";
+import { getSiteUrl } from "@/lib/utils";
+import {
+  isAllowedSameSiteOrigin,
+  isBlockedTestEmail,
+  maskEmailForLog,
+} from "@/lib/utils/security";
 import { rateLimit, createRateLimitResponse } from "@/lib/utils/rate-limit";
+import { logAIFailure, logAISuccess, logAITask } from "@/lib/services/logger";
 
 export const dynamic = "force-dynamic";
 
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-
-function getSupabaseClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "";
-  const supabaseKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
-
-  if (!supabaseUrl || !supabaseKey || supabaseUrl.includes("your-project")) {
-    return null;
-  }
-
-  return createClient<Database>(supabaseUrl, supabaseKey, {
-    auth: {
-      persistSession: false,
-    },
-  });
-}
+const UNIFORM_SUCCESS_MESSAGE =
+  "🎉 Inscrição confirmada! Você receberá nosso resumo gamer todo domingo.";
 
 /**
  * Endpoint de Inscrição na Newsletter Gamer
@@ -29,6 +25,8 @@ function getSupabaseClient() {
  * Body: { email: string }
  */
 export async function POST(request: NextRequest) {
+  const siteUrl = getSiteUrl();
+
   // Rate Limit: 3 inscrições por IP por minuto (60s)
   const rl = await rateLimit(request, {
     limit: 3,
@@ -40,6 +38,16 @@ export async function POST(request: NextRequest) {
     return createRateLimitResponse(
       rl,
       "Muitas tentativas de inscrição a partir deste IP. Por favor, aguarde antes de tentar novamente."
+    );
+  }
+
+  // Proteção CSRF Same-Site (aceita chamadas sem Origin/Referer para compatibilidade)
+  const origin = request.headers.get("origin");
+  const referer = request.headers.get("referer");
+  if (!isAllowedSameSiteOrigin(origin, referer, siteUrl)) {
+    return NextResponse.json(
+      { success: false, error: "Origem da requisição não autorizada." },
+      { status: 403 }
     );
   }
 
@@ -63,7 +71,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: true,
-          message: "🎉 Inscrição confirmada! Você receberá nosso resumo gamer todo domingo.",
+          message: UNIFORM_SUCCESS_MESSAGE,
         },
         { status: 200 }
       );
@@ -79,46 +87,105 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const supabase = getSupabaseClient();
+    // Bloqueia domínios reservados para testes (RFC 2606 / testes internos)
+    if (isBlockedTestEmail(cleanEmail)) {
+      const masked = maskEmailForLog(cleanEmail);
+      try {
+        await logAITask({
+          service: "newsletter",
+          action: "subscribe_post",
+          level: "warn",
+          status: "aborted",
+          task_completed: false,
+          failure_reason_code: "SUBSCRIBE_BLOCKED_DOMAIN",
+          message: `Inscrição rejeitada por uso de domínio de teste reservado (${masked}).`,
+          metadata: { email: masked },
+        });
+      } catch {}
+
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Por favor, utilize um endereço de e-mail pessoal ou corporativo válido.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const maskedEmail = maskEmailForLog(cleanEmail);
+    const hasAnySupabase = hasSupabaseClientConfig() || hasSupabaseAdminConfig();
 
     // Fallback amigável se Supabase não estiver configurado em ambiente local de teste
-    if (!supabase) {
-      console.warn("[Newsletter Subscribe] Supabase não configurado. Simulando inscrição em mock local:", cleanEmail);
+    if (!hasAnySupabase) {
+      console.warn("[Newsletter Subscribe] Supabase não configurado. Simulando inscrição em mock local:", maskedEmail);
       return NextResponse.json(
         {
           success: true,
-          message: "🎉 Inscrição confirmada! Você receberá nosso resumo gamer todo domingo.",
+          message: UNIFORM_SUCCESS_MESSAGE,
           mock: true,
         },
         { status: 200 }
       );
     }
 
+    // Exige service_role explicitamente (sem fallback silencioso para anon key)
+    const supabase = createAdminClient();
+    if (!supabase) {
+      try {
+        await logAIFailure(
+          "newsletter",
+          "subscribe_post",
+          `Cliente administrativo Supabase indisponível durante inscrição (${maskedEmail}).`,
+          {
+            failureReasonCode: "DATABASE_UNAVAILABLE",
+            metadata: { email: maskedEmail },
+          }
+        );
+      } catch {}
+
+      return NextResponse.json(
+        { success: false, error: "Serviço de banco de dados temporariamente indisponível." },
+        { status: 503 }
+      );
+    }
+
     // 1. Verifica se o e-mail já existe na base
     const { data, error: selectError } = await supabase
       .from("newsletter_subscribers")
-      .select("*")
+      .select("id, is_active")
       .eq("email", cleanEmail)
       .maybeSingle();
 
     if (selectError) {
       console.error("[Newsletter Subscribe] Erro ao consultar inscrito:", selectError);
+      try {
+        await logAIFailure(
+          "newsletter",
+          "subscribe_post",
+          `Erro ao consultar base de inscritos (${maskedEmail}).`,
+          {
+            failureReasonCode: "DATABASE_INSERT_ERROR",
+            error: selectError,
+            metadata: { email: maskedEmail },
+          }
+        );
+      } catch {}
+
       return NextResponse.json(
         { success: false, error: "Falha ao verificar inscrição. Tente novamente mais tarde." },
         { status: 500 }
       );
     }
 
-    const existing = data as unknown as { id: string; email: string; is_active: boolean } | null;
+    const existing = data as unknown as { id: string; is_active: boolean } | null;
 
-    // 2. Trata caso já inscrito
+    // 2. Trata caso já inscrito (resposta uniforme contra enumeração de e-mails)
     if (existing) {
       if (existing.is_active) {
         return NextResponse.json(
           {
             success: true,
-            alreadySubscribed: true,
-            message: "Você já está cadastrado em nossa lista! O próximo resumo chegará no domingo.",
+            message: UNIFORM_SUCCESS_MESSAGE,
           },
           { status: 200 }
         );
@@ -135,16 +202,38 @@ export async function POST(request: NextRequest) {
 
       if (updateError) {
         console.error("[Newsletter Subscribe] Erro ao reativar inscrito:", updateError);
+        try {
+          await logAIFailure(
+            "newsletter",
+            "subscribe_post",
+            `Falha ao reativar inscrição (${maskedEmail}).`,
+            {
+              failureReasonCode: "DATABASE_INSERT_ERROR",
+              error: updateError,
+              metadata: { email: maskedEmail },
+            }
+          );
+        } catch {}
+
         return NextResponse.json(
           { success: false, error: "Falha ao reativar inscrição. Tente novamente." },
           { status: 500 }
         );
       }
 
+      try {
+        await logAISuccess(
+          "newsletter",
+          "subscribe_post",
+          `Inscrição reativada para ${maskedEmail}.`,
+          { email: maskedEmail, reactivated: true }
+        );
+      } catch {}
+
       return NextResponse.json(
         {
           success: true,
-          message: "🎉 Bem-vindo de volta! Sua inscrição foi reativada com sucesso.",
+          message: UNIFORM_SUCCESS_MESSAGE,
         },
         { status: 200 }
       );
@@ -160,21 +249,55 @@ export async function POST(request: NextRequest) {
 
     if (insertError) {
       console.error("[Newsletter Subscribe] Erro ao salvar novo inscrito:", insertError);
+      try {
+        await logAIFailure(
+          "newsletter",
+          "subscribe_post",
+          `Erro ao salvar novo inscrito (${maskedEmail}).`,
+          {
+            failureReasonCode: "DATABASE_INSERT_ERROR",
+            error: insertError,
+            metadata: { email: maskedEmail },
+          }
+        );
+      } catch {}
+
       return NextResponse.json(
         { success: false, error: "Não foi possível concluir sua inscrição. Tente novamente." },
         { status: 500 }
       );
     }
 
+    try {
+      await logAISuccess(
+        "newsletter",
+        "subscribe_post",
+        `Novo assinante cadastrado: ${maskedEmail}.`,
+        { email: maskedEmail, reactivated: false }
+      );
+    } catch {}
+
     return NextResponse.json(
       {
         success: true,
-        message: "🎉 Inscrição confirmada! Você receberá nosso resumo gamer todo domingo.",
+        message: UNIFORM_SUCCESS_MESSAGE,
       },
-      { status: 201 }
+      { status: 200 }
     );
   } catch (error) {
     console.error("[Newsletter Subscribe] Erro inesperado:", error);
+    try {
+      await logAIFailure(
+        "newsletter",
+        "subscribe_post",
+        "Exceção inesperada no endpoint de inscrição da newsletter.",
+        {
+          failureReasonCode: "DATABASE_INSERT_ERROR",
+          error,
+        }
+      );
+    } catch {}
+
     return NextResponse.json(
       { success: false, error: "Ocorreu um erro interno. Tente novamente em instantes." },
       { status: 500 }
