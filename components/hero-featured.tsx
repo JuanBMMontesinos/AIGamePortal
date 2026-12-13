@@ -121,6 +121,7 @@ export function HeroFeatured({ post }: HeroFeaturedProps) {
           <div className="flex items-center gap-3">
             <ShareButtons
               variant="compact"
+              surface="dark"
               title={post.title}
               url={`/noticias/${post.slug}`}
               excerpt={post.excerpt}

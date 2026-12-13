@@ -1,8 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   ShieldCheck,
   Mail,
@@ -10,7 +8,6 @@ import {
   CheckCircle2,
   XCircle,
   RefreshCw,
-  LogOut,
   Sparkles,
   Search,
   Send,
@@ -21,17 +18,8 @@ import {
   UserCheck,
   UserX,
   Calendar,
-  ExternalLink,
-  ShoppingBag,
-  Sliders,
-  Check,
-  BarChart3,
-  DollarSign,
-  MessageSquare,
-  Share2,
-  Terminal,
-  Cpu,
 } from "lucide-react";
+import { AdminNav } from "@/components/admin/admin-nav";
 import { NewsletterSettings, NewsletterSubscriber } from "@/types/database";
 import { NewsletterAdminKPIs } from "@/lib/data/newsletter-admin";
 import { deriveSubscriberStatus } from "@/lib/utils";
@@ -47,8 +35,6 @@ export function AdminNewsletterView({
   initialKpis,
   initialSubscribers,
 }: AdminNewsletterViewProps) {
-  const router = useRouter();
-
   const [settings, setSettings] = useState<NewsletterSettings>(initialSettings);
   const [kpis, setKpis] = useState<NewsletterAdminKPIs>(initialKpis);
   const [subscribers, setSubscribers] = useState<NewsletterSubscriber[]>(initialSubscribers);
@@ -92,12 +78,6 @@ export function AdminNewsletterView({
     } finally {
       setLoading(false);
     }
-  };
-
-  // Logout
-  const handleLogout = async () => {
-    await fetch("/api/admin/auth", { method: "DELETE" });
-    router.refresh();
   };
 
   // Alterna Habilitação / Desabilitação Geral do Envio
@@ -237,129 +217,45 @@ export function AdminNewsletterView({
   });
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 p-4 sm:p-8 font-sans">
+    <div className="w-full text-zinc-900 dark:text-zinc-100 font-sans">
       <div className="max-w-7xl mx-auto space-y-8">
         {/* Barra de Navegação Administrativa Unificada */}
-        <nav className="flex flex-wrap items-center justify-between gap-4 p-3 bg-zinc-900/80 border border-zinc-800 rounded-2xl backdrop-blur-md">
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/admin/metricas"
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
-            >
-              <BarChart3 className="w-4 h-4" />
-              Métricas B2B & Patrocínio
-            </Link>
-
-            <Link
-              href="/admin/afiliados"
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
-            >
-              <DollarSign className="w-4 h-4" />
-              Afiliados & Lojas
-            </Link>
-
-            <Link
-              href="/admin/newsletter"
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-brand-purple text-white shadow-md shadow-brand-purple/30"
-            >
-              <Mail className="w-4 h-4" />
-              Newsletter
-            </Link>
-
-            <Link
-              href="/admin/discord"
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
-            >
-              <MessageSquare className="w-4 h-4" />
-              Discord & Alertas
-            </Link>
-
-            <Link
-              href="/admin/redes"
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
-            >
-              <Share2 className="w-4 h-4 text-sky-400" />
-              Redes Sociais
-            </Link>
-
-            <Link
-              href="/admin/logs"
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
-            >
-              <Terminal className="w-4 h-4 text-cyan-400" />
-              Logs & IA
-            </Link>
-
-            <Link
-              href="/admin/chaves-ia"
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
-            >
-              <Cpu className="w-4 h-4 text-purple-400" />
-              Chaves de IA
-            </Link>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              Edge Cache 1800s Ativo
-            </span>
-          </div>
-        </nav>
+        <AdminNav />
 
         {/* 1. Header do Painel */}
-        <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-zinc-800">
+        <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-zinc-200 dark:border-zinc-800">
           <div>
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-brand-purple/20 text-brand-purple border border-brand-purple/30">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-brand-purple/10 dark:bg-brand-purple/20 text-brand-purple border border-brand-purple/30">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 Área Restrita do Administrador
               </span>
               <span className="text-xs text-zinc-500 font-mono">Módulo Newsletter v1.0</span>
             </div>
-            <h1 className="text-2xl sm:text-4xl font-black text-white tracking-tight mt-1.5 flex items-center gap-3">
+            <h1 className="text-2xl sm:text-4xl font-black text-zinc-900 dark:text-white tracking-tight mt-1.5 flex items-center gap-3">
               Gestão de Newsletter Gamer
             </h1>
-            <p className="text-xs sm:text-sm text-zinc-400 mt-1">
+            <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1">
               Controle de ativação e salvaguarda de envio, diagnóstico do Resend e base de assinantes.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {/* Navegação entre painéis */}
-            <Link
-              href="/admin/afiliados"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-zinc-300 transition-colors"
-              title="Abrir painel de Afiliados"
-            >
-              <ShoppingBag className="w-3.5 h-3.5 text-brand-cyan" />
-              Painel de Afiliados
-            </Link>
-
             <button
               onClick={refreshData}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-zinc-300 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500 text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer shadow-sm dark:shadow-none"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
               Atualizar
-            </button>
-
-            <button
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 transition-colors cursor-pointer"
-              title="Encerrar sessão de administrador"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Sair
             </button>
           </div>
         </header>
 
         {/* Notificação Temporária de Ação */}
         {actionMessage && (
-          <div className="p-3.5 rounded-xl bg-brand-purple/20 border border-brand-purple/40 text-brand-cyan text-xs font-semibold flex items-center gap-2 animate-fadeIn">
-            <Sparkles className="w-4 h-4 text-brand-cyan shrink-0" />
+          <div className="p-3.5 rounded-xl bg-brand-purple/10 dark:bg-brand-purple/20 border border-brand-purple/30 dark:border-brand-purple/40 text-brand-purple dark:text-brand-cyan text-xs font-semibold flex items-center gap-2 animate-fadeIn">
+            <Sparkles className="w-4 h-4 text-brand-purple dark:text-brand-cyan shrink-0" />
             {actionMessage}
           </div>
         )}
@@ -368,8 +264,8 @@ export function AdminNewsletterView({
         <section
           className={`p-6 sm:p-8 rounded-3xl border transition-all relative overflow-hidden ${
             settings.is_enabled
-              ? "bg-gradient-to-r from-emerald-950/40 via-zinc-900 to-zinc-900 border-emerald-500/50 shadow-lg shadow-emerald-950/20"
-              : "bg-gradient-to-r from-amber-950/40 via-zinc-900 to-zinc-900 border-amber-500/50 shadow-lg shadow-amber-950/20"
+              ? "bg-gradient-to-r from-emerald-50 via-white to-white dark:from-emerald-950/40 dark:via-zinc-900 dark:to-zinc-900 border-emerald-500/40 dark:border-emerald-500/50 shadow-sm dark:shadow-lg dark:shadow-emerald-950/20"
+              : "bg-gradient-to-r from-amber-50 via-white to-white dark:from-amber-950/40 dark:via-zinc-900 dark:to-zinc-900 border-amber-500/40 dark:border-amber-500/50 shadow-sm dark:shadow-lg dark:shadow-amber-950/20"
           }`}
         >
           <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 relative z-10">
@@ -378,8 +274,8 @@ export function AdminNewsletterView({
                 <span
                   className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider border ${
                     settings.is_enabled
-                      ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40"
-                      : "bg-amber-500/20 text-amber-400 border-amber-500/40 animate-pulse"
+                      ? "bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 dark:border-emerald-500/40"
+                      : "bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400 border-amber-500/30 dark:border-amber-500/40 animate-pulse"
                   }`}
                 >
                   {settings.is_enabled ? (
@@ -396,21 +292,21 @@ export function AdminNewsletterView({
                 </span>
               </div>
 
-              <h2 className="text-xl sm:text-2xl font-black text-white">
+              <h2 className="text-xl sm:text-2xl font-black text-zinc-900 dark:text-white">
                 {settings.is_enabled
                   ? "Envios Automáticos Ativos no GitHub Actions"
                   : "Disparos Automáticos Bloqueados por Segurança"}
               </h2>
 
-              <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+              <p className="text-xs sm:text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed">
                 {settings.is_enabled
                   ? "O agendamento de domingo às 10:00 BRT compilará os 5 artigos mais populares e enviará a edição oficial aos assinantes."
                   : "O cron semanal abortará com status seguro (skipped) sem disparar nenhum e-mail enquanto esta opção estiver desabilitada."}
               </p>
 
               {!settings.is_enabled && settings.disabled_reason && (
-                <div className="p-3 rounded-xl bg-zinc-950/70 border border-zinc-800 text-xs text-zinc-400">
-                  <span className="font-bold text-amber-400">Motivo da pausa:</span>{" "}
+                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-400">
+                  <span className="font-bold text-amber-700 dark:text-amber-400">Motivo da pausa:</span>{" "}
                   {settings.disabled_reason}
                 </div>
               )}
@@ -421,8 +317,8 @@ export function AdminNewsletterView({
                 onClick={() => setShowToggleModal(true)}
                 className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl font-black text-sm text-white transition-all shadow-xl cursor-pointer ${
                   settings.is_enabled
-                    ? "bg-red-600 hover:bg-red-500 shadow-red-900/30"
-                    : "bg-emerald-600 hover:bg-emerald-500 shadow-emerald-900/30 hover:scale-105"
+                    ? "bg-red-600 hover:bg-red-500 shadow-red-600/20 dark:shadow-red-900/30"
+                    : "bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/20 dark:shadow-emerald-900/30 hover:scale-105"
                 }`}
               >
                 <Power className="w-4 h-4" />
@@ -435,8 +331,8 @@ export function AdminNewsletterView({
         {/* 3. Cards de Diagnóstico e Métricas */}
         <section className="grid grid-cols-1 md:grid-cols-4 gap-4">
           {/* Card 1: Diagnóstico Resend */}
-          <div className="p-5 rounded-2xl bg-zinc-900/80 border border-zinc-800 space-y-3">
-            <div className="flex items-center justify-between text-xs text-zinc-400 font-bold">
+          <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm dark:shadow-none space-y-3">
+            <div className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400 font-bold">
               <span>Provedor de E-mail</span>
               <Server className="w-4 h-4 text-brand-purple" />
             </div>
@@ -444,14 +340,14 @@ export function AdminNewsletterView({
               <div className="flex items-center gap-2">
                 <span
                   className={`w-2.5 h-2.5 rounded-full ${
-                    kpis.isResendConfigured ? "bg-emerald-400" : "bg-amber-400 animate-pulse"
+                    kpis.isResendConfigured ? "bg-emerald-500 dark:bg-emerald-400" : "bg-amber-500 dark:bg-amber-400 animate-pulse"
                   }`}
                 />
-                <span className="font-black text-white text-base">
+                <span className="font-black text-zinc-900 dark:text-white text-base">
                   {kpis.isResendConfigured ? "Resend Conectado" : "Resend Pendente"}
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-400 mt-1 truncate">
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-1 truncate">
                 De: {kpis.resendFromEmail}
               </p>
             </div>
@@ -461,35 +357,35 @@ export function AdminNewsletterView({
           </div>
 
           {/* Card 2: Assinantes Ativos */}
-          <div className="p-5 rounded-2xl bg-zinc-900/80 border border-zinc-800 space-y-3">
-            <div className="flex items-center justify-between text-xs text-zinc-400 font-bold">
+          <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm dark:shadow-none space-y-3">
+            <div className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400 font-bold">
               <span>Assinantes Ativos</span>
-              <UserCheck className="w-4 h-4 text-emerald-400" />
+              <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             </div>
             <div>
-              <div className="text-3xl font-black text-white">
+              <div className="text-3xl font-black text-zinc-900 dark:text-white">
                 {kpis.activeSubscribers.toLocaleString("pt-BR")}
               </div>
-              <p className="text-[11px] text-zinc-400 mt-1">
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-1">
                 Confirmados • {kpis.pendingSubscribers.toLocaleString("pt-BR")} pendente(s) de Opt-In
               </p>
             </div>
-            <div className="pt-1 text-[11px] text-emerald-400 font-semibold">
+            <div className="pt-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
               Taxa de retenção: {(100 - kpis.churnRate).toFixed(1)}%
             </div>
           </div>
 
           {/* Card 3: Assinantes Cancelados */}
-          <div className="p-5 rounded-2xl bg-zinc-900/80 border border-zinc-800 space-y-3">
-            <div className="flex items-center justify-between text-xs text-zinc-400 font-bold">
+          <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm dark:shadow-none space-y-3">
+            <div className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400 font-bold">
               <span>Descadastrados (Opt-Out)</span>
               <UserX className="w-4 h-4 text-zinc-500" />
             </div>
             <div>
-              <div className="text-3xl font-black text-zinc-400">
+              <div className="text-3xl font-black text-zinc-600 dark:text-zinc-400">
                 {kpis.inactiveSubscribers.toLocaleString("pt-BR")}
               </div>
-              <p className="text-[11px] text-zinc-400 mt-1">
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-1">
                 Cancelaram via link no rodapé
               </p>
             </div>
@@ -499,13 +395,13 @@ export function AdminNewsletterView({
           </div>
 
           {/* Card 4: Histórico do Último Disparo */}
-          <div className="p-5 rounded-2xl bg-zinc-900/80 border border-zinc-800 space-y-3">
-            <div className="flex items-center justify-between text-xs text-zinc-400 font-bold">
+          <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm dark:shadow-none space-y-3">
+            <div className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400 font-bold">
               <span>Último Disparo</span>
-              <Calendar className="w-4 h-4 text-brand-cyan" />
+              <Calendar className="w-4 h-4 text-cyan-600 dark:text-brand-cyan" />
             </div>
             <div>
-              <div className="font-black text-white text-base capitalize">
+              <div className="font-black text-zinc-900 dark:text-white text-base capitalize">
                 {kpis.lastDispatchStatus === "success"
                   ? "Sucesso"
                   : kpis.lastDispatchStatus === "skipped"
@@ -514,7 +410,7 @@ export function AdminNewsletterView({
                   ? "Falha"
                   : "Nenhum ainda"}
               </div>
-              <p className="text-[11px] text-zinc-400 mt-1">
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-1">
                 {kpis.lastDispatchedAt
                   ? new Date(kpis.lastDispatchedAt).toLocaleString("pt-BR")
                   : "Aguardando primeiro envio"}
@@ -527,14 +423,14 @@ export function AdminNewsletterView({
         </section>
 
         {/* 4. SANDBOX DE TESTE & DIAGNÓSTICO */}
-        <section className="p-6 rounded-3xl bg-zinc-900/80 border border-zinc-800 space-y-4">
+        <section className="p-6 rounded-3xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm dark:shadow-none space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <Send className="w-4 h-4 text-brand-cyan" />
+              <h3 className="text-base font-bold text-zinc-900 dark:text-white flex items-center gap-2">
+                <Send className="w-4 h-4 text-cyan-600 dark:text-brand-cyan" />
                 Sandbox de Disparo de Teste
               </h3>
-              <p className="text-xs text-zinc-400 mt-0.5">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                 Envia a prévia completa da edição semanal (Top 5 matérias + ofertas + link real de unsubscribe) para validar o layout e o remetente sem ativar envios gerais.
               </p>
             </div>
@@ -548,7 +444,7 @@ export function AdminNewsletterView({
                 placeholder="Digite um e-mail para receber o teste (ex: seu-email@gmail.com)..."
                 value={testEmail}
                 onChange={(e) => setTestEmail(e.target.value)}
-                className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-4 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-brand-purple transition-colors"
+                className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded-xl px-4 py-3 text-sm text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-brand-purple transition-colors"
               />
             </div>
 
@@ -572,7 +468,7 @@ export function AdminNewsletterView({
           </form>
 
           {testResult && (
-            <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-brand-cyan">
+            <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-cyan-700 dark:text-brand-cyan">
               {testResult}
             </div>
           )}
@@ -582,11 +478,11 @@ export function AdminNewsletterView({
         <section className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h3 className="text-xl font-black text-white flex items-center gap-2">
+              <h3 className="text-xl font-black text-zinc-900 dark:text-white flex items-center gap-2">
                 <Users className="w-5 h-5 text-brand-purple" />
                 Base de Assinantes ({filteredSubscribers.length})
               </h3>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
                 Lista de todos os usuários capturados pelo formulário do portal.
               </p>
             </div>
@@ -594,17 +490,17 @@ export function AdminNewsletterView({
             {/* Filtros e Busca */}
             <div className="flex flex-wrap items-center gap-3">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-3 text-zinc-500" />
+                <Search className="w-3.5 h-3.5 absolute left-3 top-3 text-zinc-400 dark:text-zinc-500" />
                 <input
                   type="text"
                   placeholder="Buscar e-mail..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="bg-zinc-900 border border-zinc-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-brand-purple transition-colors w-48 sm:w-64"
+                  className="bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 rounded-xl pl-9 pr-3 py-2 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-brand-purple transition-colors w-48 sm:w-64"
                 />
               </div>
 
-              <div className="flex rounded-xl bg-zinc-900 border border-zinc-800 p-1">
+              <div className="flex rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-1 shadow-sm dark:shadow-none">
                 {(["all", "active", "pending", "inactive"] as const).map((filter) => (
                   <button
                     key={filter}
@@ -612,7 +508,7 @@ export function AdminNewsletterView({
                     className={`px-3 py-1 rounded-lg text-xs font-semibold capitalize transition-colors cursor-pointer ${
                       statusFilter === filter
                         ? "bg-brand-purple text-white shadow-sm"
-                        : "text-zinc-400 hover:text-white"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
                     }`}
                   >
                     {filter === "all"
@@ -629,10 +525,10 @@ export function AdminNewsletterView({
           </div>
 
           {/* Tabela de Assinantes */}
-          <div className="bg-zinc-900/80 border border-zinc-800 rounded-3xl overflow-hidden shadow-sm">
+          <div className="bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-zinc-300">
-                <thead className="bg-zinc-950/60 border-b border-zinc-800 text-[11px] font-bold text-zinc-400 uppercase tracking-wider">
+              <table className="w-full text-left text-xs text-zinc-700 dark:text-zinc-300">
+                <thead className="bg-zinc-50 dark:bg-zinc-950/60 border-b border-zinc-200 dark:border-zinc-800 text-[11px] font-bold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider">
                   <tr>
                     <th className="py-3.5 px-4 sm:px-6">E-mail do Assinante</th>
                     <th className="py-3.5 px-4">Status</th>
@@ -641,26 +537,26 @@ export function AdminNewsletterView({
                     <th className="py-3.5 px-4 text-right">Ações</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-800/60 font-medium">
+                <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800/60 font-medium">
                   {filteredSubscribers.length > 0 ? (
                     filteredSubscribers.map((subscriber) => {
                       const subStatus = deriveSubscriberStatus(subscriber);
                       return (
                         <tr
                           key={subscriber.id}
-                          className="hover:bg-zinc-800/40 transition-colors"
+                          className="hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors"
                         >
-                          <td className="py-3.5 px-4 sm:px-6 font-semibold text-white">
+                          <td className="py-3.5 px-4 sm:px-6 font-semibold text-zinc-900 dark:text-white">
                             {subscriber.email}
                           </td>
                           <td className="py-3.5 px-4">
                             <span
                               className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                                 subStatus === "confirmed"
-                                  ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20"
                                   : subStatus === "pending"
-                                  ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                                  : "bg-zinc-800 text-zinc-400 border border-zinc-700"
+                                  ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20"
+                                  : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-300 dark:border-zinc-700"
                               }`}
                             >
                               {subStatus === "confirmed" ? (
@@ -681,7 +577,7 @@ export function AdminNewsletterView({
                               )}
                             </span>
                           </td>
-                          <td className="py-3.5 px-4 text-zinc-400">
+                          <td className="py-3.5 px-4 text-zinc-600 dark:text-zinc-400">
                             {new Date(subscriber.subscribed_at).toLocaleDateString("pt-BR")}
                           </td>
                           <td className="py-3.5 px-4 text-zinc-500">
@@ -696,8 +592,8 @@ export function AdminNewsletterView({
                               }
                               className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
                                 subscriber.is_active
-                                  ? "bg-amber-500/10 border-amber-500/30 text-amber-400 hover:bg-amber-500/20"
-                                  : "bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20"
+                                  ? "bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20"
+                                  : "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20"
                               }`}
                             >
                               {subscriber.is_active
@@ -711,7 +607,7 @@ export function AdminNewsletterView({
                               onClick={() =>
                                 handleDeleteSubscriber(subscriber.id, subscriber.email)
                               }
-                              className="p-1.5 rounded-lg text-zinc-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                              className="p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
                               title="Remover assinante"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -736,21 +632,21 @@ export function AdminNewsletterView({
 
       {/* MODAL DE CONFIRMAÇÃO PARA HABILITAR / DESABILITAR ENVIO */}
       {showToggleModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 max-w-md w-full space-y-5 shadow-2xl animate-scaleUp">
+        <div className="fixed inset-0 z-50 bg-black/50 dark:bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 max-w-md w-full space-y-5 shadow-2xl animate-scaleUp">
             <div className="flex items-center gap-3">
               <div
                 className={`p-3 rounded-2xl ${
-                  settings.is_enabled ? "bg-amber-500/20 text-amber-400" : "bg-emerald-500/20 text-emerald-400"
+                  settings.is_enabled ? "bg-amber-500/15 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400" : "bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
                 }`}
               >
                 <Power className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-lg font-black text-white">
+                <h3 className="text-lg font-black text-zinc-900 dark:text-white">
                   {settings.is_enabled ? "Pausar Disparos Semanais?" : "Habilitar Disparos Semanais?"}
                 </h3>
-                <p className="text-xs text-zinc-400">
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
                   {settings.is_enabled
                     ? "O pipeline de domingo ignorará os envios com segurança."
                     : "Os e-mails serão disparados para toda a base ativa todo domingo às 10h BRT."}
@@ -760,7 +656,7 @@ export function AdminNewsletterView({
 
             {settings.is_enabled && (
               <div>
-                <label className="block text-xs font-bold text-zinc-300 mb-1.5">
+                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
                   Motivo da pausa (visível no painel e nos logs):
                 </label>
                 <input
@@ -768,7 +664,7 @@ export function AdminNewsletterView({
                   value={toggleReason}
                   onChange={(e) => setToggleReason(e.target.value)}
                   placeholder="Ex: Aguardando homologação do domínio no Resend..."
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-brand-purple"
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-brand-purple"
                 />
               </div>
             )}
@@ -777,7 +673,7 @@ export function AdminNewsletterView({
               <button
                 type="button"
                 onClick={() => setShowToggleModal(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
               >
                 Cancelar
               </button>
