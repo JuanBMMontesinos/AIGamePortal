@@ -49,7 +49,7 @@ export function NewsletterBox({ variant = "default", className = "" }: Newslette
         }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (response.ok && data.success) {
         setStatus("success");
@@ -204,7 +204,7 @@ export function NewsletterBox({ variant = "default", className = "" }: Newslette
             {/* Privacy Badge */}
             <div className="flex items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400 pt-1">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>Disparo único semanal aos domingos. Cancele quando quiser em 1 clique.</span>
+              <span>Disparo único semanal aos domingos. Cancele quando quiser sem burocracia.</span>
             </div>
           </form>
         )}

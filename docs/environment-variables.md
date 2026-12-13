@@ -38,7 +38,7 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 | `NEXT_PUBLIC_INSTAGRAM_URL` | Público (Browser & Server) | Opcional | Link do perfil oficial no Instagram. | `https://www.instagram.com/madebyaigames/` |
 | `RESEND_API_KEY` | **Privado** (Servidor / Cron) | Opcional (Fase 3) | Chave da API Resend para disparo da newsletter semanal e testes no `/admin/newsletter`. | `re_your_resend_api_key_here` |
 | `RESEND_FROM_EMAIL` | **Privado** (Servidor / Cron) | Opcional (Fase 3) | Endereço remetente autenticado para e-mails da newsletter. | `Made By AI Games <newsletter@madebyai.work>` |
-| `NEWSLETTER_UNSUBSCRIBE_SECRET` | **Privado** (Servidor / Cron) | Opcional (Fase 3) | Segredo HMAC-SHA256 para tokens de descadastro (fallback para `ADMIN_SECRET_KEY` / `SUPABASE_SERVICE_ROLE_KEY`). | `generate_a_strong_random_secret_here` |
+| `NEWSLETTER_UNSUBSCRIBE_SECRET` | **Privado** (Servidor / Cron) | **Sim** (Fase 3) | Segredo HMAC-SHA256 para tokens de descadastro (deve ser idêntico na Vercel e no GitHub Environment `Production`). | `generate_a_strong_random_secret_here` |
 
 ---
 
@@ -67,18 +67,18 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
   - **Distribuição Round-Robin**: Alterna uniformemente as chamadas entre as chaves saudáveis do pool, minimizando o risco de estourar o limite de 15 RPM.
   - **Failover Instantâneo em 429**: Caso uma chave retorne erro de cota (`GEMINI_QUOTA_EXCEEDED` / `RESOURCE_EXHAUSTED`), o pool isola a chave em cooldown (65 segundos para picos de RPM ou até 00:00 UTC para cota diária RPD) e repete a chamada automaticamente na próxima chave sadia disponível sem descartar o artigo.
   - **Segurança de Mascaramento**: Todas as chaves são mascaradas (ex: `AIzaSyDa...7x9k`) antes de serem exibidas no terminal ou nos logs de auditoria.
-- **Funções**:
-  - Deduplicação Semântica: Geração de vetores de 768 dimensões com o modelo `gemini-embedding-001` / `text-embedding-004`.
-  - Redação e SEO: Inferência com `gemini-3.6-flash`, `gemini-flash-latest` e `gemini-1.5-flash` sob temperatura 0.2 e retorno JSON estruturado.
+  - **Funções**:
+  - Deduplicação Semântica: Geração de vetores de 768 dimensões com o modelo `gemini-embedding-001` / `text-embedding-004` / `gemini-embedding-2`.
+  - Redação e SEO: Inferência com `gemini-3.8-flash`, `gemini-3.6-flash` e `gemini-flash-latest` sob temperatura 0.2 (`maxOutputTokens: 8192`) e retorno JSON estruturado.
   - Game Hubs: Classificação e sugestão de centrais temáticas permanentes de jogos.
 
 ---
 
 ### 2.4 `REVALIDATE_SECRET` (ou `REVALIDATION_SECRET`)
-- **Utilizada em**: [app/api/revalidate/route.ts](file:///d:/IAProjects/AIGamePortal/app/api/revalidate/route.ts) e [scripts/sync-news.ts](file:///d:/IAProjects/AIGamePortal/scripts/sync-news.ts).
-- **Segurança**: Nunca possui o prefixo `NEXT_PUBLIC_`, garantindo que não seja incluída no bundle JavaScript baixado pelo cliente.
+- **Utilizada em**: [app/api/revalidate/route.ts](file:///h:/IAProjects/AIGamePortal/app/api/revalidate/route.ts) e [scripts/sync-news.ts](file:///h:/IAProjects/AIGamePortal/scripts/sync-news.ts).
+- **Segurança**: Nunca possui o prefixo `NEXT_PUBLIC_`, garantindo que não seja incluída no bundle JavaScript baixado pelo cliente. **No GitHub Actions, deve ser armazenada estritamente em `Secrets` (nunca em `Environment variables` em texto plano).**
 - **Boas Práticas de Rotação**:
-  - Recomenda-se gerar uma string aleatória com no mínimo 32 caracteres em ambientes produtivos e configurá-la simultaneamente nos Secrets do GitHub Actions.
+  - Recomenda-se gerar uma string aleatória com no mínimo 32 caracteres (`openssl rand -hex 32`) em ambientes produtivos e configurá-la simultaneamente nos **Repository Secrets** do GitHub Actions e nas Environment Variables da Vercel.
 
 ---
 
@@ -202,4 +202,10 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
    - *(Opcional - Fase 2)* `TWITTER_ACCESS_SECRET`
    - *(Opcional - Fase 3)* `RESEND_API_KEY`
    - *(Opcional - Fase 3)* `RESEND_FROM_EMAIL`
+   - *(Opcional - Fase 3)* `NEWSLETTER_UNSUBSCRIBE_SECRET` (Obrigatório para sincronia HMAC entre Vercel e GitHub Environment `Production`)
+
+> [!IMPORTANT]
+> **GitHub Actions — Secrets vs Variables (`vars.*`) e Environments:**
+> - O workflow `.github/workflows/cron-weekly-newsletter.yml` executa com `environment: Production` e lê credenciais sensíveis de `secrets.*`, aceitando fallback `secrets.X || vars.X` para parâmetros não-sensíveis (`NEXT_PUBLIC_SITE_URL`, `RESEND_FROM_EMAIL`, `SUPABASE_URL`).
+> - Valores sensíveis (`RESEND_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEWSLETTER_UNSUBSCRIBE_SECRET`, `REVALIDATE_SECRET`, `GEMINI_API_KEYS`) devem permanecer exclusivamente em **Secrets**, nunca em **Variables** em texto plano.
 

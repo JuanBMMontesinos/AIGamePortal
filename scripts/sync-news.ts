@@ -556,7 +556,8 @@ async function scrapeArticle(item: Parser.Item, feedConfig: FeedConfig): Promise
 
 // Modelos candidatos ordenados por preferência e disponibilidade
 const EMBEDDING_MODELS = ["gemini-embedding-001", "text-embedding-004", "gemini-embedding-2"];
-const GENERATION_MODELS = ["gemini-3.8-flash", "gemini-2.0-flash", "gemini-3.6-flash", "gemini-flash-latest", "gemini-1.5-flash"];
+const GENERATION_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-flash-latest"];
+const MAX_RUN_DURATION_MS = Number(process.env.MAX_RUN_DURATION_MS) || 18 * 60 * 1000;
 
 /**
  * Gera vetor denso de 768 dimensões com suporte resiliente a múltiplos modelos
@@ -642,7 +643,7 @@ ${scraped.cleanText}`;
             temperature: 0.2,
             topP: 0.85,
             topK: 40,
-            maxOutputTokens: 4096,
+            maxOutputTokens: 8192,
             responseMimeType: "application/json",
             systemInstruction: SYSTEM_INSTRUCTION,
             responseSchema: {
@@ -1142,7 +1143,15 @@ export async function runNewsSync() {
   let totalErrors = 0;
 
   // 5. Iteração pelas fontes oficiais
+  let timeLimitReached = false;
   for (const feedConfig of OFFICIAL_FEEDS) {
+    if (Date.now() - startTime >= MAX_RUN_DURATION_MS) {
+      timeLimitReached = true;
+      console.warn(
+        `\n⏳ Tempo limite suave de execução atingido (${Math.round(MAX_RUN_DURATION_MS / 1000)}s). Encerrando loop de feeds graciosamente para persistir telemetria.`
+      );
+      break;
+    }
     console.log(`\n📡 [Feed] Lendo: ${feedConfig.name} (${feedConfig.url})`);
     if (feedConfig.url.includes("reddit.com")) {
       // Pausa defensiva preventiva para respeitar o rate-limit do Reddit
@@ -1214,6 +1223,13 @@ export async function runNewsSync() {
     console.log(`  🔎 ${itemsToProcess.length} itens recentes selecionados para análise.`);
 
     for (const item of itemsToProcess) {
+      if (Date.now() - startTime >= MAX_RUN_DURATION_MS) {
+        timeLimitReached = true;
+        console.warn(
+          `\n⏳ Tempo limite suave de execução atingido (${Math.round(MAX_RUN_DURATION_MS / 1000)}s). Encerrando processamento de itens graciosamente para persistir telemetria.`
+        );
+        break;
+      }
       const itemStartTime = Date.now();
       totalItemsInspected++;
       const itemUrl = (item.link || "").trim();
@@ -1687,6 +1703,9 @@ export async function runNewsSync() {
         console.error(`     ❌ Erro ao salvar artigo no Supabase: ${insertCatch?.message || insertCatch}`);
         totalErrors++;
       }
+    }
+    if (timeLimitReached) {
+      break;
     }
   }
 

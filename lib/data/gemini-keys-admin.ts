@@ -334,7 +334,7 @@ export async function testGeminiKeyPingAdmin(idOrKey: string): Promise<{
   }
 
   const client = new GoogleGenAI({ apiKey: targetKey });
-  const testModels = ["gemini-3.8-flash", "gemini-2.0-flash", "gemini-2.5-flash", "gemini-1.5-flash"];
+  const testModels = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-flash-latest"];
   const start = Date.now();
 
   for (const model of testModels) {

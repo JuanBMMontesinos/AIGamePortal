@@ -2,6 +2,12 @@ import dotenv from "dotenv";
 dotenv.config({ path: ".env.local" });
 dotenv.config();
 
+if (process.env.TEST_ISOLATED === "true") {
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  delete process.env.SUPABASE_URL;
+}
+
 import {
   logAITask,
   logAISuccess,
@@ -37,6 +43,7 @@ async function runTests() {
   console.log("[TESTE 1] Sanitização Criptográfica de Segredos (CWE-532):");
 
   const FAKE_GEMINI_KEY = "AIzaSyD_TestFakeKeyForSanitizerValidation12";
+  const FAKE_GEMINI_AQ_KEY = "AQ.Ab8RN6MockGeminiOAuthKeyToken1234567890abcdef";
   const FAKE_TELEGRAM_TOKEN = "123456789:ABCdefGHIjklMNOpqrsTUVwxyz123456789";
   const FAKE_DISCORD_WEBHOOK =
     "https://discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyz0123456789ABCDEF12345";
@@ -52,6 +59,14 @@ async function runTests() {
     !sanitizedGemini.includes(FAKE_GEMINI_KEY) && sanitizedGemini.includes("[REDACTED_GEMINI_KEY]"),
     "Cenário 1.1: Chave Google Gemini mascarada com [REDACTED_GEMINI_KEY]",
     sanitizedGemini
+  );
+
+  // 1.1b Gemini API Key formato AQ.Ab8...
+  const sanitizedGeminiAq = sanitizeSingleLine(`Falha na API: chave ${FAKE_GEMINI_AQ_KEY} atingiu quota`);
+  assert(
+    !sanitizedGeminiAq.includes(FAKE_GEMINI_AQ_KEY) && sanitizedGeminiAq.includes("[REDACTED_GEMINI_KEY]"),
+    "Cenário 1.1b: Chave Google Gemini formato AQ. mascarada com [REDACTED_GEMINI_KEY]",
+    sanitizedGeminiAq
   );
 
   // 1.2 Telegram Bot Token

@@ -121,15 +121,14 @@ import { NewsletterBox } from "@/components/NewsletterBox";
 - **Rate Limit**: Máximo de 3 inscrições por minuto por IP (mitigação contra bots de spam).
 - **Body**: `{ "email": "gamer@dominio.com" }`
 - **Validações**:
-  - Regex RFC 5322 e normalização para minúsculas.
-  - Se já estiver cadastrado e ativo: retorna aviso amigável sem duplicar registros.
-  - Se estiver com cadastro cancelado: reativa automaticamente (`is_active = true`).
-  - Se for novo: insere registro e retorna confirmação.
+  - Regex RFC 5322, normalização para minúsculas e bloqueio de domínios reservados de teste (`@example.com`, `@madebyai.games`, `.test`, `.invalid`, etc.).
+  - Proteção CSRF Same-Site (apex + `www`) e execução obrigatória com `service_role` (sem fallback para `anon`).
+  - Resposta uniforme HTTP 200 anti-enumeração para novos cadastros, e-mails já ativos e reativações (`is_active = true`).
 
 ### Descadastro Seguro: `GET` & `POST /api/newsletter/unsubscribe`
 - Conforme as leis de proteção de dados (LGPD, CAN-SPAM e RFC 8058):
-  - **`GET /api/newsletter/unsubscribe?email=...&token=...`**: Idempotente (sem mutação no banco). Redireciona o usuário para a interface amigável de confirmação [`/newsletter/unsubscribe`](../app/newsletter/unsubscribe/page.tsx). Scanners automáticos de antivírus não desativam mais o usuário indevidamente.
-  - **`POST /api/newsletter/unsubscribe`**: Endpoint com mutação segura, protegido por **Rate Limiting** (5 req/min) e **CSRF Same-Origin**. Exige o token criptográfico `HMAC-SHA256(email, SECRET)`. Atualiza `is_active = false` e `unsubscribed_at = now()`.
+  - **`GET /api/newsletter/unsubscribe?email=...&token=...`**: Idempotente (sem mutação no banco). Redireciona o usuário para `getSiteUrl()` (`/newsletter/unsubscribe`) com a interface de confirmação. Scanners automáticos de antivírus não desativam mais o usuário indevidamente.
+  - **`POST /api/newsletter/unsubscribe`**: Endpoint com mutação segura via `createAdminClient()` (`service_role`), protegido por **Rate Limiting** (5 req/min) e **CSRF Same-Site** (`madebyai.work` e `www.madebyai.work`). Exige o token criptográfico `HMAC-SHA256(email, SECRET)`. Atualiza `is_active = false` e `unsubscribed_at = now()`, registrando telemetria em `ai_system_logs`.
   - **Suporte RFC 8058 One-Click**: Clientes de e-mail modernos (Gmail, Yahoo) realizam o cancelamento direto via cabeçalhos `List-Unsubscribe` e `List-Unsubscribe-Post`.
 
 ---
@@ -161,13 +160,19 @@ npm run newsletter:send
 O workflow [`.github/workflows/cron-weekly-newsletter.yml`](../.github/workflows/cron-weekly-newsletter.yml) é responsável pelo agendamento:
 
 - **Cron**: `0 13 * * 0` (Todo domingo às 13:00 UTC = 10:00 BRT).
+- **Environment**: `environment: Production` (lendo secrets e variables configuradas no Environment `Production` do GitHub).
 - **Disparo Manual**: Ativado via `workflow_dispatch` com opções de marcar `dry_run` e fornecer `test_email`.
-- **Segredos Obrigatórios no GitHub (`Settings > Secrets and variables > Actions`)**:
-  - `RESEND_API_KEY`: Chave de API gerada no painel da Resend.
-  - `RESEND_FROM_EMAIL`: E-mail remetente autenticado (ex: `Made By AI Games <newsletter@madebyai.work>` ou `AIGamePortal <onboarding@resend.dev>`).
-  - `SUPABASE_URL`: URL do projeto Supabase.
-  - `SUPABASE_SERVICE_ROLE_KEY`: Chave de serviço para bypass de RLS na leitura de inscritos.
-  - `NEXT_PUBLIC_SITE_URL`: Domínio público do portal (ex: `https://madebyai.work`).
+- **Salvaguardas no Script (`scripts/send-weekly-newsletter.ts`)**:
+  - Ordenação de artigos por `views_count DESC` com desempate determinístico por `published_at DESC`.
+  - Filtro defensivo contra domínios reservados de teste (`isBlockedTestEmail`).
+  - Guarda *fail-closed* para o segredo HMAC antes do envio real (`UNSUBSCRIBE_SECRET_MISSING`) e atualização de `newsletter_settings.last_dispatch_status` / `last_dispatch_log` também em erros precoces (`RESEND_KEY_MISSING`, zero artigos, etc.).
+- **Segredos e Variáveis no GitHub (`Environment: Production` ou `Repository Secrets/Variables`)**:
+  - `RESEND_API_KEY` (`secrets`): Chave de API gerada no painel da Resend.
+  - `RESEND_FROM_EMAIL` (`secrets` ou `vars`): E-mail remetente autenticado (ex: `Made By AI Games <newsletter@madebyai.work>`).
+  - `SUPABASE_URL` (`secrets` ou `vars`): URL do projeto Supabase.
+  - `SUPABASE_SERVICE_ROLE_KEY` (`secrets`): Chave de serviço para bypass de RLS na leitura de inscritos.
+  - `NEXT_PUBLIC_SITE_URL` (`secrets` ou `vars`): Domínio público do portal (ex: `https://madebyai.work`).
+  - `NEWSLETTER_UNSUBSCRIBE_SECRET` (`secrets`, **Obrigatório**): Deve ser **idêntico** ao configurado na Vercel para que os tokens gerados pelo cron validem no endpoint `/api/newsletter/unsubscribe`.
 
 ---
 

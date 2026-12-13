@@ -168,7 +168,7 @@ export async function suggestGameHubWithGemini(
   content: string,
   gameMetadata?: Record<string, any>
 ): Promise<SuggestedHubOutput | null> {
-  const models = ["gemini-3.8-flash", "gemini-2.0-flash", "gemini-2.5-flash", "gemini-flash-latest", "gemini-1.5-flash"];
+  const models = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-flash-latest"];
 
   const prompt = `
 Você é o Arquiteto de Informação e Especialista em SEO de Games do Made By AI Games.
@@ -355,7 +355,13 @@ export async function matchOrSuggestGameHub(params: {
             platforms: Array.isArray(suggestion.platforms) && suggestion.platforms.length > 0
               ? suggestion.platforms
               : ["Multiplataforma"],
-            metacritic_score: typeof suggestion.metacritic_score === "number" ? suggestion.metacritic_score : null,
+            metacritic_score:
+              typeof suggestion.metacritic_score === "number" &&
+              Number.isFinite(suggestion.metacritic_score) &&
+              suggestion.metacritic_score >= 1 &&
+              suggestion.metacritic_score <= 100
+                ? Math.round(suggestion.metacritic_score)
+                : null,
             cover_image_url:
               [defaultCoverUrl, suggestion.cover_image_url]
                 .map((u) => u?.trim())

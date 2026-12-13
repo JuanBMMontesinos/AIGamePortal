@@ -68,46 +68,82 @@ async function runTests() {
   }
 
   // -------------------------------------------------------------
-  // TESTE 2: API de Newsletter - Honeypot e Descarte Silencioso
+  // TESTE 2: API de Newsletter - Honeypot, Domínios de Teste e Descarte Silencioso (Modo Mock Isolado)
   // -------------------------------------------------------------
-  console.log("\n[TESTE 2] Endpoint POST /api/newsletter/subscribe com Honeypot:");
+  console.log("\n[TESTE 2] Endpoint POST /api/newsletter/subscribe com Honeypot & Bloqueio de Domínio de Teste:");
 
-  const { POST: subscribeHandler } = await import("@/app/api/newsletter/subscribe/route");
+  const origSupabaseUrl = process.env.SUPABASE_URL;
+  const origPublicSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const origAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const origServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  // Cenário 2.1: Bot envia valor no campo honeypot
-  const botReq = new NextRequest("http://localhost:3000/api/newsletter/subscribe", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      email: "spambot@marketing-spam.com",
-      website_url_hp: "https://spamlink.xyz",
-    }),
-  });
-  const botRes = await subscribeHandler(botReq);
-  const botData = await botRes.json();
-  if (botRes.status === 200 && botData.success === true && botData.message?.includes("Inscrição confirmada")) {
-    console.log("  ✅ Cenário 2.1 passou: Bot com honeypot recebeu 200 OK simulado (Silent Discard).");
-  } else {
-    console.error("  ❌ Cenário 2.1 falhou:", botRes.status, botData);
-    process.exit(1);
-  }
+  try {
+    // Isola os testes de rota para nunca gravar registros fictícios no Supabase de produção
+    delete process.env.SUPABASE_URL;
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  // Cenário 2.2: Usuário humano (honeypot vazio)
-  const humanReq = new NextRequest("http://localhost:3000/api/newsletter/subscribe", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      email: "humano_valido_teste@madebyai.games",
-      website_url_hp: "",
-    }),
-  });
-  const humanRes = await subscribeHandler(humanReq);
-  const humanData = await humanRes.json();
-  if (humanRes.status === 200 || humanRes.status === 201) {
-    console.log(`  ✅ Cenário 2.2 passou: Usuário humano processado com status ${humanRes.status}.`);
-  } else {
-    console.error("  ❌ Cenário 2.2 falhou:", humanRes.status, humanData);
-    process.exit(1);
+    const { POST: subscribeHandler } = await import("@/app/api/newsletter/subscribe/route");
+
+    // Cenário 2.1: Bot envia valor no campo honeypot
+    const botReq = new NextRequest("http://localhost:3000/api/newsletter/subscribe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "cf-connecting-ip": "198.51.100.10" },
+      body: JSON.stringify({
+        email: "spambot@marketing-spam.com",
+        website_url_hp: "https://spamlink.xyz",
+      }),
+    });
+    const botRes = await subscribeHandler(botReq);
+    const botData = await botRes.json();
+    if (botRes.status === 200 && botData.success === true && botData.message?.includes("Inscrição confirmada")) {
+      console.log("  ✅ Cenário 2.1 passou: Bot com honeypot recebeu 200 OK simulado (Silent Discard).");
+    } else {
+      console.error("  ❌ Cenário 2.1 falhou:", botRes.status, botData);
+      process.exit(1);
+    }
+
+    // Cenário 2.2: Domínios reservados de teste (@madebyai.games / @example.com) devem ser bloqueados com HTTP 400
+    const testDomainReq = new NextRequest("http://localhost:3000/api/newsletter/subscribe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "cf-connecting-ip": "198.51.100.11" },
+      body: JSON.stringify({
+        email: "humano_valido_teste@madebyai.games",
+        website_url_hp: "",
+      }),
+    });
+    const testDomainRes = await subscribeHandler(testDomainReq);
+    const testDomainData = await testDomainRes.json();
+    if (testDomainRes.status === 400 && testDomainData.success === false) {
+      console.log("  ✅ Cenário 2.2 passou: Domínio de teste reservado rejeitado com HTTP 400.");
+    } else {
+      console.error("  ❌ Cenário 2.2 falhou:", testDomainRes.status, testDomainData);
+      process.exit(1);
+    }
+
+    // Cenário 2.3: Usuário humano válido em modo mock isolado (honeypot vazio)
+    const humanReq = new NextRequest("http://localhost:3000/api/newsletter/subscribe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "cf-connecting-ip": "198.51.100.12" },
+      body: JSON.stringify({
+        email: "jogador.valido@gmail.com",
+        website_url_hp: "",
+      }),
+    });
+    const humanRes = await subscribeHandler(humanReq);
+    const humanData = await humanRes.json();
+    if (humanRes.status === 200 && humanData.success === true && humanData.mock === true) {
+      console.log(`  ✅ Cenário 2.3 passou: Usuário humano processado em modo mock isolado (status ${humanRes.status}).`);
+    } else {
+      console.error("  ❌ Cenário 2.3 falhou:", humanRes.status, humanData);
+      process.exit(1);
+    }
+  } finally {
+    if (origSupabaseUrl !== undefined) process.env.SUPABASE_URL = origSupabaseUrl;
+    if (origPublicSupabaseUrl !== undefined) process.env.NEXT_PUBLIC_SUPABASE_URL = origPublicSupabaseUrl;
+    if (origAnonKey !== undefined) process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = origAnonKey;
+    if (origServiceKey !== undefined) process.env.SUPABASE_SERVICE_ROLE_KEY = origServiceKey;
   }
 
   // -------------------------------------------------------------

@@ -1,42 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createAdminClient, createServerClient, isSupabaseConfigured } from "@/lib/supabase/server";
-import { verifyUnsubscribeToken } from "@/lib/utils/security";
+import {
+  createAdminClient,
+  hasSupabaseAdminConfig,
+  hasSupabaseClientConfig,
+} from "@/lib/supabase/server";
+import { getSiteUrl } from "@/lib/utils";
+import {
+  isAllowedSameSiteOrigin,
+  maskEmailForLog,
+  verifyUnsubscribeToken,
+} from "@/lib/utils/security";
 import { rateLimit, createRateLimitResponse } from "@/lib/utils/rate-limit";
+import { logAIFailure, logAISuccess, logAITask } from "@/lib/services/logger";
 
 export const dynamic = "force-dynamic";
-
-/**
- * Validação de origem (CSRF Protection) para requisições de mutação de estado.
- */
-function isAllowedOrigin(request: NextRequest, siteUrl: string): boolean {
-  const origin = request.headers.get("origin");
-  const referer = request.headers.get("referer");
-
-  // Se não há cabeçalho de origem (ex: chamada de agente RFC 8058 ou curl), o token HMAC assinado já atua como prova criptográfica
-  if (!origin && !referer) {
-    return true;
-  }
-
-  try {
-    const allowedUrl = new URL(siteUrl);
-    if (origin) {
-      const originUrl = new URL(origin);
-      if (originUrl.host === allowedUrl.host || originUrl.host.includes("localhost")) {
-        return true;
-      }
-    }
-    if (referer) {
-      const refererUrl = new URL(referer);
-      if (refererUrl.host === allowedUrl.host || refererUrl.host.includes("localhost")) {
-        return true;
-      }
-    }
-  } catch {
-    return false;
-  }
-
-  return false;
-}
 
 /**
  * GET /api/newsletter/unsubscribe
@@ -49,7 +26,7 @@ export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const rawEmail = searchParams.get("email");
   const token = searchParams.get("token") || "";
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.com").replace(/\/+$/, "");
+  const siteUrl = getSiteUrl();
 
   if (!rawEmail) {
     return NextResponse.redirect(new URL("/newsletter/unsubscribe?status=missing_email", siteUrl));
@@ -75,7 +52,7 @@ export async function GET(request: NextRequest) {
  * para o e-mail do destinatário.
  */
 export async function POST(request: NextRequest) {
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.com").replace(/\/+$/, "");
+  const siteUrl = getSiteUrl();
 
   // 1. Rate Limiting: Máximo de 5 tentativas por IP por minuto
   const rl = await rateLimit(request, {
@@ -87,8 +64,23 @@ export async function POST(request: NextRequest) {
     return createRateLimitResponse(rl, "Muitas tentativas de descadastro. Por favor, aguarde.");
   }
 
-  // 2. Proteção CSRF (Same-Origin Verification)
-  if (!isAllowedOrigin(request, siteUrl)) {
+  // 2. Proteção CSRF (Same-Site Origin Verification: apex + www)
+  const origin = request.headers.get("origin");
+  const referer = request.headers.get("referer");
+  if (!isAllowedSameSiteOrigin(origin, referer, siteUrl)) {
+    try {
+      await logAITask({
+        service: "newsletter",
+        action: "unsubscribe_post",
+        level: "warn",
+        status: "aborted",
+        task_completed: false,
+        failure_reason_code: "UNSUBSCRIBE_CSRF_BLOCKED",
+        message: "Tentativa de descadastro bloqueada por proteção CSRF Same-Site.",
+        metadata: { origin: origin || null, referer: referer || null },
+      });
+    } catch {}
+
     return NextResponse.json(
       { success: false, error: "Origem da requisição não autorizada (CSRF bloqueado)." },
       { status: 403 }
@@ -105,7 +97,10 @@ export async function POST(request: NextRequest) {
     const body = await request.json().catch(() => null);
     email = body?.email || "";
     token = body?.token || "";
-  } else if (contentType.includes("application/x-www-form-urlencoded") || contentType.includes("multipart/form-data")) {
+  } else if (
+    contentType.includes("application/x-www-form-urlencoded") ||
+    contentType.includes("multipart/form-data")
+  ) {
     const formData = await request.formData().catch(() => null);
     if (formData) {
       email = (formData.get("email") as string) || "";
@@ -130,10 +125,25 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const maskedEmail = maskEmailForLog(cleanEmail);
+
   // 4. Validação criptográfica do token assinado
   const isValidToken = verifyUnsubscribeToken(cleanEmail, token);
   if (!isValidToken) {
-    console.warn(`[Newsletter Unsubscribe] Tentativa de descadastro com token inválido para: ${cleanEmail}`);
+    console.warn(`[Newsletter Unsubscribe] Tentativa de descadastro com token inválido para: ${maskedEmail}`);
+    try {
+      await logAITask({
+        service: "newsletter",
+        action: "unsubscribe_post",
+        level: "warn",
+        status: "aborted",
+        task_completed: false,
+        failure_reason_code: "UNSUBSCRIBE_INVALID_TOKEN",
+        message: `Tentativa de descadastro rejeitada por token HMAC inválido (${maskedEmail}).`,
+        metadata: { email: maskedEmail },
+      });
+    } catch {}
+
     return NextResponse.json(
       {
         success: false,
@@ -143,8 +153,9 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // 5. Execução da mutação com service_role (contornando RLS administrativa)
-  if (!isSupabaseConfigured) {
+  // 5. Execução da mutação estritamente com service_role (sem fallback silencioso para anon)
+  const hasAnySupabase = hasSupabaseClientConfig() || hasSupabaseAdminConfig();
+  if (!hasAnySupabase) {
     return NextResponse.json({
       success: true,
       message: "Descadastro simulado com sucesso (Supabase offline).",
@@ -152,8 +163,20 @@ export async function POST(request: NextRequest) {
     });
   }
 
-  const supabase = createAdminClient() || createServerClient();
+  const supabase = createAdminClient();
   if (!supabase) {
+    try {
+      await logAIFailure(
+        "newsletter",
+        "unsubscribe_post",
+        `Cliente administrativo Supabase indisponível durante descadastro (${maskedEmail}).`,
+        {
+          failureReasonCode: "DATABASE_UNAVAILABLE",
+          metadata: { email: maskedEmail },
+        }
+      );
+    } catch {}
+
     return NextResponse.json(
       { success: false, error: "Serviço de banco de dados temporariamente indisponível." },
       { status: 503 }
@@ -161,19 +184,56 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { error } = await (supabase.from("newsletter_subscribers") as any)
+    const { data: updatedRows, error } = await (supabase.from("newsletter_subscribers") as any)
       .update({
         is_active: false,
         unsubscribed_at: new Date().toISOString(),
       })
-      .eq("email", cleanEmail);
+      .eq("email", cleanEmail)
+      .select("id");
 
     if (error) {
       console.error("[Newsletter Unsubscribe] Falha ao atualizar assinante no Supabase:", error);
+      try {
+        await logAIFailure(
+          "newsletter",
+          "unsubscribe_post",
+          `Falha no Supabase ao cancelar inscrição (${maskedEmail}).`,
+          {
+            failureReasonCode: "DATABASE_INSERT_ERROR",
+            error,
+            metadata: { email: maskedEmail },
+          }
+        );
+      } catch {}
+
       return NextResponse.json(
         { success: false, error: "Erro interno ao atualizar registro de inscrição." },
         { status: 500 }
       );
+    }
+
+    if (!Array.isArray(updatedRows) || updatedRows.length === 0) {
+      try {
+        await logAITask({
+          service: "newsletter",
+          action: "unsubscribe_post",
+          level: "warn",
+          status: "skipped",
+          task_completed: true,
+          message: `Solicitação de descadastro idempotente para e-mail não encontrado (${maskedEmail}).`,
+          metadata: { email: maskedEmail, updated_rows: 0 },
+        });
+      } catch {}
+    } else {
+      try {
+        await logAISuccess(
+          "newsletter",
+          "unsubscribe_post",
+          `Descadastro confirmado com sucesso para ${maskedEmail}.`,
+          { email: maskedEmail, updated_rows: updatedRows.length }
+        );
+      } catch {}
     }
 
     return NextResponse.json({
@@ -182,6 +242,19 @@ export async function POST(request: NextRequest) {
     });
   } catch (error: any) {
     console.error("[Newsletter Unsubscribe] Exceção inesperada:", error);
+    try {
+      await logAIFailure(
+        "newsletter",
+        "unsubscribe_post",
+        `Exceção inesperada ao processar cancelamento (${maskedEmail}).`,
+        {
+          failureReasonCode: "DATABASE_INSERT_ERROR",
+          error,
+          metadata: { email: maskedEmail },
+        }
+      );
+    } catch {}
+
     return NextResponse.json(
       { success: false, error: "Erro interno no servidor ao processar o cancelamento." },
       { status: 500 }

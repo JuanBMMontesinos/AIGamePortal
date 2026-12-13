@@ -62,6 +62,8 @@ export interface GeminiPoolOptions {
   rpmCooldownMs?: number; // Padrão: 65.000 ms (65s para limite de minuto)
   rpdCooldownMs?: number; // Padrão: até a meia-noite UTC (virada da cota diária do Google)
   maxRetriesPerOperation?: number;
+  maxTransientRetries?: number; // Retentativas para erros 503/UNAVAILABLE sem penalizar a chave
+  transientRetryBaseMs?: number; // Backoff base em ms para erros transitórios (padrão: 1500ms)
   waitIfShortCooldown?: boolean;
   maxWaitMs?: number;
   logKeyRotation?: boolean;
@@ -120,34 +122,49 @@ export function classifyGeminiError(error: any): {
   isQuota: boolean;
   isDaily: boolean;
   isSafety: boolean;
+  isTransient: boolean;
   rawMessage: string;
 } {
   const rawMessage = String(error?.message || error?.statusText || error || "");
+  const lowerMessage = rawMessage.toLowerCase();
   const status = error?.status || error?.statusCode;
 
   const isSafety =
-    rawMessage.toLowerCase().includes("safety") ||
-    rawMessage.toLowerCase().includes("blocked") ||
-    rawMessage.toLowerCase().includes("finishreason: safety");
+    lowerMessage.includes("safety") ||
+    lowerMessage.includes("blocked") ||
+    lowerMessage.includes("finishreason: safety");
 
   const isQuota =
     status === 429 ||
     rawMessage.includes("429") ||
     rawMessage.includes("RESOURCE_EXHAUSTED") ||
-    rawMessage.toLowerCase().includes("quota") ||
-    rawMessage.toLowerCase().includes("rate limit") ||
-    rawMessage.toLowerCase().includes("exceeded your current quota");
+    lowerMessage.includes("quota") ||
+    lowerMessage.includes("rate limit") ||
+    lowerMessage.includes("exceeded your current quota");
 
   // O Google AI Studio diferencia limites de minuto (RPM/TPM) e diários (RPD)
   const isDaily =
     isQuota &&
-    (rawMessage.toLowerCase().includes("requests per day") ||
-      rawMessage.toLowerCase().includes("queries per day") ||
-      rawMessage.toLowerCase().includes("per day") ||
-      rawMessage.toLowerCase().includes("daily quota") ||
-      rawMessage.toLowerCase().includes("free_tier_requests_per_day"));
+    (lowerMessage.includes("requests per day") ||
+      lowerMessage.includes("queries per day") ||
+      lowerMessage.includes("per day") ||
+      lowerMessage.includes("daily quota") ||
+      lowerMessage.includes("free_tier_requests_per_day"));
 
-  return { isQuota, isDaily, isSafety, rawMessage };
+  const isTransient =
+    !isQuota &&
+    (status === 503 ||
+      status === 502 ||
+      status === 504 ||
+      status === 500 ||
+      rawMessage.includes("503") ||
+      rawMessage.includes("UNAVAILABLE") ||
+      lowerMessage.includes("high demand") ||
+      lowerMessage.includes("overloaded") ||
+      lowerMessage.includes("temporarily unavailable") ||
+      rawMessage.includes("DEADLINE_EXCEEDED"));
+
+  return { isQuota, isDaily, isSafety, isTransient, rawMessage };
 }
 
 /**
@@ -170,6 +187,8 @@ export class GeminiPool {
       rpmCooldownMs: options?.rpmCooldownMs ?? 65_000,
       rpdCooldownMs: options?.rpdCooldownMs ?? getMsUntilMidnightUtc(),
       maxRetriesPerOperation: options?.maxRetriesPerOperation ?? 5,
+      maxTransientRetries: options?.maxTransientRetries ?? 2,
+      transientRetryBaseMs: options?.transientRetryBaseMs ?? 1500,
       waitIfShortCooldown: options?.waitIfShortCooldown ?? false,
       maxWaitMs: options?.maxWaitMs ?? 70_000,
       logKeyRotation: options?.logKeyRotation ?? true,
@@ -414,15 +433,14 @@ export class GeminiPool {
     operation: (ai: GoogleGenAI, keyEntry: GeminiKeyEntry) => Promise<T>,
     options?: GeminiExecuteOptions
   ): Promise<T> {
-    const maxRetries = Math.min(
-      options?.maxRetries ?? this.options.maxRetriesPerOperation,
-      this.entries.length * 2
-    );
+    const baseRetries = Math.max(this.options.maxRetriesPerOperation, this.entries.length);
+    const maxRetries = Math.min(options?.maxRetries ?? baseRetries, this.entries.length * 2);
     const context = options?.contextName ? `[${options.contextName}] ` : "";
     const waitIfShort = options?.waitIfShortCooldown ?? this.options.waitIfShortCooldown;
     const maxWaitMs = options?.maxWaitMs ?? this.options.maxWaitMs;
 
     let attempts = 0;
+    let transientAttempts = 0;
     const errorsEncountered: Array<{ key: string; error: string; isQuota: boolean }> = [];
 
     while (attempts < maxRetries) {
@@ -480,6 +498,21 @@ export class GeminiPool {
           error: classification.rawMessage,
           isQuota: classification.isQuota,
         });
+
+        // Erro transitório do serviço Gemini (ex: HTTP 503 / high demand):
+        // Faz backoff curto e rotaciona de chave sem penalizar a cota da chave atual
+        if (classification.isTransient) {
+          transientAttempts++;
+          if (transientAttempts <= this.options.maxTransientRetries && attempts < maxRetries) {
+            const backoffMs = this.options.transientRetryBaseMs * transientAttempts;
+            console.warn(
+              `⏳ [GeminiPool] ${context}Erro transitório (503/alta demanda) em ${targetEntry.label}. Tentando novamente (${transientAttempts}/${this.options.maxTransientRetries}) em ${backoffMs}ms...`
+            );
+            await new Promise((resolve) => setTimeout(resolve, backoffMs));
+            continue;
+          }
+          throw error;
+        }
 
         // Erro não relacionado a cota (ex: parâmetro, JSON inválido ou rede irremediável)
         if (!classification.isQuota) {
