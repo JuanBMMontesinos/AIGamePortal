@@ -767,5 +767,22 @@ Route Handler dinâmico ([app/api/posts/[slug]/view/route.ts](file:///h:/IAProje
 - **Rate Limit**: `1` requisição a cada `300` segundos por IP + slug (`prefix: post_view:${cleanSlug}`).
 - **Persistência**: Invoca a RPC atômica `increment_post_views(post_slug)` via `createAdminClient()` (com fallback para `SELECT` + `UPDATE` caso a migration da RPC não tenha sido aplicada).
 
+---
+
+## 16. Parser Estrutural Markdown (`lib/utils/markdown-blocks.ts` & `lib/utils/content-parser.tsx`)
+
+Camada pura (zero dependências externas) compartilhada entre `MarkdownContent` e `ParsedArticleContent`.
+
+### `parseMarkdownBlocks(content)`
+Analisa Markdown GFM linha a linha e retorna `MarkdownBlock[]` (`heading`, `code` fenced ```` ``` ````/`~~~`, `hr`, `table`, `blockquote`, `ul`, `ol`, `paragraph`), preservando `raw` para fatiamento fiel em `splitContentForMidArticleAd()`.
+- **Assinatura**: `export function parseMarkdownBlocks(content: string): MarkdownBlock[]`
+
+### `splitTableCells(rowLine)` & `isTableSeparatorLine(line)`
+- `splitTableCells(rowLine: string): string[]`: Divide linhas de tabela GFM preservando pipes escapados (`\|`), código inline (`` `...` ``) e tags HTML `<a ...>...</a>`.
+- `isTableSeparatorLine(line: string): boolean`: Valida linhas separadoras (`:?-+:?`, com 1 ou mais hífens) e alimenta `parseTableAlignments()`.
+
+### `splitContentForMidArticleAd(content, paragraphThreshold)`
+Consome `parseMarkdownBlocks(content)` para contar exclusivamente blocos `paragraph`, evitando fatiar blocos de código com linhas em branco internas ou contabilizar tabelas/listas antes da inserção do `<AdBanner format="in-article-mid" />`.
+
 
 

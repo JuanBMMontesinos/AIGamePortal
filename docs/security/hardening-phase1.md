@@ -203,6 +203,12 @@ Se a URL fornecida pertencer a esquemas proibidos (`javascript:`, `data:`, `vbsc
   ```
 - Nenhuma execução de script ou navegação involuntária é possível.
 
+### Endurecimento Adicional do Renderizador Inline
+Além do `sanitizeHref()`, o processador `renderInline` em `components/markdown-content.tsx` aplica:
+- **Validação SSRF de Imagens Markdown (`![alt](url)`)**: URLs de imagens embutidas no corpo do artigo passam obrigatoriamente por `isValidImageUrl()`; origens não autorizadas são neutralizadas com fallback textual seguro.
+- **Classes Confiáveis e `rel` Automático em `<a>`**: Tags HTML `<a>` aceitam apenas atributos seguros (`href`, `rel`, `target`, `title`), descartam classes CSS arbitrárias em favor das classes padrão do portal e impõem `rel="noopener noreferrer"` em links externos com `target="_blank"` (ou `rel="sponsored nofollow"` para `/api/out/*`).
+- **Limite de Profundidade Recursiva**: A recursão de formatação aninhada (`**`, `*`, `~~`, links) é limitada a `MAX_INLINE_DEPTH = 6`, prevenindo exaustão de pilha com entradas malformadas.
+
 ---
 
 ## 5. Resumo da Conformidade da Fase 1

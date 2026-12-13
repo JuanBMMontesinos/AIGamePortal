@@ -1,5 +1,6 @@
 import * as React from "react";
 import { MarkdownContent } from "@/components/markdown-content";
+import { parseMarkdownBlocks } from "@/lib/utils/markdown-blocks";
 
 export interface SplitContentResult {
   beforeContent: string;
@@ -9,37 +10,9 @@ export interface SplitContentResult {
 }
 
 /**
- * Verifica se um bloco Markdown é um parágrafo de texto comum
- * (ignorando cabeçalhos, listas, citações, divisores e código)
- */
-function isStandardParagraph(block: string): boolean {
-  const trimmed = block.trim();
-  if (!trimmed) return false;
-
-  // Ignora cabeçalhos Markdown (#, ##, ###, etc.)
-  if (/^#{1,6}\s/.test(trimmed)) return false;
-
-  // Ignora blockquotes (> citação)
-  if (trimmed.startsWith(">")) return false;
-
-  // Ignora listas não-ordenadas ou ordenadas (- item, * item, 1. item)
-  if (/^([-*]|\d+\.)\s/.test(trimmed)) return false;
-
-  // Ignora blocos de código fenced (```)
-  if (trimmed.startsWith("```")) return false;
-
-  // Ignora tabelas Markdown (| col | col |)
-  if (trimmed.startsWith("|")) return false;
-
-  // Ignora divisores horizontais (--- ou ***)
-  if (/^([-*_]){3,}$/.test(trimmed)) return false;
-
-  // É um parágrafo de texto
-  return true;
-}
-
-/**
- * Divide o conteúdo Markdown/HTML da matéria para inserção dinâmica de anúncio.
+ * Divide o conteúdo Markdown/HTML da matéria para inserção dinâmica de anúncio,
+ * utilizando o parser estrutural compartilhado para não contabilizar nem fatiar
+ * blocos de código, tabelas, listas ou citações com linhas em branco internas.
  *
  * @param content Conteúdo completo da matéria (Markdown ou HTML)
  * @param paragraphThreshold Número do parágrafo após o qual o anúncio deve ser inserido (padrão: 3)
@@ -58,15 +31,21 @@ export function splitContentForMidArticleAd(
     };
   }
 
-  // Divide o texto em blocos por quebras de linha duplas
-  const blocks = content.trim().split(/\n\s*\n/);
+  const blocks = parseMarkdownBlocks(content);
+  if (blocks.length === 0) {
+    return {
+      beforeContent: "",
+      afterContent: "",
+      paragraphCount: 0,
+      hasInserted: false,
+    };
+  }
 
   let currentParagraphCount = 0;
   let splitBlockIndex = -1;
 
   for (let i = 0; i < blocks.length; i++) {
-    const block = blocks[i];
-    if (isStandardParagraph(block)) {
+    if (blocks[i].type === "paragraph") {
       currentParagraphCount++;
 
       if (currentParagraphCount === paragraphThreshold) {
@@ -76,12 +55,10 @@ export function splitContentForMidArticleAd(
     }
   }
 
-  // Se o artigo tiver menos parágrafos que o threshold (ex: matérias curtas ou comunicados rápidos),
-  // insere após o último parágrafo encontrado ou na metade dos blocos
+  // Se o artigo tiver menos parágrafos que o threshold, insere após o último parágrafo encontrado
   if (splitBlockIndex === -1 && currentParagraphCount > 0) {
-    // Localiza o último parágrafo disponível
     for (let i = blocks.length - 1; i >= 0; i--) {
-      if (isStandardParagraph(blocks[i])) {
+      if (blocks[i].type === "paragraph") {
         splitBlockIndex = i;
         break;
       }
@@ -97,8 +74,8 @@ export function splitContentForMidArticleAd(
   const afterBlocks = blocks.slice(splitBlockIndex + 1);
 
   return {
-    beforeContent: beforeBlocks.join("\n\n"),
-    afterContent: afterBlocks.join("\n\n"),
+    beforeContent: beforeBlocks.map((b) => b.raw).join("\n\n"),
+    afterContent: afterBlocks.map((b) => b.raw).join("\n\n"),
     paragraphCount: currentParagraphCount,
     hasInserted: true,
   };

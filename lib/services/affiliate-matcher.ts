@@ -1,5 +1,10 @@
 import { AffiliateProduct } from "@/types/database";
 import { isCuratedProductEligible } from "@/lib/services/affiliate-curation";
+import {
+  isHorizontalRuleLine,
+  isTableSeparatorLine,
+  matchCodeFenceStart,
+} from "@/lib/utils/markdown-blocks";
 
 export interface AffiliateMatchResult {
   processedContent: string;
@@ -22,6 +27,109 @@ interface FlattenedKeyword {
  */
 function escapeRegExp(string: string): string {
   return string.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function findProtectedMarkdownLinkEnd(line: string, bracketIdx: number): number {
+  let depth = 1;
+  let pos = bracketIdx + 1;
+  while (pos < line.length && depth > 0) {
+    if (line[pos] === "\\" && pos + 1 < line.length) {
+      pos += 2;
+      continue;
+    }
+    if (line[pos] === "[") depth++;
+    else if (line[pos] === "]") depth--;
+    pos++;
+  }
+  if (depth !== 0 || line[pos] !== "(") return -1;
+
+  let parenDepth = 1;
+  let urlPos = pos + 1;
+  while (urlPos < line.length && parenDepth > 0) {
+    if (line[urlPos] === "\\" && urlPos + 1 < line.length) {
+      urlPos += 2;
+      continue;
+    }
+    if (line[urlPos] === "(") parenDepth++;
+    else if (line[urlPos] === ")") parenDepth--;
+    urlPos++;
+  }
+  return parenDepth === 0 ? urlPos : -1;
+}
+
+/**
+ * Mapeia intervalos na linha que não devem receber links de afiliados:
+ * código inline (`...`), tags HTML / blocos <a>...</a>, links/imagens Markdown [label](url) e URLs nuas.
+ */
+function getProtectedRanges(line: string): Array<[number, number]> {
+  const ranges: Array<[number, number]> = [];
+  let i = 0;
+
+  while (i < line.length) {
+    // 1. Código inline (`...` ou ``...``)
+    if (line[i] === "`") {
+      let run = 1;
+      while (i + run < line.length && line[i + run] === "`") run++;
+      const ticks = "`".repeat(run);
+      const closeIdx = line.indexOf(ticks, i + run);
+      if (closeIdx !== -1) {
+        ranges.push([i, closeIdx + run]);
+        i = closeIdx + run;
+        continue;
+      }
+      i += run;
+      continue;
+    }
+
+    // 2. Bloco <a ...>...</a> ou tag HTML <...>
+    if (line[i] === "<" && i + 1 < line.length && /[a-zA-Z/]/.test(line[i + 1])) {
+      const anchorMatch = line.slice(i).match(/^<a\s+[^>]*>[\s\S]*?<\/a>/i);
+      if (anchorMatch) {
+        ranges.push([i, i + anchorMatch[0].length]);
+        i += anchorMatch[0].length;
+        continue;
+      }
+      const closeTag = line.indexOf(">", i + 1);
+      if (closeTag !== -1) {
+        ranges.push([i, closeTag + 1]);
+        i = closeTag + 1;
+        continue;
+      }
+    }
+
+    // 3. Imagem ou Link Markdown !?[...](...)
+    if ((line[i] === "!" && line[i + 1] === "[") || line[i] === "[") {
+      const bracketIdx = line[i] === "!" ? i + 1 : i;
+      const linkEnd = findProtectedMarkdownLinkEnd(line, bracketIdx);
+      if (linkEnd !== -1) {
+        ranges.push([i, linkEnd]);
+        i = linkEnd;
+        continue;
+      }
+    }
+
+    // 4. URLs nuas (http:// ou https://)
+    if (line.startsWith("http://", i) || line.startsWith("https://", i)) {
+      const urlMatch = line.slice(i).match(/^https?:\/\/[^\s<>"')]+/);
+      if (urlMatch) {
+        ranges.push([i, i + urlMatch[0].length]);
+        i += urlMatch[0].length;
+        continue;
+      }
+    }
+
+    i++;
+  }
+
+  return ranges;
 }
 
 /**
@@ -79,24 +187,42 @@ export function injectAffiliateLinks(
   const usedProductIds = new Set<string>();
   let currentLinksCount = 0;
 
-  // Processar parágrafo a parágrafo para proteger títulos Markdown e tabelas/código
+  // Processar linha a linha protegendo títulos, blocos de código (``` / ~~~),
+  // separadores de tabela, código inline e links Markdown/HTML existentes
   const lines = content.split("\n");
   const processedLines: string[] = [];
-  let inCodeBlock = false;
+  let activeFence: { char: "`" | "~"; len: number } | null = null;
 
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
     const line = lines[lineIndex];
     const trimmed = line.trim();
 
-    // Toggle de bloco de código fenced (```)
-    if (trimmed.startsWith("```")) {
-      inCodeBlock = !inCodeBlock;
+    if (activeFence) {
+      processedLines.push(line);
+      const closeMatch = line.match(/^ {0,3}(`{3,}|~{3,})\s*$/);
+      if (
+        closeMatch &&
+        closeMatch[1][0] === activeFence.char &&
+        closeMatch[1].length >= activeFence.len
+      ) {
+        activeFence = null;
+      }
+      continue;
+    }
+
+    const fenceStart = matchCodeFenceStart(line);
+    if (fenceStart) {
+      activeFence = { char: fenceStart.fenceChar, len: fenceStart.fenceLen };
       processedLines.push(line);
       continue;
     }
 
-    // Se estiver em bloco de código ou for cabeçalho (# ...), não injeta links
-    if (inCodeBlock || trimmed.startsWith("#")) {
+    // Ignora cabeçalhos, divisores horizontais e linhas separadoras de tabela
+    if (
+      /^ {0,3}#{1,6}\s/.test(line) ||
+      isHorizontalRuleLine(trimmed) ||
+      isTableSeparatorLine(trimmed)
+    ) {
       processedLines.push(line);
       continue;
     }
@@ -109,51 +235,44 @@ export function injectAffiliateLinks(
 
     let modifiedLine = line;
 
-    // Tentar casar palavras-chave na linha atual
+    // Tentar casar palavras-chave na linha atual fora de zonas protegidas
     for (const { keyword, product } of keywordMap) {
       if (currentLinksCount >= maxLinks) break;
       if (usedProductIds.has(product.id)) continue;
 
-      // Regex para match com limites de palavra ou pontuação
-      // Protege contra correspondência dentro de tags HTML ou links markdown existentes
+      const protectedRanges = getProtectedRanges(modifiedLine);
       const escaped = escapeRegExp(keyword);
-      const regex = new RegExp(`(?<!\\[)(?<!<[^>]*)\\b(${escaped})\\b(?![^\\[]*\\])(?![^<]*>)`, "i");
+      const regex = new RegExp(`\\b(${escaped})\\b`, "gi");
 
-      const match = regex.exec(modifiedLine);
-      if (match) {
+      let match: RegExpExecArray | null;
+      while ((match = regex.exec(modifiedLine)) !== null) {
         const matchedText = match[0];
         const matchIndex = match.index;
+        const matchEnd = matchIndex + matchedText.length;
 
-        // Verificar se a ocorrência não está dentro de um link markdown [texto](url) ou tag <a>
+        const isProtected = protectedRanges.some(
+          ([start, end]) => matchIndex < end && matchEnd > start
+        );
+        if (isProtected) continue;
+
         const textBefore = modifiedLine.substring(0, matchIndex);
-        const textAfter = modifiedLine.substring(matchIndex + matchedText.length);
+        const textAfter = modifiedLine.substring(matchEnd);
 
-        const openMarkdownLinks = (textBefore.match(/\[/g) || []).length;
-        const closeMarkdownLinks = (textBefore.match(/\]/g) || []).length;
-        const insideMarkdownBracket = openMarkdownLinks > closeMarkdownLinks;
+        // Montar URL de saída protegida via redirect e tracking
+        const outUrl = `/api/out/${encodeURIComponent(product.id)}${
+          postId ? `?postId=${encodeURIComponent(postId)}` : ""
+        }`;
 
-        const openAnchorTags = (textBefore.match(/<a\b/gi) || []).length;
-        const closeAnchorTags = (textBefore.match(/<\/a>/gi) || []).length;
-        const insideAnchorTag = openAnchorTags > closeAnchorTags;
+        const safeTitle = escapeHtmlAttr(`Ver ${product.title} na ${product.store_name}`);
 
-        if (!insideMarkdownBracket && !insideAnchorTag) {
-          // Montar URL de saída protegida via redirect e tracking
-          const outUrl = `/api/out/${encodeURIComponent(product.id)}${
-            postId ? `?postId=${encodeURIComponent(postId)}` : ""
-          }`;
+        // Formatar tag HTML com rel="sponsored nofollow" e target="_blank" (Obrigatório Google E-E-A-T)
+        const affiliateAnchor = `<a href="${outUrl}" rel="sponsored nofollow" target="_blank" class="affiliate-link font-semibold text-brand-purple hover:text-brand-cyan underline decoration-brand-purple/40 hover:decoration-brand-cyan transition-colors" title="${safeTitle}">${matchedText}</a>`;
 
-          // Formatar tag HTML com rel="sponsored nofollow" e target="_blank" (Obrigatório Google E-E-A-T)
-          const affiliateAnchor = `<a href="${outUrl}" rel="sponsored nofollow" target="_blank" class="affiliate-link font-semibold text-brand-purple hover:text-brand-cyan underline decoration-brand-purple/40 hover:decoration-brand-cyan transition-colors" title="Ver ${product.title} na ${product.store_name}">${matchedText}</a>`;
-
-          modifiedLine =
-            textBefore +
-            affiliateAnchor +
-            textAfter;
-
-          usedProductIds.add(product.id);
-          matchedProducts.push(product);
-          currentLinksCount++;
-        }
+        modifiedLine = textBefore + affiliateAnchor + textAfter;
+        usedProductIds.add(product.id);
+        matchedProducts.push(product);
+        currentLinksCount++;
+        break;
       }
     }
 

@@ -143,11 +143,12 @@ INSERT INTO public.affiliate_products (
 
 ## 6. Componentes de Interface
 
-### 6.1 Injeção no Markdown (`components/markdown-content.tsx`)
-Renderiza links de afiliados em destaque estilizado:
+### 6.1 Injeção no Markdown (`lib/services/affiliate-matcher.ts` & `components/markdown-content.tsx`)
+Renderiza links de afiliados em destaque estilizado, inclusive quando o termo comercial aparece em `**negrito**` ou `*itálico*` (processamento inline recursivo em `MarkdownContent`):
 - Cor temática neon: `text-brand-purple hover:text-brand-cyan`.
 - Decoração sublinhada sutil: `underline decoration-brand-purple/40 hover:decoration-brand-cyan`.
-- Garantia de `rel="sponsored nofollow"` e `target="_blank"`.
+- Garantia de `rel="sponsored nofollow"` e `target="_blank"` com escape HTML no atributo `title`.
+- Proteção estrita contra injeção em cabeçalhos, blocos de código fenced (```` ``` ```` e `~~~`), código inline (`` `...` ``), divisores (`---`), separadores de tabela (`| :--- | --- |`), tags HTML/âncoras pré-existentes e URLs ou labels de links Markdown `[texto](url)`.
 
 ### 6.2 Card Gamer de Recomendação (`components/AffiliateDealCard.tsx`)
 - Localizado ao término da matéria.

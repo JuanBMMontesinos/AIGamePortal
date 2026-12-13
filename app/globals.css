@@ -85,6 +85,19 @@ body {
   color: #f4f4f6;
 }
 
+.article-content h4 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+  color: #18181b;
+}
+
+.dark .article-content h4 {
+  color: #f4f4f6;
+}
+
 .article-content blockquote {
   border-left: 4px solid #8b5cf6;
   padding-left: 1.25rem;
@@ -103,8 +116,54 @@ body {
   margin-bottom: 1.5rem;
 }
 
+.article-content ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.article-content ul ul,
+.article-content ol ol,
+.article-content ul ol,
+.article-content ol ul {
+  margin-top: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+
 .article-content li {
   margin-bottom: 0.5rem;
+}
+
+.article-content pre {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+.article-content pre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+}
+
+.article-content hr {
+  border: 0;
+  border-top: 1px solid #e4e4e7;
+  margin: 2rem 0;
+}
+
+.dark .article-content hr {
+  border-top-color: #27273a;
+}
+
+.article-content del {
+  text-decoration: line-through;
+  color: #71717a;
+}
+
+.dark .article-content del {
+  color: #a1a1aa;
 }
 
 .article-content strong {

@@ -26,7 +26,6 @@ import { CommunitySentimentBox } from "@/components/community-sentiment-box";
 import { EeatAttributionBox } from "@/components/eeat-attribution-box";
 import { ShareButtons } from "@/components/share-buttons";
 import { SocialLinks } from "@/components/social-links";
-import { MarkdownContent } from "@/components/markdown-content";
 import { NewsCard } from "@/components/news-card";
 import { RumorBanner } from "@/components/RumorBanner";
 import { ArticleCoverImage } from "@/components/article-cover-image";

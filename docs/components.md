@@ -251,10 +251,9 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
   }
   ```
 - **Funcionalidades**:
-  - Converte Markdown semântico em elementos HTML puros (`<h2>`, `<h3>`, `<blockquote>`, `<ul>`, `<table>`, `<p>`, `<strong>`, `<em>`).
-  - **Tabelas Markdown Limpas**: Detecta blocos de tabela (`| ... |` com linha separadora `| --- |`) e renderiza tabelas responsivas com `overflow-x-auto`, substituindo automaticamente qualquer célula detectada por `isUnconfirmedPlaceholder()` por `"—"`.
-  - Suporte a tags HTML `<a>` com `rel="sponsored nofollow"` e `target="_blank"` injetadas pelo módulo de afiliados.
-  - Suporte a links Markdown `[texto](url)` com estilização gamer neon (`text-brand-purple hover:text-brand-cyan`).
+  - Utiliza o parser estrutural compartilhado [lib/utils/markdown-blocks.ts](file:///h:/IAProjects/AIGamePortal/lib/utils/markdown-blocks.ts) para converter Markdown GFM completo em elementos HTML puros (`<h2>`, `<h3>`, `<h4>`, `<blockquote>` multilinha, `<ul>`, `<ol>` com suporte a `start` e sub-listas, `<pre><code>` fenced com ```` ``` ```` / `~~~` e badge de linguagem, `<hr>`, `<table>`, `<p>`, `<code>` inline, `<strong>`, `<em>`, `<del>`).
+  - **Tabelas Markdown Limpas**: Detecta blocos de tabela (inclusive colados logo abaixo de cabeçalhos ou com separador de 1+ hífen), respeita alinhamentos (`:---`, `:---:`, `---:`) e pipes escapados `\|`, e substitui automaticamente qualquer célula detectada por `isUnconfirmedPlaceholder()` por `"—"`.
+  - **Recursão Inline Segura**: Renderiza links Markdown `[texto](url)` e tags HTML `<a ...>` inclusive dentro de `**negrito**`, `*itálico*`, `***negrito+itálico***` e `~~tachado~~`, com suporte a URLs contendo parênteses, neutralização XSS (`sanitizeHref`) e validação SSRF de imagens Markdown `![alt](url)` (`isValidImageUrl`).
   - Zero dependências pesadas de parsing no cliente, gerando saída HTML ultraleve com estilização `.article-content`.
 
 ---
@@ -370,7 +369,7 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
   }
   ```
 - **Funcionalidades**:
-  * `splitContentForMidArticleAd`: Analisa o conteúdo Markdown ou HTML, contabiliza apenas blocos que são parágrafos de texto autênticos (desconsiderando títulos `#`, blockquotes `>`, listas `-`, tabelas `|` e blocos de código ````) e divide o artigo exatamente após o 3º parágrafo.
+  * `splitContentForMidArticleAd`: Utiliza `parseMarkdownBlocks()` de [lib/utils/markdown-blocks.ts](file:///h:/IAProjects/AIGamePortal/lib/utils/markdown-blocks.ts) para contabilizar exclusivamente parágrafos de texto reais (`block.type === "paragraph"`), garantindo que blocos de código com linhas em branco internas, tabelas, listas, citações e divisores nunca sejam contabilizados nem fatiados ao meio, e divide o artigo exatamente após o 3º parágrafo.
   * Injeção Não-Destrutiva: Renderiza a primeira metade via `<MarkdownContent />`, insere o slot `<AdBanner format="in-article-mid" />`, e renderiza a segunda metade preservando todos os links de afiliados contextuais e estilos tipográficos.
   * Tratamento Defensivo: Em notícias curtas com menos de 3 parágrafos, insere o bloco após o último parágrafo disponível sem truncar o texto.
 
