@@ -15,22 +15,14 @@ import {
   ExternalLink,
   ChevronLeft,
   ChevronRight,
-  LogOut,
   Sliders,
   BellOff,
   Activity,
   Calendar,
-  DollarSign,
-  Monitor,
-  ShoppingBag,
-  Mail,
-  BarChart3,
-  Share2,
-  Terminal,
-  Cpu,
   Link2,
   Trash2,
 } from "lucide-react";
+import { AdminNav } from "@/components/admin/admin-nav";
 import { DiscordSettings, FreeGameHistory } from "@/types/database";
 import type { DiscordAdminKPIs, DiscordWebhookSource } from "@/lib/data/discord-admin";
 
@@ -95,13 +87,13 @@ export function AdminDiscordView({
   const getStatusBadgeClasses = (status?: string | null) => {
     switch ((status || "idle").toLowerCase()) {
       case "success":
-        return "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30";
+        return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30";
       case "failed":
-        return "bg-red-500/15 text-red-400 border border-red-500/30";
+        return "bg-red-500/15 text-red-700 dark:text-red-400 border border-red-500/30";
       case "skipped":
-        return "bg-amber-500/15 text-amber-300 border border-amber-500/30";
+        return "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30";
       default:
-        return "bg-zinc-800 text-zinc-400 border border-zinc-700";
+        return "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-300 dark:border-zinc-700";
     }
   };
 
@@ -110,17 +102,17 @@ export function AdminDiscordView({
       case "database":
         return {
           label: "Override no Banco (Supabase)",
-          classes: "bg-indigo-500/15 text-indigo-300 border border-indigo-500/30",
+          classes: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30",
         };
       case "env":
         return {
           label: "Variável de Ambiente (.env)",
-          classes: "bg-sky-500/15 text-sky-300 border border-sky-500/30",
+          classes: "bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30",
         };
       default:
         return {
           label: "Não configurado",
-          classes: "bg-amber-500/10 text-amber-400 border border-amber-500/30",
+          classes: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30",
         };
     }
   };
@@ -396,118 +388,58 @@ export function AdminDiscordView({
     fetchHistoryPage(1, searchTerm);
   };
 
-  // Logout do administrador
-  const handleLogout = async () => {
-    try {
-      await fetch("/api/admin/auth", { method: "DELETE" });
-      router.refresh();
-    } catch {
-      window.location.reload();
-    }
-  };
-
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 font-sans p-4 sm:p-6 lg:p-8 space-y-8">
-      {/* ==================================================================== */}
-      {/* 1. CABEÇALHO & NAVEGAÇÃO ENTRE PAINÉIS ADMINISTRATIVOS */}
-      {/* ==================================================================== */}
-      <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-800/80 pb-6">
-        <div className="space-y-1">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 via-teal-600 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20">
-              <MessageSquare className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-black tracking-tight text-white">
-                  Painel do Discord
-                </h1>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-                  Fase 4 • Automação
-                </span>
-              </div>
-              <p className="text-xs text-zinc-400">
-                Gerencie com segurança a habilitação e os disparos de Jogos Grátis e Breaking News para o Discord.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Barra de Ações e Links para os demais Painéis */}
-        <div className="flex flex-wrap items-center gap-2">
-          <a
-            href="/admin/metricas"
-            className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-brand-purple/20 border border-brand-purple/40 text-brand-purple hover:bg-brand-purple/30 transition-colors flex items-center gap-1.5"
-          >
-            <BarChart3 className="w-3.5 h-3.5 text-brand-purple" />
-            <span>Métricas B2B</span>
-          </a>
-
-          <a
-            href="/admin/afiliados"
-            className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white hover:border-zinc-700 transition-colors flex items-center gap-1.5"
-          >
-            <ShoppingBag className="w-3.5 h-3.5 text-amber-400" />
-            <span>Painel Afiliados</span>
-          </a>
-
-          <a
-            href="/admin/newsletter"
-            className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white hover:border-zinc-700 transition-colors flex items-center gap-1.5"
-          >
-            <Mail className="w-3.5 h-3.5 text-brand-purple" />
-            <span>Painel Newsletter</span>
-          </a>
-
-          <a
-            href="/admin/redes"
-            className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white hover:border-zinc-700 transition-colors flex items-center gap-1.5"
-          >
-            <Share2 className="w-3.5 h-3.5 text-sky-400" />
-            <span>Redes Sociais</span>
-          </a>
-
-          <a
-            href="/admin/logs"
-            className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white hover:border-zinc-700 transition-colors flex items-center gap-1.5"
-          >
-            <Terminal className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Logs & IA</span>
-          </a>
-
-          <a
-            href="/admin/chaves-ia"
-            className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white hover:border-zinc-700 transition-colors flex items-center gap-1.5"
-          >
-            <Cpu className="w-3.5 h-3.5 text-purple-400" />
-            <span>Chaves de IA</span>
-          </a>
-
-          <button
-            onClick={handleLogout}
-            className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 transition-colors flex items-center gap-1.5 cursor-pointer ml-2"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Sair</span>
-          </button>
-        </div>
-      </div>
-
+    <div className="w-full text-zinc-900 dark:text-zinc-100 font-sans">
       <div className="max-w-7xl mx-auto space-y-8">
+        {/* Barra de Navegação Administrativa Unificada */}
+        <AdminNav />
+
+        {/* ==================================================================== */}
+        {/* 1. CABEÇALHO DO PAINEL                                                */}
+        {/* ==================================================================== */}
+        <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-zinc-200 dark:border-zinc-800">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Área Restrita do Administrador
+              </span>
+              <span className="text-xs text-zinc-500 font-mono">Fase 4 • Automação</span>
+            </div>
+            <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-zinc-900 dark:text-white mt-1.5">
+              Painel do Discord
+            </h1>
+            <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1">
+              Gerencie com segurança a habilitação e os disparos de Jogos Grátis e Breaking News para o Discord.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={refreshDashboardData}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500 text-zinc-700 dark:text-zinc-300 transition-colors shadow-sm dark:shadow-none cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Atualizar
+            </button>
+          </div>
+        </header>
+
         {/* Banner de Feedback */}
         {feedback && (
           <div
             className={`p-4 rounded-2xl border flex items-center justify-between gap-3 text-sm transition-all ${
               feedback.type === "success"
-                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                : "bg-red-500/10 border-red-500/30 text-red-300"
+                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                : "bg-red-500/10 border-red-500/30 text-red-700 dark:text-red-300"
             }`}
           >
             <div className="flex items-center gap-2.5">
               {feedback.type === "success" ? (
-                <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-400" />
+                <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
               ) : (
-                <AlertTriangle className="w-5 h-5 shrink-0 text-red-400" />
+                <AlertTriangle className="w-5 h-5 shrink-0 text-red-600 dark:text-red-400" />
               )}
               <span>{feedback.text}</span>
             </div>
@@ -526,26 +458,26 @@ export function AdminDiscordView({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Card 1: Jogos Grátis (Deals) */}
           <div
-            className={`rounded-3xl border p-6 sm:p-7 space-y-6 transition-all relative overflow-hidden backdrop-blur-sm ${
+            className={`rounded-3xl border p-6 sm:p-7 space-y-6 transition-all relative overflow-hidden backdrop-blur-sm shadow-sm dark:shadow-none ${
               isDealsEnabled
-                ? "bg-zinc-900/90 border-emerald-500/40 shadow-xl shadow-emerald-500/5"
-                : "bg-zinc-900/60 border-zinc-800"
+                ? "bg-white dark:bg-zinc-900/90 border-emerald-500/40 dark:shadow-xl dark:shadow-emerald-500/5"
+                : "bg-white dark:bg-zinc-900/60 border-zinc-200 dark:border-zinc-800"
             }`}
           >
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-center gap-3">
                 <div
-                  className={`w-12 h-12 rounded-2xl flex items-center justify-center text-white ${
-                    isDealsEnabled ? "bg-emerald-500 shadow-lg shadow-emerald-500/20" : "bg-zinc-800 text-zinc-400"
+                  className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
+                    isDealsEnabled ? "bg-emerald-500 text-white shadow-lg shadow-emerald-500/20" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400"
                   }`}
                 >
                   <Gift className="w-6 h-6" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-black text-white flex items-center gap-2">
+                  <h2 className="text-lg font-black text-zinc-900 dark:text-white flex items-center gap-2">
                     Alertas de Jogos Grátis
                   </h2>
-                  <p className="text-xs text-zinc-400">
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400">
                     Epic Games Store, Steam, GOG, Prime Gaming e consoles
                   </p>
                 </div>
@@ -559,20 +491,20 @@ export function AdminDiscordView({
                   onChange={(e) => setIsDealsEnabled(e.target.checked)}
                   className="sr-only peer"
                 />
-                <div className="w-14 h-7 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[4px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-emerald-500"></div>
+                <div className="w-14 h-7 bg-zinc-300 dark:bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[4px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-emerald-500"></div>
               </label>
             </div>
 
             {/* Badge de Status Atual */}
-            <div className="flex items-center justify-between p-3 rounded-2xl bg-zinc-950/80 border border-zinc-800/80 text-xs">
-              <span className="text-zinc-400 font-medium">Status do Envio de Jogos:</span>
+            <div className="flex items-center justify-between p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-950/80 border border-zinc-200/80 dark:border-zinc-800/80 text-xs">
+              <span className="text-zinc-600 dark:text-zinc-400 font-medium">Status do Envio de Jogos:</span>
               {isDealsEnabled ? (
-                <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="inline-flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-400">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" />
                   HABILITADO (Disparando via Cron)
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 font-bold text-red-400">
+                <span className="inline-flex items-center gap-1.5 font-bold text-red-600 dark:text-red-400">
                   <BellOff className="w-3.5 h-3.5" />
                   DESABILITADO (Envios Pausados)
                 </span>
@@ -581,7 +513,7 @@ export function AdminDiscordView({
 
             {/* Justificativa quando desabilitado */}
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-zinc-300">
+              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300">
                 Motivo / Justificativa da Pausa
               </label>
               <input
@@ -589,7 +521,7 @@ export function AdminDiscordView({
                 value={dealsReason}
                 onChange={(e) => setDealsReason(e.target.value)}
                 placeholder="Ex: Pausado temporariamente para manutenção..."
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500 transition-colors"
+                className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-emerald-500 transition-colors"
               />
               <p className="text-[11px] text-zinc-500">
                 Este motivo é registrado no banco e exibido nos logs do bot durante a checagem.
@@ -599,26 +531,26 @@ export function AdminDiscordView({
 
           {/* Card 2: Breaking News (5/5) */}
           <div
-            className={`rounded-3xl border p-6 sm:p-7 space-y-6 transition-all relative overflow-hidden backdrop-blur-sm ${
+            className={`rounded-3xl border p-6 sm:p-7 space-y-6 transition-all relative overflow-hidden backdrop-blur-sm shadow-sm dark:shadow-none ${
               isNewsEnabled
-                ? "bg-zinc-900/90 border-red-500/40 shadow-xl shadow-red-500/5"
-                : "bg-zinc-900/60 border-zinc-800"
+                ? "bg-white dark:bg-zinc-900/90 border-red-500/40 dark:shadow-xl dark:shadow-red-500/5"
+                : "bg-white dark:bg-zinc-900/60 border-zinc-200 dark:border-zinc-800"
             }`}
           >
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-center gap-3">
                 <div
-                  className={`w-12 h-12 rounded-2xl flex items-center justify-center text-white ${
-                    isNewsEnabled ? "bg-red-600 shadow-lg shadow-red-600/20" : "bg-zinc-800 text-zinc-400"
+                  className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
+                    isNewsEnabled ? "bg-red-600 text-white shadow-lg shadow-red-600/20" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400"
                   }`}
                 >
                   <Flame className="w-6 h-6" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-black text-white flex items-center gap-2">
+                  <h2 className="text-lg font-black text-zinc-900 dark:text-white flex items-center gap-2">
                     Alertas de Breaking News
                   </h2>
-                  <p className="text-xs text-zinc-400">
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400">
                     Anúncios de hardware, trailers mundiais e grandes revelações (5/5)
                   </p>
                 </div>
@@ -632,20 +564,20 @@ export function AdminDiscordView({
                   onChange={(e) => setIsNewsEnabled(e.target.checked)}
                   className="sr-only peer"
                 />
-                <div className="w-14 h-7 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[4px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-red-600"></div>
+                <div className="w-14 h-7 bg-zinc-300 dark:bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[4px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-red-600"></div>
               </label>
             </div>
 
             {/* Badge de Status Atual */}
-            <div className="flex items-center justify-between p-3 rounded-2xl bg-zinc-950/80 border border-zinc-800/80 text-xs">
-              <span className="text-zinc-400 font-medium">Status do Envio de Notícias:</span>
+            <div className="flex items-center justify-between p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-950/80 border border-zinc-200/80 dark:border-zinc-800/80 text-xs">
+              <span className="text-zinc-600 dark:text-zinc-400 font-medium">Status do Envio de Notícias:</span>
               {isNewsEnabled ? (
-                <span className="inline-flex items-center gap-1.5 font-bold text-red-400">
-                  <span className="w-2 h-2 rounded-full bg-red-400 animate-pulse" />
+                <span className="inline-flex items-center gap-1.5 font-bold text-red-600 dark:text-red-400">
+                  <span className="w-2 h-2 rounded-full bg-red-500 dark:bg-red-400 animate-pulse" />
                   HABILITADO (Disparando no Pipeline)
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 font-bold text-zinc-400">
+                <span className="inline-flex items-center gap-1.5 font-bold text-zinc-600 dark:text-zinc-400">
                   <BellOff className="w-3.5 h-3.5" />
                   DESABILITADO (Envios Pausados)
                 </span>
@@ -654,7 +586,7 @@ export function AdminDiscordView({
 
             {/* Justificativa quando desabilitado */}
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-zinc-300">
+              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300">
                 Motivo / Justificativa da Pausa
               </label>
               <input
@@ -662,7 +594,7 @@ export function AdminDiscordView({
                 value={newsReason}
                 onChange={(e) => setNewsReason(e.target.value)}
                 placeholder="Ex: Pausado pelo editor-chefe durante recesso..."
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-red-500 transition-colors"
+                className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-red-500 transition-colors"
               />
               <p className="text-[11px] text-zinc-500">
                 Garante que notícias urgentes do pipeline não sejam disparadas no Discord até autorização.
@@ -686,14 +618,14 @@ export function AdminDiscordView({
         {/* ==================================================================== */}
         {/* 3. DIAGNÓSTICO & TESTE DE WEBHOOKS EM TEMPO REAL */}
         {/* ==================================================================== */}
-        <div className="bg-zinc-900/70 border border-zinc-800 rounded-3xl p-6 sm:p-7 space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-800 pb-4">
+        <div className="bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 sm:p-7 space-y-6 shadow-sm dark:shadow-none">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-200 dark:border-zinc-800 pb-4">
             <div>
-              <h2 className="text-base font-black text-white flex items-center gap-2">
-                <Activity className="w-5 h-5 text-emerald-400" />
+              <h2 className="text-base font-black text-zinc-900 dark:text-white flex items-center gap-2">
+                <Activity className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                 Diagnóstico & Validação de Webhooks
               </h2>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
                 Verifique as conexões e envie mensagens de teste controladas para homologar os canais do Discord.
               </p>
             </div>
@@ -704,11 +636,11 @@ export function AdminDiscordView({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {/* Diagnóstico Deals */}
-            <div className="p-5 rounded-2xl bg-zinc-950/80 border border-zinc-800/80 space-y-4">
+            <div className="p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-950/80 border border-zinc-200/80 dark:border-zinc-800/80 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Gift className="w-4 h-4 text-emerald-400" />
-                  <span className="text-xs font-bold text-white">Canal de Jogos Grátis</span>
+                  <Gift className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span className="text-xs font-bold text-zinc-900 dark:text-white">Canal de Jogos Grátis</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span
@@ -719,7 +651,7 @@ export function AdminDiscordView({
                     {getWebhookSourceBadge(kpis.dealsWebhookSource).label}
                   </span>
                   {kpis.isDealsWebhookConfigured && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">
                       Conectado
                     </span>
                   )}
@@ -727,15 +659,15 @@ export function AdminDiscordView({
               </div>
 
               <div className="space-y-1">
-                <span className="text-[11px] text-zinc-400">Webhook Ativo (Precedência: Banco &gt; .env):</span>
-                <p className="text-xs font-mono bg-zinc-900 px-3 py-2 rounded-xl text-zinc-300 border border-zinc-800 truncate">
+                <span className="text-[11px] text-zinc-600 dark:text-zinc-400">Webhook Ativo (Precedência: Banco &gt; .env):</span>
+                <p className="text-xs font-mono bg-white dark:bg-zinc-900 px-3 py-2 rounded-xl text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800 truncate">
                   {kpis.dealsWebhookMasked || "Não configurado (discord_settings ou DISCORD_WEBHOOK_FREE_GAMES)"}
                 </p>
               </div>
 
-              <div className="space-y-2 pt-1 border-t border-zinc-800/70">
-                <label className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1.5">
-                  <Link2 className="w-3.5 h-3.5 text-emerald-400" />
+              <div className="space-y-2 pt-1 border-t border-zinc-200/70 dark:border-zinc-800/70">
+                <label className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 flex items-center gap-1.5">
+                  <Link2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span>Override no Banco (deals_webhook_url)</span>
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2">
@@ -744,13 +676,13 @@ export function AdminDiscordView({
                     value={dealsWebhookInput}
                     onChange={(e) => setDealsWebhookInput(e.target.value)}
                     placeholder="https://discord.com/api/webhooks/..."
-                    className="flex-1 bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-white placeholder-zinc-600 focus:outline-none focus:border-emerald-500 transition-colors"
+                    className="flex-1 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-600 focus:outline-none focus:border-emerald-500 transition-colors"
                   />
                   <button
                     type="button"
                     onClick={() => handleSaveWebhookOverride("deals")}
                     disabled={savingDealsWebhook || !dealsWebhookInput.trim()}
-                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700 transition-colors disabled:opacity-40 cursor-pointer shrink-0"
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-900 dark:text-white border border-zinc-300 dark:border-zinc-700 transition-colors disabled:opacity-40 cursor-pointer shrink-0"
                   >
                     {savingDealsWebhook ? "Salvando..." : "Salvar Override"}
                   </button>
@@ -760,7 +692,7 @@ export function AdminDiscordView({
                     type="button"
                     onClick={() => handleClearWebhookOverride("deals")}
                     disabled={savingDealsWebhook}
-                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-300 hover:text-amber-200 transition-colors disabled:opacity-40 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300 hover:text-amber-900 dark:hover:text-amber-200 transition-colors disabled:opacity-40 cursor-pointer"
                   >
                     <Trash2 className="w-3 h-3" />
                     <span>Remover override do banco (voltar para DISCORD_WEBHOOK_FREE_GAMES)</span>
@@ -771,7 +703,7 @@ export function AdminDiscordView({
               <button
                 onClick={handleTestDeal}
                 disabled={testingDeals || !kpis.isDealsWebhookConfigured}
-                className="w-full py-2.5 rounded-xl font-bold text-xs bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 flex items-center justify-center gap-2 transition-all disabled:opacity-40 cursor-pointer"
+                className="w-full py-2.5 rounded-xl font-bold text-xs bg-emerald-500/15 dark:bg-emerald-600/20 hover:bg-emerald-500/25 dark:hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 flex items-center justify-center gap-2 transition-all disabled:opacity-40 cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>{testingDeals ? "Enviando Teste..." : "Disparar Alerta de Teste (Deals)"}</span>
@@ -779,11 +711,11 @@ export function AdminDiscordView({
             </div>
 
             {/* Diagnóstico News */}
-            <div className="p-5 rounded-2xl bg-zinc-950/80 border border-zinc-800/80 space-y-4">
+            <div className="p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-950/80 border border-zinc-200/80 dark:border-zinc-800/80 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Flame className="w-4 h-4 text-red-400" />
-                  <span className="text-xs font-bold text-white">Canal de Breaking News</span>
+                  <Flame className="w-4 h-4 text-red-600 dark:text-red-400" />
+                  <span className="text-xs font-bold text-zinc-900 dark:text-white">Canal de Breaking News</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span
@@ -794,7 +726,7 @@ export function AdminDiscordView({
                     {getWebhookSourceBadge(kpis.newsWebhookSource).label}
                   </span>
                   {kpis.isNewsWebhookConfigured && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">
                       Conectado
                     </span>
                   )}
@@ -802,15 +734,15 @@ export function AdminDiscordView({
               </div>
 
               <div className="space-y-1">
-                <span className="text-[11px] text-zinc-400">Webhook Ativo (Precedência: Banco &gt; .env):</span>
-                <p className="text-xs font-mono bg-zinc-900 px-3 py-2 rounded-xl text-zinc-300 border border-zinc-800 truncate">
+                <span className="text-[11px] text-zinc-600 dark:text-zinc-400">Webhook Ativo (Precedência: Banco &gt; .env):</span>
+                <p className="text-xs font-mono bg-white dark:bg-zinc-900 px-3 py-2 rounded-xl text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800 truncate">
                   {kpis.newsWebhookMasked || "Não configurado (discord_settings ou DISCORD_WEBHOOK_NEWS)"}
                 </p>
               </div>
 
-              <div className="space-y-2 pt-1 border-t border-zinc-800/70">
-                <label className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1.5">
-                  <Link2 className="w-3.5 h-3.5 text-red-400" />
+              <div className="space-y-2 pt-1 border-t border-zinc-200/70 dark:border-zinc-800/70">
+                <label className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 flex items-center gap-1.5">
+                  <Link2 className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
                   <span>Override no Banco (news_webhook_url)</span>
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2">
@@ -819,13 +751,13 @@ export function AdminDiscordView({
                     value={newsWebhookInput}
                     onChange={(e) => setNewsWebhookInput(e.target.value)}
                     placeholder="https://discord.com/api/webhooks/..."
-                    className="flex-1 bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-white placeholder-zinc-600 focus:outline-none focus:border-red-500 transition-colors"
+                    className="flex-1 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-600 focus:outline-none focus:border-red-500 transition-colors"
                   />
                   <button
                     type="button"
                     onClick={() => handleSaveWebhookOverride("news")}
                     disabled={savingNewsWebhook || !newsWebhookInput.trim()}
-                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700 transition-colors disabled:opacity-40 cursor-pointer shrink-0"
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-900 dark:text-white border border-zinc-300 dark:border-zinc-700 transition-colors disabled:opacity-40 cursor-pointer shrink-0"
                   >
                     {savingNewsWebhook ? "Salvando..." : "Salvar Override"}
                   </button>
@@ -835,7 +767,7 @@ export function AdminDiscordView({
                     type="button"
                     onClick={() => handleClearWebhookOverride("news")}
                     disabled={savingNewsWebhook}
-                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-300 hover:text-amber-200 transition-colors disabled:opacity-40 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300 hover:text-amber-900 dark:hover:text-amber-200 transition-colors disabled:opacity-40 cursor-pointer"
                   >
                     <Trash2 className="w-3 h-3" />
                     <span>Remover override do banco (voltar para DISCORD_WEBHOOK_NEWS)</span>
@@ -846,7 +778,7 @@ export function AdminDiscordView({
               <button
                 onClick={handleTestNews}
                 disabled={testingNews || !kpis.isNewsWebhookConfigured}
-                className="w-full py-2.5 rounded-xl font-bold text-xs bg-red-600/20 hover:bg-red-600/30 border border-red-500/30 text-red-300 flex items-center justify-center gap-2 transition-all disabled:opacity-40 cursor-pointer"
+                className="w-full py-2.5 rounded-xl font-bold text-xs bg-red-500/15 dark:bg-red-600/20 hover:bg-red-500/25 dark:hover:bg-red-600/30 border border-red-500/30 text-red-700 dark:text-red-300 flex items-center justify-center gap-2 transition-all disabled:opacity-40 cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>{testingNews ? "Enviando Teste..." : "Disparar Alerta de Teste (News)"}</span>
@@ -859,21 +791,21 @@ export function AdminDiscordView({
         {/* 4. CARDS DE KPIS E TELEMETRIA */}
         {/* ==================================================================== */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-zinc-900/60 border border-zinc-800 rounded-3xl p-5 space-y-2">
-            <div className="flex items-center justify-between text-zinc-400">
+          <div className="bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 space-y-2 shadow-sm dark:shadow-none">
+            <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-400">
               <span className="text-xs font-medium">Total de Ofertas Notificadas</span>
-              <Gift className="w-4 h-4 text-emerald-400" />
+              <Gift className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             </div>
-            <p className="text-2xl font-black text-white">{kpis.totalFreeGamesPosted}</p>
+            <p className="text-2xl font-black text-zinc-900 dark:text-white">{kpis.totalFreeGamesPosted}</p>
             <p className="text-[11px] text-zinc-500">Registros em free_games_history</p>
           </div>
 
-          <div className="bg-zinc-900/60 border border-zinc-800 rounded-3xl p-5 space-y-2">
-            <div className="flex items-center justify-between text-zinc-400">
+          <div className="bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 space-y-2 shadow-sm dark:shadow-none">
+            <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-400">
               <span className="text-xs font-medium">Último Ciclo de Jogos Grátis</span>
-              <Calendar className="w-4 h-4 text-teal-400" />
+              <Calendar className="w-4 h-4 text-teal-600 dark:text-teal-400" />
             </div>
-            <p className="text-sm font-bold text-white">
+            <p className="text-sm font-bold text-zinc-900 dark:text-white">
               {formatDate(kpis.lastDealsDispatchedAt)}
             </p>
             <div className="text-[11px] text-zinc-500 flex items-center gap-1.5">
@@ -888,7 +820,7 @@ export function AdminDiscordView({
             </div>
             {kpis.lastDealsDispatchLog && (
               <p
-                className="text-[11px] text-zinc-400 truncate"
+                className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate"
                 title={kpis.lastDealsDispatchLog}
               >
                 {kpis.lastDealsDispatchLog}
@@ -896,12 +828,12 @@ export function AdminDiscordView({
             )}
           </div>
 
-          <div className="bg-zinc-900/60 border border-zinc-800 rounded-3xl p-5 space-y-2">
-            <div className="flex items-center justify-between text-zinc-400">
+          <div className="bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 space-y-2 shadow-sm dark:shadow-none">
+            <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-400">
               <span className="text-xs font-medium">Último Disparo de Breaking News</span>
-              <Flame className="w-4 h-4 text-red-400" />
+              <Flame className="w-4 h-4 text-red-600 dark:text-red-400" />
             </div>
-            <p className="text-sm font-bold text-white">
+            <p className="text-sm font-bold text-zinc-900 dark:text-white">
               {formatDate(kpis.lastNewsDispatchedAt)}
             </p>
             <div className="text-[11px] text-zinc-500 flex items-center gap-1.5">
@@ -916,7 +848,7 @@ export function AdminDiscordView({
             </div>
             {kpis.lastNewsDispatchLog && (
               <p
-                className="text-[11px] text-zinc-400 truncate"
+                className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate"
                 title={kpis.lastNewsDispatchLog}
               >
                 {kpis.lastNewsDispatchLog}
@@ -924,12 +856,12 @@ export function AdminDiscordView({
             )}
           </div>
 
-          <div className="bg-zinc-900/60 border border-zinc-800 rounded-3xl p-5 space-y-2">
-            <div className="flex items-center justify-between text-zinc-400">
+          <div className="bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 space-y-2 shadow-sm dark:shadow-none">
+            <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-400">
               <span className="text-xs font-medium">Frequência dos Crons</span>
-              <Activity className="w-4 h-4 text-indigo-400" />
+              <Activity className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
             </div>
-            <p className="text-sm font-bold text-white">Deals: 2h • News: 4h</p>
+            <p className="text-sm font-bold text-zinc-900 dark:text-white">Deals: 2h • News: 4h</p>
             <p className="text-[11px] text-zinc-500">GitHub Actions (cron-discord-deals / cron-sync-news)</p>
           </div>
         </div>
@@ -937,14 +869,14 @@ export function AdminDiscordView({
         {/* ==================================================================== */}
         {/* 5. HISTÓRICO DE OFERTAS NOTIFICADAS */}
         {/* ==================================================================== */}
-        <div className="bg-zinc-900/70 border border-zinc-800 rounded-3xl p-6 sm:p-7 space-y-6">
+        <div className="bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 sm:p-7 space-y-6 shadow-sm dark:shadow-none">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h2 className="text-base font-black text-white flex items-center gap-2">
-                <Gift className="w-5 h-5 text-emerald-400" />
+              <h2 className="text-base font-black text-zinc-900 dark:text-white flex items-center gap-2">
+                <Gift className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                 Histórico de Jogos Notificados no Discord
               </h2>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
                 Lista de gratuidades já registradas no banco para prevenção de alertas duplicados.
               </p>
             </div>
@@ -952,18 +884,18 @@ export function AdminDiscordView({
             {/* Formulário de Busca */}
             <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 max-w-sm w-full">
               <div className="relative w-full">
-                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" />
                 <input
                   type="text"
                   placeholder="Buscar jogo ou plataforma..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500 transition-colors"
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-xl pl-9 pr-3 py-2 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-emerald-500 transition-colors"
                 />
               </div>
               <button
                 type="submit"
-                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition-colors cursor-pointer shrink-0"
+                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer shrink-0"
               >
                 Buscar
               </button>
@@ -971,9 +903,9 @@ export function AdminDiscordView({
           </div>
 
           {/* Tabela de Ofertas */}
-          <div className="overflow-x-auto rounded-2xl border border-zinc-800/80 bg-zinc-950/60">
+          <div className="overflow-x-auto rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50 dark:bg-zinc-950/60">
             <table className="w-full text-left text-xs">
-              <thead className="bg-zinc-900/80 text-zinc-400 font-bold border-b border-zinc-800">
+              <thead className="bg-zinc-100 dark:bg-zinc-900/80 text-zinc-600 dark:text-zinc-400 font-bold border-b border-zinc-200 dark:border-zinc-800">
                 <tr>
                   <th className="py-3 px-4">Jogo</th>
                   <th className="py-3 px-4">Plataforma</th>
@@ -982,11 +914,11 @@ export function AdminDiscordView({
                   <th className="py-3 px-4 text-right">Ação</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800/60">
+              <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800/60">
                 {loadingHistory ? (
                   <tr>
                     <td colSpan={5} className="py-8 text-center text-zinc-500">
-                      <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-emerald-400" />
+                      <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-emerald-600 dark:text-emerald-400" />
                       Carregando ofertas...
                     </td>
                   </tr>
@@ -998,22 +930,22 @@ export function AdminDiscordView({
                   </tr>
                 ) : (
                   history.items.map((item) => (
-                    <tr key={item.id} className="hover:bg-zinc-900/40 transition-colors">
+                    <tr key={item.id} className="hover:bg-zinc-100/70 dark:hover:bg-zinc-900/40 transition-colors">
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
                           {item.image_url ? (
                             <img
                               src={item.image_url}
                               alt={item.title}
-                              className="w-10 h-10 rounded-lg object-cover border border-zinc-800 shrink-0"
+                              className="w-10 h-10 rounded-lg object-cover border border-zinc-200 dark:border-zinc-800 shrink-0"
                             />
                           ) : (
-                            <div className="w-10 h-10 rounded-lg bg-zinc-800 flex items-center justify-center text-zinc-600 shrink-0">
+                            <div className="w-10 h-10 rounded-lg bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 dark:text-zinc-600 shrink-0">
                               <Gift className="w-5 h-5" />
                             </div>
                           )}
                           <div className="min-w-0">
-                            <p className="font-bold text-white truncate max-w-xs sm:max-w-sm">
+                            <p className="font-bold text-zinc-900 dark:text-white truncate max-w-xs sm:max-w-sm">
                               {item.title}
                             </p>
                             <span className="text-[10px] text-zinc-500 font-mono">
@@ -1022,15 +954,15 @@ export function AdminDiscordView({
                           </div>
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-zinc-300">
-                        <span className="px-2 py-0.5 rounded-md bg-zinc-800/80 text-[11px] font-medium">
+                      <td className="py-3 px-4 text-zinc-700 dark:text-zinc-300">
+                        <span className="px-2 py-0.5 rounded-md bg-zinc-200/80 dark:bg-zinc-800/80 text-[11px] font-medium">
                           {item.platform || "PC"}
                         </span>
                       </td>
-                      <td className="py-3 px-4 font-semibold text-emerald-400">
+                      <td className="py-3 px-4 font-semibold text-emerald-600 dark:text-emerald-400">
                         {item.worth || "Grátis"}
                       </td>
-                      <td className="py-3 px-4 text-zinc-400">
+                      <td className="py-3 px-4 text-zinc-600 dark:text-zinc-400">
                         {formatDate(item.posted_at)}
                       </td>
                       <td className="py-3 px-4 text-right">
@@ -1039,13 +971,13 @@ export function AdminDiscordView({
                             href={item.giveaway_url}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-400 hover:text-emerald-300 transition-colors"
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors"
                           >
                             <span>Ver Oferta</span>
                             <ExternalLink className="w-3 h-3" />
                           </a>
                         ) : (
-                          <span className="text-zinc-600">—</span>
+                          <span className="text-zinc-400 dark:text-zinc-600">—</span>
                         )}
                       </td>
                     </tr>
@@ -1066,7 +998,7 @@ export function AdminDiscordView({
                 <button
                   disabled={history.page <= 1 || loadingHistory}
                   onClick={() => fetchHistoryPage(history.page - 1, searchTerm)}
-                  className="px-3 py-1.5 rounded-xl border border-zinc-800 bg-zinc-900 text-xs font-semibold hover:bg-zinc-800 disabled:opacity-30 disabled:cursor-not-allowed transition-all flex items-center gap-1 cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30 disabled:cursor-not-allowed transition-all flex items-center gap-1 cursor-pointer"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                   <span>Anterior</span>
@@ -1075,7 +1007,7 @@ export function AdminDiscordView({
                 <button
                   disabled={history.page >= history.totalPages || loadingHistory}
                   onClick={() => fetchHistoryPage(history.page + 1, searchTerm)}
-                  className="px-3 py-1.5 rounded-xl border border-zinc-800 bg-zinc-900 text-xs font-semibold hover:bg-zinc-800 disabled:opacity-30 disabled:cursor-not-allowed transition-all flex items-center gap-1 cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30 disabled:cursor-not-allowed transition-all flex items-center gap-1 cursor-pointer"
                 >
                   <span>Próxima</span>
                   <ChevronRight className="w-3.5 h-3.5" />

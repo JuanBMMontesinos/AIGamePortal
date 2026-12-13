@@ -16,7 +16,7 @@ export function ThemeToggle() {
     return (
       <button
         aria-label="Alternar tema"
-        className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/80 text-zinc-400 opacity-50"
+        className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900/80 text-zinc-500 dark:text-zinc-400 opacity-50"
       >
         <span className="h-4 w-4" />
       </button>

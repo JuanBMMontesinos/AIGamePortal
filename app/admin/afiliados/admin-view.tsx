@@ -2,8 +2,6 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   ShieldCheck,
   ShoppingBag,
@@ -11,25 +9,18 @@ import {
   Plus,
   Trash2,
   RefreshCw,
-  LogOut,
   Sparkles,
   Search,
   CheckCircle2,
   XCircle,
   AlertCircle,
-  DollarSign,
   MousePointerClick,
   Layers,
-  BarChart3,
-  Mail,
-  MessageSquare,
-  Share2,
-  Terminal,
-  Cpu,
   Pencil,
   AlertTriangle,
   Store,
 } from "lucide-react";
+import { AdminNav } from "@/components/admin/admin-nav";
 import { AffiliateAdminItem, AffiliateKPIs } from "@/lib/data/affiliates";
 import {
   AMAZON_DEFAULT_TAG,
@@ -74,7 +65,6 @@ export function AdminAffiliatesView({
   initialProducts,
   initialKpis,
 }: AdminViewProps) {
-  const router = useRouter();
   const [products, setProducts] = useState<AffiliateAdminItem[]>(initialProducts);
   const [kpis, setKpis] = useState<AffiliateKPIs>(initialKpis);
   const [loading, setLoading] = useState(false);
@@ -106,11 +96,6 @@ export function AdminAffiliatesView({
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleLogout = async () => {
-    await fetch("/api/admin/auth", { method: "DELETE" });
-    router.refresh();
   };
 
   const handleToggleActive = async (id: string, currentStatus: boolean) => {
@@ -281,90 +266,25 @@ export function AdminAffiliatesView({
       : null;
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 p-4 sm:p-8 font-sans">
+    <div className="w-full text-zinc-900 dark:text-zinc-100 font-sans">
       <div className="max-w-7xl mx-auto space-y-8">
         {/* Barra de Navegação Administrativa Unificada */}
-        <nav className="flex flex-wrap items-center justify-between gap-4 p-3 bg-zinc-900/80 border border-zinc-800 rounded-2xl backdrop-blur-md">
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/admin/metricas"
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
-            >
-              <BarChart3 className="w-4 h-4" />
-              Métricas B2B & Patrocínio
-            </Link>
-
-            <Link
-              href="/admin/afiliados"
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-brand-purple text-white shadow-md shadow-brand-purple/30"
-            >
-              <DollarSign className="w-4 h-4" />
-              Afiliados & Lojas
-            </Link>
-
-            <Link
-              href="/admin/newsletter"
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
-            >
-              <Mail className="w-4 h-4" />
-              Newsletter
-            </Link>
-
-            <Link
-              href="/admin/discord"
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
-            >
-              <MessageSquare className="w-4 h-4" />
-              Discord & Alertas
-            </Link>
-
-            <Link
-              href="/admin/redes"
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
-            >
-              <Share2 className="w-4 h-4 text-sky-400" />
-              Redes Sociais
-            </Link>
-
-            <Link
-              href="/admin/logs"
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
-            >
-              <Terminal className="w-4 h-4 text-cyan-400" />
-              Logs & IA
-            </Link>
-
-            <Link
-              href="/admin/chaves-ia"
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
-            >
-              <Cpu className="w-4 h-4 text-purple-400" />
-              Chaves de IA
-            </Link>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              Edge Cache 1800s Ativo
-            </span>
-          </div>
-        </nav>
+        <AdminNav />
 
         {/* Cabeçalho Principal do Painel */}
-        <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-zinc-800">
+        <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-zinc-200 dark:border-zinc-800">
           <div>
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-brand-purple/20 text-brand-purple border border-brand-purple/30">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-brand-purple/10 dark:bg-brand-purple/20 text-brand-purple border border-brand-purple/30">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 Área Restrita do Administrador
               </span>
               <span className="text-xs text-zinc-500 font-mono">Curadoria v3.1</span>
             </div>
-            <h1 className="text-2xl sm:text-4xl font-black text-white tracking-tight mt-1.5">
+            <h1 className="text-2xl sm:text-4xl font-black text-zinc-900 dark:text-white tracking-tight mt-1.5">
               Gestão de Afiliados & Monetização
             </h1>
-            <p className="text-xs sm:text-sm text-zinc-400 mt-1">
+            <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1">
               Catálogo curado com links diretos verificados (/dp/&lt;ASIN&gt;), bloqueio de buscas genéricas e métricas preservadas.
             </p>
           </div>
@@ -373,7 +293,7 @@ export function AdminAffiliatesView({
             <button
               onClick={refreshData}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-zinc-300 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500 text-zinc-700 dark:text-zinc-300 transition-colors shadow-sm dark:shadow-none"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
               Atualizar
@@ -386,68 +306,59 @@ export function AdminAffiliatesView({
               <Plus className="w-4 h-4" />
               Novo Produto Curado
             </button>
-
-            <button
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 transition-colors"
-              title="Encerrar sessão de administrador"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Sair
-            </button>
           </div>
         </header>
 
         {/* Notificação Temporária */}
         {actionMessage && (
-          <div className="p-3.5 rounded-xl bg-brand-purple/20 border border-brand-purple/40 text-brand-cyan text-xs font-semibold flex items-center gap-2 animate-fadeIn">
-            <Sparkles className="w-4 h-4 text-brand-cyan shrink-0" />
+          <div className="p-3.5 rounded-xl bg-brand-purple/10 dark:bg-brand-purple/20 border border-brand-purple/30 dark:border-brand-purple/40 text-brand-purple dark:text-brand-cyan text-xs font-semibold flex items-center gap-2 animate-fadeIn">
+            <Sparkles className="w-4 h-4 text-brand-purple dark:text-brand-cyan shrink-0" />
             {actionMessage}
           </div>
         )}
 
         {/* Status Oficial das Lojas Parceiras */}
         <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="p-4 rounded-2xl bg-zinc-900/80 border border-emerald-500/30 relative overflow-hidden">
+          <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/80 border border-emerald-500/30 shadow-sm dark:shadow-none relative overflow-hidden">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-zinc-400">Loja Oficial Ativa</span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">Loja Oficial Ativa</span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 dark:border-emerald-500/40">
                 <CheckCircle2 className="w-3 h-3" />
                 Curadoria /dp/ Ativa
               </span>
             </div>
-            <h3 className="text-lg font-black text-white mt-1">Amazon Brasil</h3>
-            <p className="text-xs text-zinc-400 mt-1">
+            <h3 className="text-lg font-black text-zinc-900 dark:text-white mt-1">Amazon Brasil</h3>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
               Tag Vinculada:{" "}
-              <code className="text-brand-cyan font-bold bg-zinc-950 px-1.5 py-0.5 rounded">
+              <code className="text-cyan-700 dark:text-brand-cyan font-bold bg-zinc-100 dark:bg-zinc-950 px-1.5 py-0.5 rounded border border-zinc-200 dark:border-zinc-800">
                 {AMAZON_DEFAULT_TAG}
               </code>
             </p>
           </div>
 
-          <div className="p-4 rounded-2xl bg-zinc-900/50 border border-zinc-800">
+          <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 shadow-sm dark:shadow-none">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-zinc-400">Parceiro Pendente</span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-zinc-800 text-zinc-400 border border-zinc-700">
+              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">Parceiro Pendente</span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-300 dark:border-zinc-700">
                 <XCircle className="w-3 h-3" />
                 Inativo
               </span>
             </div>
-            <h3 className="text-lg font-black text-zinc-300 mt-1">KaBuM!</h3>
+            <h3 className="text-lg font-black text-zinc-700 dark:text-zinc-300 mt-1">KaBuM!</h3>
             <p className="text-xs text-zinc-500 mt-1">
               Aguardando aprovação no programa de associados.
             </p>
           </div>
 
-          <div className="p-4 rounded-2xl bg-zinc-900/50 border border-zinc-800">
+          <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 shadow-sm dark:shadow-none">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-zinc-400">Parceiro Pendente</span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-zinc-800 text-zinc-400 border border-zinc-700">
+              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">Parceiro Pendente</span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-300 dark:border-zinc-700">
                 <XCircle className="w-3 h-3" />
                 Inativo
               </span>
             </div>
-            <h3 className="text-lg font-black text-zinc-300 mt-1">Nuuvem Games</h3>
+            <h3 className="text-lg font-black text-zinc-700 dark:text-zinc-300 mt-1">Nuuvem Games</h3>
             <p className="text-xs text-zinc-500 mt-1">
               Aguardando aprovação no programa de associados.
             </p>
@@ -456,57 +367,57 @@ export function AdminAffiliatesView({
 
         {/* Cards de Métricas / KPIs */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-5 rounded-2xl bg-zinc-900/90 border border-zinc-800">
-            <div className="flex items-center justify-between text-zinc-400 text-xs font-bold">
+          <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 shadow-sm dark:shadow-none">
+            <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-400 text-xs font-bold">
               <span>Total no Catálogo</span>
               <Layers className="w-4 h-4 text-brand-purple" />
             </div>
-            <div className="text-2xl sm:text-3xl font-black text-white mt-2">
+            <div className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white mt-2">
               {kpis.total_products}
             </div>
           </div>
 
-          <div className="p-5 rounded-2xl bg-zinc-900/90 border border-zinc-800">
-            <div className="flex items-center justify-between text-zinc-400 text-xs font-bold">
+          <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 shadow-sm dark:shadow-none">
+            <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-400 text-xs font-bold">
               <span>Produtos Ativos</span>
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             </div>
-            <div className="text-2xl sm:text-3xl font-black text-emerald-400 mt-2">
+            <div className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-2">
               {kpis.active_products}
             </div>
           </div>
 
-          <div className="p-5 rounded-2xl bg-zinc-900/90 border border-zinc-800">
-            <div className="flex items-center justify-between text-zinc-400 text-xs font-bold">
+          <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 shadow-sm dark:shadow-none">
+            <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-400 text-xs font-bold">
               <span>Pausados / Legado</span>
-              <AlertCircle className="w-4 h-4 text-amber-400" />
+              <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
             </div>
-            <div className="text-2xl sm:text-3xl font-black text-amber-400 mt-2">
+            <div className="text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400 mt-2">
               {kpis.inactive_products}
             </div>
           </div>
 
-          <div className="p-5 rounded-2xl bg-zinc-900/90 border border-zinc-800">
-            <div className="flex items-center justify-between text-zinc-400 text-xs font-bold">
+          <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 shadow-sm dark:shadow-none">
+            <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-400 text-xs font-bold">
               <span>Cliques Gerados</span>
-              <MousePointerClick className="w-4 h-4 text-brand-cyan" />
+              <MousePointerClick className="w-4 h-4 text-cyan-600 dark:text-brand-cyan" />
             </div>
-            <div className="text-2xl sm:text-3xl font-black text-brand-cyan mt-2">
+            <div className="text-2xl sm:text-3xl font-black text-cyan-700 dark:text-brand-cyan mt-2">
               {kpis.total_clicks}
             </div>
           </div>
         </section>
 
         {/* Barra de Filtros e Busca */}
-        <section className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-zinc-900/90 p-3 rounded-2xl border border-zinc-800">
+        <section className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white dark:bg-zinc-900/90 p-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm dark:shadow-none">
           <div className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-3" />
+            <Search className="w-4 h-4 text-zinc-400 dark:text-zinc-500 absolute left-3 top-3" />
             <input
               type="text"
               placeholder="Buscar por produto, ASIN ou keyword..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-zinc-950 border border-zinc-800 rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-brand-purple"
+              className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-xl pl-9 pr-4 py-2 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-brand-purple"
             />
           </div>
 
@@ -514,7 +425,7 @@ export function AdminAffiliatesView({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-              className="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-200 font-semibold focus:outline-none focus:border-brand-purple"
+              className="bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-800 dark:text-zinc-200 font-semibold focus:outline-none focus:border-brand-purple"
             >
               <option value="curated">Curados Ativos (/dp/)</option>
               <option value="paused">Pausados / Legado</option>
@@ -524,7 +435,7 @@ export function AdminAffiliatesView({
             <select
               value={selectedStore}
               onChange={(e) => setSelectedStore(e.target.value)}
-              className="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-300 focus:outline-none focus:border-brand-purple"
+              className="bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 focus:outline-none focus:border-brand-purple"
             >
               <option value="all">Todas as Lojas</option>
               <option value="Amazon Brasil">Amazon Brasil</option>
@@ -535,10 +446,10 @@ export function AdminAffiliatesView({
         </section>
 
         {/* Tabela Interativa de Produtos */}
-        <section className="bg-zinc-900/90 border border-zinc-800 rounded-2xl overflow-hidden shadow-xl">
+        <section className="bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-sm dark:shadow-xl">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-zinc-950 text-zinc-400 uppercase tracking-wider font-bold border-b border-zinc-800 text-[11px]">
+              <thead className="bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 uppercase tracking-wider font-bold border-b border-zinc-200 dark:border-zinc-800 text-[11px]">
                 <tr>
                   <th className="py-3.5 px-4">Produto</th>
                   <th className="py-3.5 px-3">Tipo de Link / ASIN</th>
@@ -550,7 +461,7 @@ export function AdminAffiliatesView({
                 </tr>
               </thead>
 
-              <tbody className="divide-y divide-zinc-800/60">
+              <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800/60">
                 {filteredProducts.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-8 text-center text-zinc-500 text-xs">
@@ -566,12 +477,12 @@ export function AdminAffiliatesView({
                     return (
                       <tr
                         key={product.id}
-                        className="hover:bg-zinc-800/30 transition-colors group"
+                        className="hover:bg-zinc-50 dark:hover:bg-zinc-800/30 transition-colors group"
                       >
                         {/* Título e Capa */}
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-3">
-                            <div className="relative w-11 h-11 rounded-lg overflow-hidden bg-zinc-950 shrink-0 border border-zinc-800 flex items-center justify-center">
+                            <div className="relative w-11 h-11 rounded-lg overflow-hidden bg-zinc-100 dark:bg-zinc-950 shrink-0 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center">
                               {product.image_url ? (
                                 <Image
                                   src={product.image_url}
@@ -581,14 +492,14 @@ export function AdminAffiliatesView({
                                   className="object-cover"
                                 />
                               ) : (
-                                <ShoppingBag className="w-5 h-5 text-zinc-600" />
+                                <ShoppingBag className="w-5 h-5 text-zinc-400 dark:text-zinc-600" />
                               )}
                             </div>
                             <div>
-                              <div className="font-bold text-white group-hover:text-brand-cyan transition-colors line-clamp-1 max-w-xs sm:max-w-sm">
+                              <div className="font-bold text-zinc-900 dark:text-white group-hover:text-brand-purple dark:group-hover:text-brand-cyan transition-colors line-clamp-1 max-w-xs sm:max-w-sm">
                                 {product.title}
                               </div>
-                              <div className="text-[10px] text-zinc-400 line-clamp-1 mt-0.5">
+                              <div className="text-[10px] text-zinc-500 dark:text-zinc-400 line-clamp-1 mt-0.5">
                                 {product.store_name} • Keywords:{" "}
                                 {product.keywords.slice(0, 3).join(", ")}
                               </div>
@@ -600,7 +511,7 @@ export function AdminAffiliatesView({
                         <td className="py-3.5 px-3">
                           {product.store_name === "Amazon Brasil" ? (
                             isSearch ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30">
                                 <AlertTriangle className="w-3 h-3" />
                                 Busca Genérica (Legado)
                               </span>
@@ -608,32 +519,32 @@ export function AdminAffiliatesView({
                               <span
                                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[11px] font-bold border ${
                                   isDead
-                                    ? "bg-red-500/10 text-red-400 border-red-500/30"
-                                    : "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                                    ? "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/30"
+                                    : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
                                 }`}
                               >
                                 ASIN: {asin}
                                 {isDead ? " (Indisponível)" : ""}
                               </span>
                             ) : (
-                              <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-bold bg-zinc-800 text-zinc-400">
+                              <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
                                 URL Externa
                               </span>
                             )
                           ) : (
-                            <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-bold bg-zinc-800 text-zinc-400">
+                            <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
                               {product.store_name}
                             </span>
                           )}
                         </td>
 
                         {/* Categoria */}
-                        <td className="py-3.5 px-3 text-zinc-300 font-medium">
+                        <td className="py-3.5 px-3 text-zinc-700 dark:text-zinc-300 font-medium">
                           {product.category}
                         </td>
 
                         {/* Preço Estimado */}
-                        <td className="py-3.5 px-3 font-semibold text-emerald-400">
+                        <td className="py-3.5 px-3 font-semibold text-emerald-600 dark:text-emerald-400">
                           {product.price_estimate
                             ? `R$ ${product.price_estimate.toLocaleString("pt-BR", {
                                 minimumFractionDigits: 2,
@@ -643,7 +554,7 @@ export function AdminAffiliatesView({
 
                         {/* Cliques */}
                         <td className="py-3.5 px-3 text-center">
-                          <span className="font-mono font-bold text-brand-cyan bg-zinc-950 px-2 py-0.5 rounded border border-zinc-800">
+                          <span className="font-mono font-bold text-cyan-700 dark:text-brand-cyan bg-zinc-100 dark:bg-zinc-950 px-2 py-0.5 rounded border border-zinc-200 dark:border-zinc-800">
                             {product.clicks_count || 0}
                           </span>
                         </td>
@@ -656,15 +567,15 @@ export function AdminAffiliatesView({
                             }
                             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider transition-all ${
                               product.is_active
-                                ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 hover:bg-emerald-500/30"
-                                : "bg-zinc-800 text-zinc-500 border border-zinc-700 hover:bg-zinc-700 hover:text-zinc-300"
+                                ? "bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 dark:border-emerald-500/40 hover:bg-emerald-500/25 dark:hover:bg-emerald-500/30"
+                                : "bg-zinc-100 dark:bg-zinc-800 text-zinc-500 border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-700 hover:text-zinc-700 dark:hover:text-zinc-300"
                             }`}
                           >
                             <span
                               className={`w-2 h-2 rounded-full ${
                                 product.is_active
-                                  ? "bg-emerald-400 animate-pulse"
-                                  : "bg-zinc-600"
+                                  ? "bg-emerald-500 dark:bg-emerald-400 animate-pulse"
+                                  : "bg-zinc-400 dark:bg-zinc-600"
                               }`}
                             />
                             {product.is_active ? "Ativo" : "Pausado"}
@@ -676,7 +587,7 @@ export function AdminAffiliatesView({
                           <div className="flex items-center justify-end gap-1.5">
                             <button
                               onClick={() => openEditModal(product)}
-                              className="p-1.5 rounded-lg bg-zinc-800 text-zinc-300 hover:text-white hover:bg-brand-cyan/30 transition-colors"
+                              className="p-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-brand-cyan/20 dark:hover:bg-brand-cyan/30 transition-colors"
                               title="Editar Produto / Trocar ASIN"
                             >
                               <Pencil className="w-3.5 h-3.5" />
@@ -686,7 +597,7 @@ export function AdminAffiliatesView({
                               href={product.affiliate_url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="p-1.5 rounded-lg bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 transition-colors"
+                              className="p-1.5 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 transition-colors"
                               title="Ver na Amazon (Conferir Estoque)"
                             >
                               <Store className="w-3.5 h-3.5" />
@@ -696,7 +607,7 @@ export function AdminAffiliatesView({
                               href={`/api/out/${encodeURIComponent(product.id)}`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="p-1.5 rounded-lg bg-zinc-800 text-zinc-300 hover:text-white hover:bg-brand-purple transition-colors"
+                              className="p-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:text-white hover:bg-brand-purple transition-colors"
                               title="Testar Redirecionamento /api/out"
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
@@ -704,7 +615,7 @@ export function AdminAffiliatesView({
 
                             <button
                               onClick={() => handleDelete(product.id, product.title)}
-                              className="p-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors"
+                              className="p-1.5 rounded-lg bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/20 transition-colors"
                               title="Excluir Produto"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -722,14 +633,14 @@ export function AdminAffiliatesView({
 
         {/* Modal de Cadastro / Edição de Produto Curado */}
         {modalMode && (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-zinc-900 border border-brand-purple/40 rounded-2xl w-full max-w-lg p-6 shadow-2xl relative space-y-4 max-h-[90vh] overflow-y-auto">
-              <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
-                <h3 className="text-lg font-black text-white flex items-center gap-2">
+          <div className="fixed inset-0 z-50 bg-black/50 dark:bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white dark:bg-zinc-900 border border-brand-purple/40 rounded-2xl w-full max-w-lg p-6 shadow-2xl relative space-y-4 max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between pb-3 border-b border-zinc-200 dark:border-zinc-800">
+                <h3 className="text-lg font-black text-zinc-900 dark:text-white flex items-center gap-2">
                   {modalMode === "edit" ? (
-                    <Pencil className="w-5 h-5 text-brand-cyan" />
+                    <Pencil className="w-5 h-5 text-cyan-600 dark:text-brand-cyan" />
                   ) : (
-                    <Plus className="w-5 h-5 text-brand-cyan" />
+                    <Plus className="w-5 h-5 text-cyan-600 dark:text-brand-cyan" />
                   )}
                   {modalMode === "edit"
                     ? "Editar Produto Afiliado"
@@ -737,7 +648,7 @@ export function AdminAffiliatesView({
                 </h3>
                 <button
                   onClick={() => setModalMode(null)}
-                  className="text-zinc-400 hover:text-white"
+                  className="text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
                 >
                   ✕
                 </button>
@@ -745,7 +656,7 @@ export function AdminAffiliatesView({
 
               <form onSubmit={handleSubmitForm} className="space-y-3.5 text-xs">
                 <div>
-                  <label className="block text-zinc-300 font-bold mb-1">
+                  <label className="block text-zinc-700 dark:text-zinc-300 font-bold mb-1">
                     Nome Oficial do Produto *
                   </label>
                   <input
@@ -756,13 +667,13 @@ export function AdminAffiliatesView({
                     onChange={(e) =>
                       setFormState((prev) => ({ ...prev, title: e.target.value }))
                     }
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-brand-purple"
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-xl px-3 py-2 text-zinc-900 dark:text-white focus:outline-none focus:border-brand-purple"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-zinc-300 font-bold mb-1">
+                    <label className="block text-zinc-700 dark:text-zinc-300 font-bold mb-1">
                       Loja Parceira *
                     </label>
                     <select
@@ -770,7 +681,7 @@ export function AdminAffiliatesView({
                       onChange={(e) =>
                         setFormState((prev) => ({ ...prev, store_name: e.target.value }))
                       }
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-brand-purple"
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-xl px-3 py-2 text-zinc-900 dark:text-white focus:outline-none focus:border-brand-purple"
                     >
                       <option value="Amazon Brasil">Amazon Brasil (Ativo)</option>
                       <option value="KaBuM!">KaBuM! (Pendente)</option>
@@ -780,7 +691,7 @@ export function AdminAffiliatesView({
                   </div>
 
                   <div>
-                    <label className="block text-zinc-300 font-bold mb-1">
+                    <label className="block text-zinc-700 dark:text-zinc-300 font-bold mb-1">
                       Categoria *
                     </label>
                     <select
@@ -788,7 +699,7 @@ export function AdminAffiliatesView({
                       onChange={(e) =>
                         setFormState((prev) => ({ ...prev, category: e.target.value }))
                       }
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-brand-purple"
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-xl px-3 py-2 text-zinc-900 dark:text-white focus:outline-none focus:border-brand-purple"
                     >
                       <option value="Jogo">Jogo</option>
                       <option value="Console">Console</option>
@@ -800,7 +711,7 @@ export function AdminAffiliatesView({
                 </div>
 
                 <div>
-                  <label className="block text-zinc-300 font-bold mb-1">
+                  <label className="block text-zinc-700 dark:text-zinc-300 font-bold mb-1">
                     {formState.store_name === "Amazon Brasil"
                       ? "ASIN (10 dígitos) ou URL Direta /dp/<ASIN> *"
                       : "URL com Tag de Afiliado *"}
@@ -817,25 +728,25 @@ export function AdminAffiliatesView({
                     onChange={(e) =>
                       setFormState((prev) => ({ ...prev, affiliate_url: e.target.value }))
                     }
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-brand-purple font-mono"
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-xl px-3 py-2 text-zinc-900 dark:text-white focus:outline-none focus:border-brand-purple font-mono"
                   />
 
                   {amazonUrlInputIsSearch && (
-                    <p className="mt-1.5 text-[11px] text-amber-400 flex items-center gap-1">
+                    <p className="mt-1.5 text-[11px] text-amber-700 dark:text-amber-400 flex items-center gap-1">
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                       Links de busca (/s?k=...) são bloqueados. Cole o link direto da página do produto (/dp/ASIN) ou apenas o ASIN.
                     </p>
                   )}
 
                   {amazonCanonicalPreview && (
-                    <p className="mt-1.5 text-[11px] text-emerald-400 break-all">
+                    <p className="mt-1.5 text-[11px] text-emerald-700 dark:text-emerald-400 break-all">
                       URL Canônica: <code>{amazonCanonicalPreview}</code>
                     </p>
                   )}
                 </div>
 
                 <div>
-                  <label className="block text-zinc-300 font-bold mb-1">
+                  <label className="block text-zinc-700 dark:text-zinc-300 font-bold mb-1">
                     Palavras-chave para Match no Texto (separadas por vírgula) *
                   </label>
                   <input
@@ -846,13 +757,13 @@ export function AdminAffiliatesView({
                     onChange={(e) =>
                       setFormState((prev) => ({ ...prev, keywords: e.target.value }))
                     }
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-brand-purple"
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-xl px-3 py-2 text-zinc-900 dark:text-white focus:outline-none focus:border-brand-purple"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-zinc-300 font-bold mb-1">
+                    <label className="block text-zinc-700 dark:text-zinc-300 font-bold mb-1">
                       Preço de Referência (R$)
                     </label>
                     <input
@@ -866,12 +777,12 @@ export function AdminAffiliatesView({
                           price_estimate: e.target.value,
                         }))
                       }
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-brand-purple"
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-xl px-3 py-2 text-zinc-900 dark:text-white focus:outline-none focus:border-brand-purple"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-zinc-300 font-bold mb-1">
+                    <label className="block text-zinc-700 dark:text-zinc-300 font-bold mb-1">
                       URL da Imagem (m.media-amazon.com)
                     </label>
                     <input
@@ -881,7 +792,7 @@ export function AdminAffiliatesView({
                       onChange={(e) =>
                         setFormState((prev) => ({ ...prev, image_url: e.target.value }))
                       }
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-brand-purple"
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-xl px-3 py-2 text-zinc-900 dark:text-white focus:outline-none focus:border-brand-purple"
                     />
                   </div>
                 </div>
@@ -894,18 +805,18 @@ export function AdminAffiliatesView({
                     onChange={(e) =>
                       setFormState((prev) => ({ ...prev, is_active: e.target.checked }))
                     }
-                    className="rounded border-zinc-700 bg-zinc-950 text-brand-purple focus:ring-brand-purple"
+                    className="rounded border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-brand-purple focus:ring-brand-purple"
                   />
-                  <label htmlFor="product-is-active" className="text-zinc-300 font-semibold">
+                  <label htmlFor="product-is-active" className="text-zinc-700 dark:text-zinc-300 font-semibold">
                     Manter produto ativo no portal
                   </label>
                 </div>
 
-                <div className="pt-3 flex items-center justify-end gap-2.5 border-t border-zinc-800">
+                <div className="pt-3 flex items-center justify-end gap-2.5 border-t border-zinc-200 dark:border-zinc-800">
                   <button
                     type="button"
                     onClick={() => setModalMode(null)}
-                    className="px-4 py-2 rounded-xl text-zinc-400 hover:text-white"
+                    className="px-4 py-2 rounded-xl text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
                   >
                     Cancelar
                   </button>

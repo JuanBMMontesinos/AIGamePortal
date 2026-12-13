@@ -8,11 +8,11 @@ export interface RumorBannerProps {
 }
 
 const RELIABILITY_LABELS: Record<number, { text: string; color: string }> = {
-  1: { text: "Boato de Fórum / Fonte Anônima", color: "text-rose-400" },
-  2: { text: "Datamine / Vazamento Não Oficial", color: "text-amber-400" },
-  3: { text: "Patente / Registro Regulatório", color: "text-yellow-400" },
-  4: { text: "Investigação com Múltiplas Fontes", color: "text-blue-400" },
-  5: { text: "Canal / Pronunciamento Oficial", color: "text-emerald-400" },
+  1: { text: "Boato de Fórum / Fonte Anônima", color: "text-rose-600 dark:text-rose-400" },
+  2: { text: "Datamine / Vazamento Não Oficial", color: "text-amber-700 dark:text-amber-400" },
+  3: { text: "Patente / Registro Regulatório", color: "text-yellow-700 dark:text-yellow-400" },
+  4: { text: "Investigação com Múltiplas Fontes", color: "text-blue-600 dark:text-blue-400" },
+  5: { text: "Canal / Pronunciamento Oficial", color: "text-emerald-600 dark:text-emerald-400" },
 };
 
 export function RumorBanner({
@@ -54,7 +54,7 @@ export function RumorBanner({
 
             {/* Medidor visual de confiabilidade (1 a 5) */}
             <div
-              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-black/20 dark:bg-zinc-900/60 border border-amber-500/20 text-[11px]"
+              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-white/80 dark:bg-zinc-900/60 border border-amber-500/20 text-[11px]"
               title={`Classificação editorial de confiabilidade da fonte: ${safeScore} de 5`}
             >
               <ShieldAlert className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />

@@ -5,11 +5,13 @@
 :root {
   --background: #fafafa;
   --foreground: #09090b;
+  color-scheme: light;
 }
 
 .dark {
   --background: #0a0a0e;
   --foreground: #f4f4f6;
+  color-scheme: dark;
 }
 
 body {
@@ -26,10 +28,19 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #0a0a0e;
+  background: #f4f4f5;
 }
 
 ::-webkit-scrollbar-thumb {
+  background: #d4d4d8;
+  border-radius: 4px;
+}
+
+.dark ::-webkit-scrollbar-track {
+  background: #0a0a0e;
+}
+
+.dark ::-webkit-scrollbar-thumb {
   background: #27273a;
   border-radius: 4px;
 }

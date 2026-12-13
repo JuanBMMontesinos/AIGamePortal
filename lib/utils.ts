@@ -158,28 +158,28 @@ export function getMetacriticColor(score: number | null | undefined): {
 } {
   if (score === null || score === undefined) {
     return {
-      bg: "bg-zinc-800",
-      text: "text-zinc-400",
-      border: "border-zinc-700",
+      bg: "bg-zinc-100 dark:bg-zinc-800",
+      text: "text-zinc-600 dark:text-zinc-400",
+      border: "border-zinc-300 dark:border-zinc-700",
     };
   }
   if (score >= 75) {
     return {
       bg: "bg-emerald-500/10",
-      text: "text-emerald-400",
+      text: "text-emerald-600 dark:text-emerald-400",
       border: "border-emerald-500/40",
     };
   }
   if (score >= 50) {
     return {
       bg: "bg-amber-500/10",
-      text: "text-amber-400",
+      text: "text-amber-600 dark:text-amber-400",
       border: "border-amber-500/40",
     };
   }
   return {
     bg: "bg-rose-500/10",
-    text: "text-rose-400",
+    text: "text-rose-600 dark:text-rose-400",
     border: "border-rose-500/40",
   };
 }

@@ -251,7 +251,7 @@ export default async function GameHubPage({ params }: GameHubPageProps) {
       {/* ==================================================================== */}
       {/* 1. HERO HEADER IMERSIVO */}
       {/* ==================================================================== */}
-      <section className="relative overflow-hidden border-b border-zinc-200/80 dark:border-gamer-800/80 bg-gamer-950 text-white">
+      <section className="relative overflow-hidden rounded-2xl md:rounded-3xl border border-zinc-200/80 dark:border-gamer-800/80 bg-gamer-950 text-white">
         {/* Banner de fundo com blend mode escuro */}
         <div className="absolute inset-0 z-0">
           {hasValidBanner ? (
@@ -477,7 +477,7 @@ export default async function GameHubPage({ params }: GameHubPageProps) {
 
                         {/* TL;DR Rápido */}
                         {post.tldr && post.tldr.length > 0 && (
-                          <div className="mt-3 p-3.5 rounded-xl bg-zinc-50 dark:bg-gamer-850/80 border border-zinc-200/60 dark:border-gamer-750">
+                          <div className="mt-3 p-3.5 rounded-xl bg-zinc-50 dark:bg-gamer-850/80 border border-zinc-200/60 dark:border-gamer-700">
                             <div className="text-[11px] font-bold uppercase tracking-wider text-brand-purple flex items-center gap-1 mb-1.5">
                               <Sparkles className="w-3 h-3" /> Resumo Rápido TL;DR
                             </div>

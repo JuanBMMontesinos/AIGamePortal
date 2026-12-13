@@ -11,6 +11,7 @@ export interface ShareButtonsProps {
   categoryName?: string | null;
   isRumor?: boolean;
   variant?: "article-top" | "article-bottom" | "thumb" | "compact";
+  surface?: "auto" | "dark";
   align?: "left" | "right" | "center";
   className?: string;
 }
@@ -102,6 +103,7 @@ export function ShareButtons({
   categoryName,
   isRumor = false,
   variant = "article-top",
+  surface = "auto",
   align = "left",
   className = "",
 }: ShareButtonsProps) {
@@ -289,9 +291,9 @@ export function ShareButtons({
               e.preventDefault();
               e.stopPropagation();
             }}
-            className="absolute right-0 top-full mt-2 w-64 p-3.5 rounded-2xl bg-zinc-950/95 backdrop-blur-xl border border-zinc-800 shadow-2xl z-50 text-left animate-in fade-in zoom-in-95 duration-150"
+            className="absolute right-0 top-full mt-2 w-64 p-3.5 rounded-2xl bg-white/95 dark:bg-zinc-950/95 backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 shadow-2xl z-50 text-left animate-in fade-in zoom-in-95 duration-150"
           >
-            <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-zinc-800/80">
+            <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-zinc-200/80 dark:border-zinc-800/80">
               <span className="text-[11px] font-bold uppercase tracking-wider text-brand-purple flex items-center gap-1.5">
                 <Share2 className="w-3.5 h-3.5" />
                 Compartilhar
@@ -299,14 +301,14 @@ export function ShareButtons({
               <button
                 type="button"
                 onClick={() => setIsPopoverOpen(false)}
-                className="text-zinc-400 hover:text-white p-0.5 rounded-md hover:bg-zinc-800 transition-colors"
+                className="text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white p-0.5 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
                 aria-label="Fechar menu"
               >
                 <CloseIcon className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            <p className="text-[11px] text-zinc-400 line-clamp-1 mb-3 font-medium">
+            <p className="text-[11px] text-zinc-600 dark:text-zinc-400 line-clamp-1 mb-3 font-medium">
               {title}
             </p>
 
@@ -317,7 +319,7 @@ export function ShareButtons({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => e.stopPropagation()}
-                className="flex items-center justify-center p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-[#25D366] hover:border-[#25D366]/40 hover:bg-[#25D366]/10 transition-colors"
+                className="flex items-center justify-center p-2 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-[#25D366] hover:border-[#25D366]/40 hover:bg-[#25D366]/10 transition-colors"
                 title="WhatsApp"
                 aria-label="Compartilhar no WhatsApp"
               >
@@ -330,7 +332,7 @@ export function ShareButtons({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => e.stopPropagation()}
-                className="flex items-center justify-center p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white hover:border-zinc-500 hover:bg-zinc-800 transition-colors"
+                className="flex items-center justify-center p-2 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-white hover:border-zinc-500 hover:bg-zinc-900 dark:hover:bg-zinc-800 transition-colors"
                 title="X (Twitter)"
                 aria-label="Compartilhar no X (Twitter)"
               >
@@ -343,7 +345,7 @@ export function ShareButtons({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => e.stopPropagation()}
-                className="flex items-center justify-center p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-[#24A1DE] hover:border-[#24A1DE]/40 hover:bg-[#24A1DE]/10 transition-colors"
+                className="flex items-center justify-center p-2 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-[#24A1DE] hover:border-[#24A1DE]/40 hover:bg-[#24A1DE]/10 transition-colors"
                 title="Telegram"
                 aria-label="Compartilhar no Telegram"
               >
@@ -356,7 +358,7 @@ export function ShareButtons({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => e.stopPropagation()}
-                className="flex items-center justify-center p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-[#1877F2] hover:border-[#1877F2]/40 hover:bg-[#1877F2]/10 transition-colors"
+                className="flex items-center justify-center p-2 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-[#1877F2] hover:border-[#1877F2]/40 hover:bg-[#1877F2]/10 transition-colors"
                 title="Facebook"
                 aria-label="Compartilhar no Facebook"
               >
@@ -369,7 +371,7 @@ export function ShareButtons({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => e.stopPropagation()}
-                className="flex items-center justify-center p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-[#FF4500] hover:border-[#FF4500]/40 hover:bg-[#FF4500]/10 transition-colors"
+                className="flex items-center justify-center p-2 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-[#FF4500] hover:border-[#FF4500]/40 hover:bg-[#FF4500]/10 transition-colors"
                 title="Reddit"
                 aria-label="Compartilhar no Reddit"
               >
@@ -384,18 +386,18 @@ export function ShareButtons({
                 onClick={handleCopy}
                 className={`w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-semibold border transition-all ${
                   copied
-                    ? "bg-emerald-500/15 border-emerald-500/50 text-emerald-400"
-                    : "bg-zinc-900 hover:bg-zinc-800/90 border-zinc-800 text-zinc-200 hover:border-zinc-700"
+                    ? "bg-emerald-500/15 border-emerald-500/50 text-emerald-600 dark:text-emerald-400"
+                    : "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800/90 border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 hover:border-zinc-300 dark:hover:border-zinc-700"
                 }`}
               >
                 {copied ? (
                   <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     <span>Link Copiado!</span>
                   </>
                 ) : (
                   <>
-                    <Copy className="w-3.5 h-3.5 text-zinc-400" />
+                    <Copy className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
                     <span>Copiar Link da Notícia</span>
                   </>
                 )}
@@ -405,7 +407,7 @@ export function ShareButtons({
                 <button
                   type="button"
                   onClick={handleNativeShare}
-                  className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-semibold bg-brand-purple/20 border border-brand-purple/40 text-brand-purple hover:bg-brand-purple hover:text-white transition-all"
+                  className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-semibold bg-brand-purple/15 dark:bg-brand-purple/20 border border-brand-purple/40 text-brand-purple hover:bg-brand-purple hover:text-white transition-all"
                 >
                   <Share2 className="w-3.5 h-3.5" />
                   <span>Outros Apps (Nativo)</span>
@@ -422,6 +424,16 @@ export function ShareButtons({
   // VARIANTE: COMPACT (Para Herói e Barras Enxutas)
   // ==========================================
   if (variant === "compact") {
+    const compactBtnSurface =
+      surface === "dark"
+        ? "bg-zinc-900/80 text-zinc-300 border-zinc-800"
+        : "bg-zinc-100 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800";
+
+    const compactNeutralHover =
+      surface === "dark"
+        ? "hover:bg-zinc-800 hover:text-white"
+        : "hover:bg-zinc-900 dark:hover:bg-zinc-800 hover:text-white";
+
     return (
       <div className={`flex items-center gap-1.5 ${className}`}>
         {/* WhatsApp */}
@@ -430,7 +442,7 @@ export function ShareButtons({
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Compartilhar no WhatsApp"
-          className="p-2 rounded-xl bg-zinc-900/80 hover:bg-[#25D366] text-zinc-300 hover:text-white border border-zinc-800 transition-colors shadow-sm"
+          className={`p-2 rounded-xl hover:bg-[#25D366] hover:text-white border transition-colors shadow-sm ${compactBtnSurface}`}
           title="WhatsApp"
         >
           <WhatsAppLogo className="w-3.5 h-3.5" />
@@ -442,7 +454,7 @@ export function ShareButtons({
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Compartilhar no X (Twitter)"
-          className="p-2 rounded-xl bg-zinc-900/80 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-800 transition-colors shadow-sm"
+          className={`p-2 rounded-xl border transition-colors shadow-sm ${compactBtnSurface} ${compactNeutralHover}`}
           title="X (Twitter)"
         >
           <XLogo className="w-3.5 h-3.5" />
@@ -454,7 +466,7 @@ export function ShareButtons({
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Compartilhar no Telegram"
-          className="p-2 rounded-xl bg-zinc-900/80 hover:bg-[#24A1DE] text-zinc-300 hover:text-white border border-zinc-800 transition-colors shadow-sm"
+          className={`p-2 rounded-xl hover:bg-[#24A1DE] hover:text-white border transition-colors shadow-sm ${compactBtnSurface}`}
           title="Telegram"
         >
           <TelegramLogo className="w-3.5 h-3.5" />
@@ -466,7 +478,7 @@ export function ShareButtons({
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Compartilhar no Facebook"
-          className="p-2 rounded-xl bg-zinc-900/80 hover:bg-[#1877F2] text-zinc-300 hover:text-white border border-zinc-800 transition-colors shadow-sm"
+          className={`p-2 rounded-xl hover:bg-[#1877F2] hover:text-white border transition-colors shadow-sm ${compactBtnSurface}`}
           title="Facebook"
         >
           <FacebookLogo className="w-3.5 h-3.5" />
@@ -478,7 +490,7 @@ export function ShareButtons({
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Compartilhar no Reddit"
-          className="p-2 rounded-xl bg-zinc-900/80 hover:bg-[#FF4500] text-zinc-300 hover:text-white border border-zinc-800 transition-colors shadow-sm"
+          className={`p-2 rounded-xl hover:bg-[#FF4500] hover:text-white border transition-colors shadow-sm ${compactBtnSurface}`}
           title="Reddit"
         >
           <RedditLogo className="w-3.5 h-3.5" />
@@ -491,12 +503,12 @@ export function ShareButtons({
           aria-label="Copiar Link"
           className={`p-2 rounded-xl border transition-colors shadow-sm ${
             copied
-              ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-400"
-              : "bg-zinc-900/80 hover:bg-zinc-800 text-zinc-300 hover:text-white border-zinc-800"
+              ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-600 dark:text-emerald-400"
+              : `${compactBtnSurface} ${compactNeutralHover}`
           }`}
           title={copied ? "Copiado!" : "Copiar link"}
         >
-          {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+          {copied ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
         </button>
 
         {/* Web Share Nativo Móvel */}

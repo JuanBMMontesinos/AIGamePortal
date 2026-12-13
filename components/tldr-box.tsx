@@ -8,7 +8,7 @@ export function TldrBox({ bullets }: TldrBoxProps) {
   if (!bullets || bullets.length === 0) return null;
 
   return (
-    <section aria-labelledby="tldr-heading" className="my-8 rounded-2xl border-2 border-brand-purple/40 bg-gradient-to-br from-brand-purple/10 via-zinc-900/60 to-brand-cyan/10 p-6 sm:p-7 shadow-neon-purple/20 relative overflow-hidden">
+    <section aria-labelledby="tldr-heading" className="my-8 rounded-2xl border-2 border-brand-purple/40 bg-gradient-to-br from-brand-purple/10 via-white to-brand-cyan/10 dark:from-brand-purple/10 dark:via-zinc-900/60 dark:to-brand-cyan/10 p-6 sm:p-7 shadow-neon-purple/20 relative overflow-hidden">
       {/* Background ambient glow */}
       <div className="absolute top-0 right-0 -mt-8 -mr-8 w-36 h-36 bg-brand-purple/20 rounded-full blur-2xl pointer-events-none" />
 

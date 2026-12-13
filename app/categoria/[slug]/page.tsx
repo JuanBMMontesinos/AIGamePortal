@@ -132,7 +132,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       </nav>
 
       {/* Category Banner Header */}
-      <header className="rounded-2xl md:rounded-3xl border border-zinc-200 dark:border-gamer-800 bg-gradient-to-r from-brand-purple/10 via-zinc-900/40 to-brand-cyan/10 p-6 sm:p-10 relative overflow-hidden">
+      <header className="rounded-2xl md:rounded-3xl border border-zinc-200 dark:border-gamer-800 bg-gradient-to-r from-brand-purple/10 via-white to-brand-cyan/10 dark:from-brand-purple/10 dark:via-zinc-900/40 dark:to-brand-cyan/10 p-6 sm:p-10 relative overflow-hidden">
         <div className="relative z-10 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-brand-purple/20 text-brand-purple dark:text-purple-300 border border-brand-purple/30 mb-3">
             <Layers className="w-3.5 h-3.5" />
