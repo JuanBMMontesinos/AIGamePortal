@@ -10,18 +10,22 @@ Todo **domingo às 10:00 BRT**, o pipeline compila os 5 artigos mais lidos e rel
 
 ```mermaid
 flowchart TD
-    subgraph Coleta no Frontend
+    subgraph Coleta no Frontend & Double Opt-In
         A[Home / Notícias / Sidebar] -->|Preenche e-mail| B[NewsletterBox.tsx]
         B -->|POST /api/newsletter/subscribe| C[API Next.js]
-        C -->|Validação & Normalização| D[(Supabase: newsletter_subscribers)]
+        C -->|Grava pendente is_active=false| D[(Supabase: newsletter_subscribers)]
+        C -->|Envia link HMAC 48h| J1[Resend API: E-mail Opt-In]
+        J1 -->|Clique| K1[GET /newsletter/confirm]
+        K1 -->|POST /api/newsletter/confirm| D
     end
 
     subgraph Pipeline Semanal
         E[GitHub Actions Cron<br/>Domingos 10h BRT] -->|Executa| F[scripts/send-weekly-newsletter.ts]
-        F -->|Busca Top 5 Artigos| G[(Supabase: posts)]
-        F -->|Busca Melhores Ofertas| H[(Supabase: affiliate_products)]
-        F -->|Busca Inscritos Ativos| D
-        F -->|Compila HTML & Plain Text| I[Template Gamer Responsivo]
+        F -->|Usa serviço compartilhado| S[lib/services/newsletter-email.ts]
+        S -->|Busca Top 5 Artigos| G[(Supabase: posts)]
+        S -->|Busca Melhores Ofertas| H[(Supabase: affiliate_products)]
+        F -->|Busca Inscritos Confirmados| D
+        S -->|Compila HTML & Plain Text| I[Template Gamer Responsivo]
         I -->|Disparo em Lote| J[Resend API SDK]
         J -->|Entrega na Inbox| K[Gamers Inscritos]
     end
@@ -120,10 +124,12 @@ import { NewsletterBox } from "@/components/NewsletterBox";
 ### Inscrição: `POST /api/newsletter/subscribe`
 - **Rate Limit**: Máximo de 3 inscrições por minuto por IP (mitigação contra bots de spam).
 - **Body**: `{ "email": "gamer@dominio.com" }`
-- **Validações**:
+- **Validações & Double Opt-In**:
   - Regex RFC 5322, normalização para minúsculas e bloqueio de domínios reservados de teste (`@example.com`, `@madebyai.games`, `.test`, `.invalid`, etc.).
   - Proteção CSRF Same-Site (apex + `www`) e execução obrigatória com `service_role` (sem fallback para `anon`).
-  - Resposta uniforme HTTP 200 anti-enumeração para novos cadastros, e-mails já ativos e reativações (`is_active = true`).
+  - **Double Opt-In**: novos cadastros entram como `pending` (`is_active = false`) e recebem um link assinado (validade 48h) para `/newsletter/confirm`, que chama `POST /api/newsletter/confirm` para ativar (`is_active = true`, `status = 'confirmed'`).
+  - **Proteção de Opt-Out**: e-mails que fizeram descadastro nunca são reativados silenciosamente pelo formulário público; a reativação direta só ocorre com `unsubscribeToken` válido a partir da tela `/newsletter/unsubscribe`.
+  - Resposta uniforme HTTP 200 anti-enumeração (`requiresConfirmation: true`).
 
 ### Descadastro Seguro: `GET` & `POST /api/newsletter/unsubscribe`
 - Conforme as leis de proteção de dados (LGPD, CAN-SPAM e RFC 8058):
@@ -162,7 +168,8 @@ O workflow [`.github/workflows/cron-weekly-newsletter.yml`](../.github/workflows
 - **Cron**: `0 13 * * 0` (Todo domingo às 13:00 UTC = 10:00 BRT).
 - **Environment**: `environment: Production` (lendo secrets e variables configuradas no Environment `Production` do GitHub).
 - **Disparo Manual**: Ativado via `workflow_dispatch` com opções de marcar `dry_run` e fornecer `test_email`.
-- **Salvaguardas no Script (`scripts/send-weekly-newsletter.ts`)**:
+- **Salvaguardas no Script (`scripts/send-weekly-newsletter.ts` & `lib/services/newsletter-email.ts`)**:
+  - Serviço compartilhado [`lib/services/newsletter-email.ts`](../lib/services/newsletter-email.ts) unificando a busca de conteúdo (`fetchNewsletterEditionContent`), o template semanal (`buildWeeklyNewsletterTemplate`), o e-mail de Double Opt-In (`buildDoubleOptInEmailTemplate`) e a resolução do remetente (`resolveNewsletterFromAddress`), que prioriza `sender_name` e `sender_email` válidos de `newsletter_settings` (ignorando legados `AIGamePortal`/`@aigameportal.com`) com fallback para `RESEND_FROM_EMAIL`.
   - Ordenação de artigos por `views_count DESC` com desempate determinístico por `published_at DESC`.
   - Filtro defensivo contra domínios reservados de teste (`isBlockedTestEmail`).
   - Guarda *fail-closed* para o segredo HMAC antes do envio real (`UNSUBSCRIBE_SECRET_MISSING`) e atualização de `newsletter_settings.last_dispatch_status` / `last_dispatch_log` também em erros precoces (`RESEND_KEY_MISSING`, zero artigos, etc.).

@@ -29,7 +29,7 @@ flowchart TD
 
 ### 1.2 Suporte Híbrido: Memória Local + Upstash Redis REST
 - **Modo In-Memory (Zero Dependências Externas)**: Utiliza `Map<string, WindowEntry>` com coleta de lixo (GC) oportunista que limpa registros inativos a cada 60 segundos ou quando a tabela atinge 5.000 chaves.
-- **Modo Distribuído (Edge/Serverless Multi-Instância)**: Caso as variáveis de ambiente `UPSTASH_REDIS_REST_URL` e `UPSTASH_REDIS_REST_TOKEN` estejam presentes, as checagens ocorrem via pipeline atômica Redis Sorted Set (`ZADD`, `ZCARD`, `ZREMRANGEBYSCORE`, `EXPIRE`) com timeout de segurança de 1.2s e fallback silencioso para a memória local.
+- **Modo Distribuído (Edge/Serverless Multi-Instância)**: Caso as variáveis de ambiente `UPSTASH_REDIS_REST_URL` e `UPSTASH_REDIS_REST_TOKEN` estejam presentes (`isDistributedRateLimitConfigured()`), as checagens ocorrem via pipeline atômica Redis Sorted Set (`ZREMRANGEBYSCORE`, `ZCARD`, `ZADD`, `EXPIRE`) com timeout de segurança de 1.2s e fallback silencioso para a memória local. Quando o limite é excedido (`currentCount >= limit`), o membro recém-adicionado é removido assincronamente via `ZREM` para evitar que requisições bloqueadas renovem a janela indefinidamente (lockout infinito).
 
 ### 1.3 Cabeçalhos HTTP Padronizados (RFC 6585)
 Quando o limite de taxa é excedido, o helper `createRateLimitResponse` injeta os seguintes cabeçalhos na resposta:
@@ -43,7 +43,8 @@ Quando o limite de taxa é excedido, o helper `createRateLimitResponse` injeta o
 | Endpoint | Método | Limite | Janela | Rationale / Vetor Mitigado |
 | :--- | :--- | :--- | :--- | :--- |
 | `/api/admin/auth` | `POST` | 5 requisições | 15 minutos (900s) | Mitigação de ataques de força bruta e credential stuffing contra a chave mestra de administração. |
-| `/api/newsletter/subscribe` | `POST` | 3 inscrições | 1 minuto (60s) | Prevenção de bombardeamento de inscrições de spam, poluição da base e esgotamento de quota na Resend. |
+| `/api/newsletter/subscribe` | `POST` | 3/min por IP + 2/5min por e-mail | 1 min / 5 min | Prevenção de spam de confirmação Double Opt-In, poluição da base e esgotamento de quota na Resend. |
+| `/api/newsletter/confirm` | `POST` | 5 confirmações | 1 minuto (60s) | Proteção contra força bruta em tokens HMAC de confirmação Double Opt-In. |
 | `/api/revalidate` | `GET`, `POST` | 60 revalidações | 1 minuto (60s) | Suporta lotes do pipeline/Supabase Webhooks prevenindo DoS por recompilação excessiva (ISR Storm). |
 | `/api/posts/[slug]/view` | `POST` | 1 visualização | 5 minutos (300s) por IP+slug | Evita inflação artificial de `views_count` (com filtragem adicional de bots por `User-Agent`). |
 | `/api/admin/discord` | `POST` | 3 testes | 1 minuto (60s) | Proteção contra rate limits da API do Discord e spam involuntário nos canais de ofertas e notícias. |
@@ -89,12 +90,12 @@ sequenceDiagram
 > [!NOTE]
 > A validação CSRF em `isAllowedSameSiteOrigin()` (`lib/utils/security.ts`) aceita o domínio canônico (`madebyai.work`) e sua variante `www.madebyai.work`, sem bypass por substring `localhost` em produção. Além disso, a rota `/newsletter/unsubscribe` ignora `?status=success` na URL para evitar *spoofing* visual sem mutação real, e o endpoint `/api/newsletter/subscribe` bloqueia domínios reservados de teste (`isBlockedTestEmail`).
 
-### 2.3 Geração e Validação de Tokens HMAC-SHA256
+### 2.3 Geração e Validação de Tokens HMAC-SHA256 (Unsubscribe & Double Opt-In)
 Em [`lib/utils/security.ts`](../../lib/utils/security.ts):
-- A função `generateUnsubscribeToken(email)` calcula:
-  $$\text{HMAC-SHA256}(\text{normalized\_email}, \text{SECRET})$$
-  onde `SECRET` é resolvido a partir de `NEWSLETTER_UNSUBSCRIBE_SECRET`, `ADMIN_SECRET_KEY` ou `SUPABASE_SERVICE_ROLE_KEY`. Em produção e no GitHub Actions, `NEWSLETTER_UNSUBSCRIBE_SECRET` deve ser idêntico em ambos os ambientes.
-- A função `verifyUnsubscribeToken(email, token)` valida a assinatura utilizando `safeConstantTimeCompare` (mitigando ataques de temporização).
+- **Unsubscribe (`generateUnsubscribeToken` / `verifyUnsubscribeToken`)**: calcula `HMAC-SHA256(normalized_email, SECRET)`, onde `SECRET` é resolvido a partir de `NEWSLETTER_UNSUBSCRIBE_SECRET`, `ADMIN_SECRET_KEY` ou `SUPABASE_SERVICE_ROLE_KEY`. Em produção e no GitHub Actions, `NEWSLETTER_UNSUBSCRIBE_SECRET` deve ser idêntico em ambos os ambientes.
+- **Double Opt-In (`generateSubscribeConfirmToken` / `verifySubscribeConfirmToken`)**: calcula `HMAC-SHA256("confirm:" + normalized_email + ":" + expiresAt, SECRET)` com expiração padrão de **48 horas** e separação de domínio (`confirm:`), garantindo que tokens de unsubscribe nunca sirvam para confirmar inscrição e vice-versa.
+- Todas as validações utilizam `safeConstantTimeCompare` (mitigando ataques de temporização).
+- **Proteção contra Reativação Forçada**: `POST /api/newsletter/subscribe` não reativa e-mails com opt-out sem passar pelo e-mail de confirmação (exceto quando a própria tela `/newsletter/unsubscribe` envia `unsubscribeToken` válido provando posse).
 
 ### 2.4 Conformidade com RFC 8058 (One-Click Unsubscribe)
 No disparo semanal executado por [`scripts/send-weekly-newsletter.ts`](../../scripts/send-weekly-newsletter.ts), cada e-mail é gerado com:

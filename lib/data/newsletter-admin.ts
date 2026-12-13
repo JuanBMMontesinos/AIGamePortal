@@ -1,10 +1,15 @@
-import { createServerClient, createAdminClient, isSupabaseConfigured, isServiceRoleConfigured } from "@/lib/supabase/server";
+import { createServerClient, createAdminClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { NewsletterSettings, NewsletterSubscriber } from "@/types/database";
+import {
+  isMissingColumnError,
+  resolveNewsletterFromAddress,
+} from "@/lib/services/newsletter-email";
 
 export interface NewsletterAdminKPIs {
   isEnabled: boolean;
   disabledReason: string | null;
   activeSubscribers: number;
+  pendingSubscribers: number;
   inactiveSubscribers: number;
   totalSubscribers: number;
   churnRate: number;
@@ -121,17 +126,17 @@ export async function getNewsletterKPIsAdmin(): Promise<NewsletterAdminKPIs> {
     ? `${resendApiKey.slice(0, 6)}••••••••${resendApiKey.slice(-4)}`
     : null;
 
-  const resendFromEmail =
-    process.env.RESEND_FROM_EMAIL || settings.sender_email || "Made By AI Games <newsletter@madebyai.work>";
+  const resendFromEmail = resolveNewsletterFromAddress(settings);
 
   if (!isSupabaseConfigured) {
     return {
       isEnabled: settings.is_enabled,
       disabledReason: settings.disabled_reason,
       activeSubscribers: 128,
+      pendingSubscribers: 4,
       inactiveSubscribers: 6,
-      totalSubscribers: 134,
-      churnRate: 4.47,
+      totalSubscribers: 138,
+      churnRate: 4.48,
       isResendConfigured,
       resendApiKeyMasked,
       resendFromEmail,
@@ -148,6 +153,7 @@ export async function getNewsletterKPIsAdmin(): Promise<NewsletterAdminKPIs> {
         isEnabled: settings.is_enabled,
         disabledReason: settings.disabled_reason,
         activeSubscribers: 0,
+        pendingSubscribers: 0,
         inactiveSubscribers: 0,
         totalSubscribers: 0,
         churnRate: 0,
@@ -160,31 +166,47 @@ export async function getNewsletterKPIsAdmin(): Promise<NewsletterAdminKPIs> {
       };
     }
 
-    // Consulta contagens
-    const [{ count: activeCount }, { count: inactiveCount }, { count: totalCount }] =
-      await Promise.all([
-        supabase
-          .from("newsletter_subscribers")
-          .select("*", { count: "exact", head: true })
-          .eq("is_active", true),
-        supabase
-          .from("newsletter_subscribers")
-          .select("*", { count: "exact", head: true })
-          .eq("is_active", false),
-        supabase
-          .from("newsletter_subscribers")
-          .select("*", { count: "exact", head: true }),
-      ]);
+    // Consulta contagens separando Ativos (confirmados), Pendentes (aguardando Double Opt-In) e Descadastrados (opt-out)
+    const [
+      { count: activeCount },
+      { count: pendingCount },
+      { count: inactiveCount },
+      { count: totalCount },
+    ] = await Promise.all([
+      supabase
+        .from("newsletter_subscribers")
+        .select("*", { count: "exact", head: true })
+        .eq("is_active", true),
+      supabase
+        .from("newsletter_subscribers")
+        .select("*", { count: "exact", head: true })
+        .eq("is_active", false)
+        .is("unsubscribed_at", null),
+      supabase
+        .from("newsletter_subscribers")
+        .select("*", { count: "exact", head: true })
+        .eq("is_active", false)
+        .not("unsubscribed_at", "is", null),
+      supabase
+        .from("newsletter_subscribers")
+        .select("*", { count: "exact", head: true }),
+    ]);
 
     const active = activeCount || 0;
+    const pending = pendingCount || 0;
     const inactive = inactiveCount || 0;
     const total = totalCount || 0;
-    const churn = total > 0 ? Number(((inactive / total) * 100).toFixed(2)) : 0;
+    const confirmedAndOptedOut = active + inactive;
+    const churn =
+      confirmedAndOptedOut > 0
+        ? Number(((inactive / confirmedAndOptedOut) * 100).toFixed(2))
+        : 0;
 
     return {
       isEnabled: settings.is_enabled,
       disabledReason: settings.disabled_reason,
       activeSubscribers: active,
+      pendingSubscribers: pending,
       inactiveSubscribers: inactive,
       totalSubscribers: total,
       churnRate: churn,
@@ -201,6 +223,7 @@ export async function getNewsletterKPIsAdmin(): Promise<NewsletterAdminKPIs> {
       isEnabled: settings.is_enabled,
       disabledReason: settings.disabled_reason,
       activeSubscribers: 0,
+      pendingSubscribers: 0,
       inactiveSubscribers: 0,
       totalSubscribers: 0,
       churnRate: 0,
@@ -219,7 +242,7 @@ export async function getNewsletterKPIsAdmin(): Promise<NewsletterAdminKPIs> {
  */
 export async function getNewsletterSubscribersAdmin(options?: {
   search?: string;
-  status?: "all" | "active" | "inactive";
+  status?: "all" | "active" | "pending" | "inactive";
   limit?: number;
 }): Promise<NewsletterSubscriber[]> {
   const search = (options?.search || "").trim().toLowerCase();
@@ -232,6 +255,7 @@ export async function getNewsletterSubscribersAdmin(options?: {
         id: "mock-sub-1",
         email: "lucas.gamer@gmail.com",
         is_active: true,
+        status: "confirmed",
         subscribed_at: "2026-09-14T12:00:00Z",
         unsubscribed_at: null,
       },
@@ -239,6 +263,7 @@ export async function getNewsletterSubscribersAdmin(options?: {
         id: "mock-sub-2",
         email: "ana.clara.games@outlook.com",
         is_active: true,
+        status: "confirmed",
         subscribed_at: "2026-09-15T09:30:00Z",
         unsubscribed_at: null,
       },
@@ -246,13 +271,15 @@ export async function getNewsletterSubscribersAdmin(options?: {
         id: "mock-sub-3",
         email: "rodrigo.tech@yahoo.com.br",
         is_active: false,
+        status: "unsubscribed",
         subscribed_at: "2026-09-10T15:20:00Z",
         unsubscribed_at: "2026-09-15T18:00:00Z",
       },
       {
         id: "mock-sub-4",
         email: "marcos.rpg@uol.com.br",
-        is_active: true,
+        is_active: false,
+        status: "pending",
         subscribed_at: "2026-09-16T08:15:00Z",
         unsubscribed_at: null,
       },
@@ -263,7 +290,8 @@ export async function getNewsletterSubscribersAdmin(options?: {
       const matchStatus =
         status === "all" ||
         (status === "active" && s.is_active) ||
-        (status === "inactive" && !s.is_active);
+        (status === "pending" && !s.is_active && !s.unsubscribed_at) ||
+        (status === "inactive" && !s.is_active && Boolean(s.unsubscribed_at));
       return matchSearch && matchStatus;
     });
   }
@@ -280,8 +308,10 @@ export async function getNewsletterSubscribersAdmin(options?: {
 
     if (status === "active") {
       query = query.eq("is_active", true);
+    } else if (status === "pending") {
+      query = query.eq("is_active", false).is("unsubscribed_at", null);
     } else if (status === "inactive") {
-      query = query.eq("is_active", false);
+      query = query.eq("is_active", false).not("unsubscribed_at", "is", null);
     }
 
     if (search) {
@@ -316,13 +346,24 @@ export async function toggleSubscriberActiveAdmin(
     const supabase = createAdminClient() || createServerClient();
     if (!supabase) return { success: false, error: "Cliente indisponível." };
 
+    const nowIso = new Date().toISOString();
     const payload = is_active
-      ? { is_active: true, unsubscribed_at: null }
-      : { is_active: false, unsubscribed_at: new Date().toISOString() };
+      ? { is_active: true, unsubscribed_at: null, status: "confirmed", confirmed_at: nowIso }
+      : { is_active: false, unsubscribed_at: nowIso, status: "unsubscribed" };
 
-    const { error } = await (supabase.from("newsletter_subscribers") as any)
+    let { error } = await (supabase.from("newsletter_subscribers") as any)
       .update(payload)
       .eq("id", id);
+
+    if (error && isMissingColumnError(error)) {
+      const fallbackPayload = is_active
+        ? { is_active: true, unsubscribed_at: null }
+        : { is_active: false, unsubscribed_at: nowIso };
+      const fallbackRes = await (supabase.from("newsletter_subscribers") as any)
+        .update(fallbackPayload)
+        .eq("id", id);
+      error = fallbackRes.error;
+    }
 
     if (error) {
       return { success: false, error: error.message };

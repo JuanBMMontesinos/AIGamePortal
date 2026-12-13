@@ -97,7 +97,12 @@ async function runTests() {
     });
     const botRes = await subscribeHandler(botReq);
     const botData = await botRes.json();
-    if (botRes.status === 200 && botData.success === true && botData.message?.includes("Inscrição confirmada")) {
+    if (
+      botRes.status === 200 &&
+      botData.success === true &&
+      botData.requiresConfirmation === true &&
+      botData.message?.includes("link de confirmação")
+    ) {
       console.log("  ✅ Cenário 2.1 passou: Bot com honeypot recebeu 200 OK simulado (Silent Discard).");
     } else {
       console.error("  ❌ Cenário 2.1 falhou:", botRes.status, botData);

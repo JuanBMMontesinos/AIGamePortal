@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { NewsletterSettings, NewsletterSubscriber } from "@/types/database";
 import { NewsletterAdminKPIs } from "@/lib/data/newsletter-admin";
+import { deriveSubscriberStatus } from "@/lib/utils";
 
 interface AdminNewsletterViewProps {
   initialSettings: NewsletterSettings;
@@ -54,7 +55,7 @@ export function AdminNewsletterView({
 
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "pending" | "inactive">("all");
   const [actionMessage, setActionMessage] = useState<string | null>(null);
 
   // Modais e formulários
@@ -226,10 +227,12 @@ export function AdminNewsletterView({
   // Filtragem de assinantes
   const filteredSubscribers = subscribers.filter((s) => {
     const matchSearch = !search || s.email.toLowerCase().includes(search.toLowerCase());
+    const derived = deriveSubscriberStatus(s);
     const matchStatus =
       statusFilter === "all" ||
-      (statusFilter === "active" && s.is_active) ||
-      (statusFilter === "inactive" && !s.is_active);
+      (statusFilter === "active" && derived === "confirmed") ||
+      (statusFilter === "pending" && derived === "pending") ||
+      (statusFilter === "inactive" && derived === "unsubscribed");
     return matchSearch && matchStatus;
   });
 
@@ -468,7 +471,7 @@ export function AdminNewsletterView({
                 {kpis.activeSubscribers.toLocaleString("pt-BR")}
               </div>
               <p className="text-[11px] text-zinc-400 mt-1">
-                Receberão a próxima edição
+                Confirmados • {kpis.pendingSubscribers.toLocaleString("pt-BR")} pendente(s) de Opt-In
               </p>
             </div>
             <div className="pt-1 text-[11px] text-emerald-400 font-semibold">
@@ -532,7 +535,7 @@ export function AdminNewsletterView({
                 Sandbox de Disparo de Teste
               </h3>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Valide o template HTML e o funcionamento do remetente enviando um teste pontual para qualquer e-mail sem ativar os envios gerais.
+                Envia a prévia completa da edição semanal (Top 5 matérias + ofertas + link real de unsubscribe) para validar o layout e o remetente sem ativar envios gerais.
               </p>
             </div>
           </div>
@@ -602,7 +605,7 @@ export function AdminNewsletterView({
               </div>
 
               <div className="flex rounded-xl bg-zinc-900 border border-zinc-800 p-1">
-                {(["all", "active", "inactive"] as const).map((filter) => (
+                {(["all", "active", "pending", "inactive"] as const).map((filter) => (
                   <button
                     key={filter}
                     onClick={() => setStatusFilter(filter)}
@@ -612,7 +615,13 @@ export function AdminNewsletterView({
                         : "text-zinc-400 hover:text-white"
                     }`}
                   >
-                    {filter === "all" ? "Todos" : filter === "active" ? "Ativos" : "Inativos"}
+                    {filter === "all"
+                      ? "Todos"
+                      : filter === "active"
+                      ? "Ativos"
+                      : filter === "pending"
+                      ? "Pendentes"
+                      : "Inativos"}
                   </button>
                 ))}
               </div>
@@ -634,69 +643,83 @@ export function AdminNewsletterView({
                 </thead>
                 <tbody className="divide-y divide-zinc-800/60 font-medium">
                   {filteredSubscribers.length > 0 ? (
-                    filteredSubscribers.map((subscriber) => (
-                      <tr
-                        key={subscriber.id}
-                        className="hover:bg-zinc-800/40 transition-colors"
-                      >
-                        <td className="py-3.5 px-4 sm:px-6 font-semibold text-white">
-                          {subscriber.email}
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                              subscriber.is_active
-                                ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                                : "bg-zinc-800 text-zinc-400 border border-zinc-700"
-                            }`}
-                          >
-                            {subscriber.is_active ? (
-                              <>
-                                <CheckCircle2 className="w-3 h-3" />
-                                Ativo
-                              </>
-                            ) : (
-                              <>
-                                <XCircle className="w-3 h-3" />
-                                Descadastrado
-                              </>
-                            )}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4 text-zinc-400">
-                          {new Date(subscriber.subscribed_at).toLocaleDateString("pt-BR")}
-                        </td>
-                        <td className="py-3.5 px-4 text-zinc-500">
-                          {subscriber.unsubscribed_at
-                            ? new Date(subscriber.unsubscribed_at).toLocaleDateString("pt-BR")
-                            : "—"}
-                        </td>
-                        <td className="py-3.5 px-4 text-right space-x-2">
-                          <button
-                            onClick={() =>
-                              handleToggleSubscriber(subscriber.id, subscriber.is_active)
-                            }
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                              subscriber.is_active
-                                ? "bg-amber-500/10 border-amber-500/30 text-amber-400 hover:bg-amber-500/20"
-                                : "bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20"
-                            }`}
-                          >
-                            {subscriber.is_active ? "Desativar" : "Reativar"}
-                          </button>
+                    filteredSubscribers.map((subscriber) => {
+                      const subStatus = deriveSubscriberStatus(subscriber);
+                      return (
+                        <tr
+                          key={subscriber.id}
+                          className="hover:bg-zinc-800/40 transition-colors"
+                        >
+                          <td className="py-3.5 px-4 sm:px-6 font-semibold text-white">
+                            {subscriber.email}
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                subStatus === "confirmed"
+                                  ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                                  : subStatus === "pending"
+                                  ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                                  : "bg-zinc-800 text-zinc-400 border border-zinc-700"
+                              }`}
+                            >
+                              {subStatus === "confirmed" ? (
+                                <>
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  Ativo
+                                </>
+                              ) : subStatus === "pending" ? (
+                                <>
+                                  <RefreshCw className="w-3 h-3" />
+                                  Pendente (Opt-In)
+                                </>
+                              ) : (
+                                <>
+                                  <XCircle className="w-3 h-3" />
+                                  Descadastrado
+                                </>
+                              )}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-zinc-400">
+                            {new Date(subscriber.subscribed_at).toLocaleDateString("pt-BR")}
+                          </td>
+                          <td className="py-3.5 px-4 text-zinc-500">
+                            {subscriber.unsubscribed_at
+                              ? new Date(subscriber.unsubscribed_at).toLocaleDateString("pt-BR")
+                              : "—"}
+                          </td>
+                          <td className="py-3.5 px-4 text-right space-x-2">
+                            <button
+                              onClick={() =>
+                                handleToggleSubscriber(subscriber.id, subscriber.is_active)
+                              }
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                                subscriber.is_active
+                                  ? "bg-amber-500/10 border-amber-500/30 text-amber-400 hover:bg-amber-500/20"
+                                  : "bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20"
+                              }`}
+                            >
+                              {subscriber.is_active
+                                ? "Desativar"
+                                : subStatus === "pending"
+                                ? "Aprovar"
+                                : "Reativar"}
+                            </button>
 
-                          <button
-                            onClick={() =>
-                              handleDeleteSubscriber(subscriber.id, subscriber.email)
-                            }
-                            className="p-1.5 rounded-lg text-zinc-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
-                            title="Remover assinante"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))
+                            <button
+                              onClick={() =>
+                                handleDeleteSubscriber(subscriber.id, subscriber.email)
+                              }
+                              className="p-1.5 rounded-lg text-zinc-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                              title="Remover assinante"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
                   ) : (
                     <tr>
                       <td colSpan={5} className="py-8 text-center text-zinc-500 text-xs">

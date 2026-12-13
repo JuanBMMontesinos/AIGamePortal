@@ -2,9 +2,30 @@ import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { format, formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import type { NewsletterSubscriber, NewsletterSubscriberStatus } from "@/types/database";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
+}
+
+/**
+ * Deriva o status do assinante de newsletter de forma retrocompatível
+ * mesmo antes da execução da migration de Double Opt-In.
+ */
+export function deriveSubscriberStatus(
+  row: Pick<NewsletterSubscriber, "is_active" | "unsubscribed_at" | "status">
+): NewsletterSubscriberStatus {
+  if (
+    row.status === "pending" ||
+    row.status === "confirmed" ||
+    row.status === "unsubscribed"
+  ) {
+    return row.status;
+  }
+  if (row.is_active) {
+    return "confirmed";
+  }
+  return row.unsubscribed_at ? "unsubscribed" : "pending";
 }
 
 export function getSiteUrl(): string {

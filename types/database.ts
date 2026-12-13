@@ -110,12 +110,17 @@ export interface AffiliateClick {
   clicked_at: string;
 }
 
+export type NewsletterSubscriberStatus = "pending" | "confirmed" | "unsubscribed";
+
 export interface NewsletterSubscriber {
   id: string;
   email: string;
   is_active: boolean;
   subscribed_at: string;
   unsubscribed_at: string | null;
+  status?: NewsletterSubscriberStatus;
+  confirmed_at?: string | null;
+  confirmation_sent_at?: string | null;
 }
 
 export interface NewsletterSettings {
@@ -233,6 +238,9 @@ export type FailureReasonCode =
   | "UNSUBSCRIBE_INVALID_TOKEN"
   | "UNSUBSCRIBE_CSRF_BLOCKED"
   | "SUBSCRIBE_BLOCKED_DOMAIN"
+  | "SUBSCRIBE_CONFIRM_INVALID_TOKEN"
+  | "SUBSCRIBE_CONFIRM_EXPIRED"
+  | "SUBSCRIBE_CONFIRM_CSRF_BLOCKED"
   | "DATABASE_UNAVAILABLE"
   | "PGVECTOR_RPC_ERROR"
   | "DATABASE_INSERT_ERROR"
@@ -445,6 +453,9 @@ export interface Database {
           is_active?: boolean;
           subscribed_at?: string;
           unsubscribed_at?: string | null;
+          status?: NewsletterSubscriberStatus;
+          confirmed_at?: string | null;
+          confirmation_sent_at?: string | null;
         };
         Update: {
           id?: string;
@@ -452,6 +463,9 @@ export interface Database {
           is_active?: boolean;
           subscribed_at?: string;
           unsubscribed_at?: string | null;
+          status?: NewsletterSubscriberStatus;
+          confirmed_at?: string | null;
+          confirmation_sent_at?: string | null;
         };
         Relationships: [];
       };

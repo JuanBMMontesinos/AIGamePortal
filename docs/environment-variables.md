@@ -38,7 +38,9 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 | `NEXT_PUBLIC_INSTAGRAM_URL` | Público (Browser & Server) | Opcional | Link do perfil oficial no Instagram. | `https://www.instagram.com/madebyaigames/` |
 | `RESEND_API_KEY` | **Privado** (Servidor / Cron) | Opcional (Fase 3) | Chave da API Resend para disparo da newsletter semanal e testes no `/admin/newsletter`. | `re_your_resend_api_key_here` |
 | `RESEND_FROM_EMAIL` | **Privado** (Servidor / Cron) | Opcional (Fase 3) | Endereço remetente autenticado para e-mails da newsletter. | `Made By AI Games <newsletter@madebyai.work>` |
-| `NEWSLETTER_UNSUBSCRIBE_SECRET` | **Privado** (Servidor / Cron) | **Sim** (Fase 3) | Segredo HMAC-SHA256 para tokens de descadastro (deve ser idêntico na Vercel e no GitHub Environment `Production`). | `generate_a_strong_random_secret_here` |
+| `NEWSLETTER_UNSUBSCRIBE_SECRET` | **Privado** (Servidor / Cron) | **Sim** (Fase 3) | Segredo HMAC-SHA256 para tokens de descadastro e confirmação Double Opt-In (deve ser idêntico na Vercel e no GitHub Environment `Production`). | `generate_a_strong_random_secret_here` |
+| `UPSTASH_REDIS_REST_URL` | **Privado** (Servidor / Vercel) | Opcional | URL REST do banco Upstash Redis para rate limiting distribuído multi-instância em produção serverless. | `https://example-redis.upstash.io` |
+| `UPSTASH_REDIS_REST_TOKEN` | **Privado** (Servidor / Vercel) | Opcional | Token Bearer REST do Upstash Redis para autenticação das chamadas de rate limiting distribuído. | `AXxx...` |
 
 ---
 
@@ -203,6 +205,7 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
    - *(Opcional - Fase 3)* `RESEND_API_KEY`
    - *(Opcional - Fase 3)* `RESEND_FROM_EMAIL`
    - *(Opcional - Fase 3)* `NEWSLETTER_UNSUBSCRIBE_SECRET` (Obrigatório para sincronia HMAC entre Vercel e GitHub Environment `Production`)
+   - *(Opcional - Produção Serverless)* `UPSTASH_REDIS_REST_URL` e `UPSTASH_REDIS_REST_TOKEN` (recomendado configurar na Vercel para compartilhar limites de taxa de `/api/newsletter/*` e `/api/admin/auth` entre todas as instâncias serverless)
 
 > [!IMPORTANT]
 > **GitHub Actions — Secrets vs Variables (`vars.*`) e Environments:**

@@ -12,6 +12,12 @@ import { Resend } from "resend";
 import { isServerAdminAuthenticated } from "@/lib/utils/admin-auth";
 import { getSiteUrl } from "@/lib/utils";
 import { generateUnsubscribeToken } from "@/lib/utils/security";
+import { createAdminClient } from "@/lib/supabase/server";
+import {
+  buildWeeklyNewsletterTemplate,
+  fetchNewsletterEditionContent,
+  resolveNewsletterFromAddress,
+} from "@/lib/services/newsletter-email";
 
 /**
  * Consulta de Dados e KPIs da Newsletter para o Painel Admin
@@ -23,7 +29,8 @@ export async function GET(request: NextRequest) {
 
   const { searchParams } = new URL(request.url);
   const search = searchParams.get("search") || undefined;
-  const status = (searchParams.get("status") as "all" | "active" | "inactive") || "all";
+  const status =
+    (searchParams.get("status") as "all" | "active" | "pending" | "inactive") || "all";
 
   try {
     const [settings, kpis, subscribers] = await Promise.all([
@@ -145,39 +152,45 @@ export async function POST(request: NextRequest) {
     }
 
     const resend = new Resend(resendApiKey);
-    const from = process.env.RESEND_FROM_EMAIL || "Made By AI Games <newsletter@madebyai.work>";
+    const settings = await getNewsletterSettingsAdmin();
+    const from = resolveNewsletterFromAddress(settings);
     const siteUrl = getSiteUrl();
     const unsubToken = generateUnsubscribeToken(testEmail);
-    const unsubscribePageUrl = unsubToken
-      ? `${siteUrl}/newsletter/unsubscribe?email=${encodeURIComponent(testEmail)}&token=${encodeURIComponent(unsubToken)}`
-      : `${siteUrl}/newsletter/unsubscribe`;
     const oneClickUrl = unsubToken
       ? `${siteUrl}/api/newsletter/unsubscribe?email=${encodeURIComponent(testEmail)}&token=${encodeURIComponent(unsubToken)}`
       : null;
 
+    const { articles, deals } = await fetchNewsletterEditionContent(createAdminClient());
+    if (articles.length === 0) {
+      return NextResponse.json(
+        { error: "Nenhum artigo disponível para compilar a prévia completa da newsletter." },
+        { status: 400 }
+      );
+    }
+
+    const featuredPost = articles[0];
+    const secondaryPosts = articles.slice(1, 5);
+    const { html, text } = buildWeeklyNewsletterTemplate({
+      featuredPost,
+      secondaryPosts,
+      deals,
+      subscriberEmail: testEmail,
+      siteUrl,
+      unsubscribeToken: unsubToken,
+    });
+
     const { data, error } = await resend.emails.send({
       from,
       to: testEmail,
-      subject: "🎮 [Teste de Administração] Made By AI Games Weekly Newsletter",
+      subject: `🎮 [Teste Admin] Resumo Gamer: ${featuredPost.title}`,
       headers: oneClickUrl
         ? {
             "List-Unsubscribe": `<${oneClickUrl}>`,
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
           }
         : undefined,
-      html: `
-        <div style="font-family: sans-serif; background: #090d16; color: #fff; padding: 24px; border-radius: 12px;">
-          <h2 style="color: #8b5cf6;">MADE BY AI GAMES • Disparo de Teste Homologado</h2>
-          <p>Este é um disparo de teste enviado diretamente a partir do <strong>Painel Administrativo da Newsletter</strong>.</p>
-          <p style="color: #06b6d4;">Seu serviço Resend está configurado e apto a disparar e-mails semanais!</p>
-          <hr style="border: 1px solid #1f293d; margin: 20px 0;" />
-          <p style="font-size: 12px; color: #94a3b8;">
-            Teste o fluxo completo de descadastro:
-            <a href="${unsubscribePageUrl}" style="color: #ef4444; font-weight: bold;">Cancelar Inscrição (Unsubscribe)</a>
-          </p>
-          <p style="font-size: 11px; color: #64748b;">Made By AI Games Admin • ${new Date().toISOString()}</p>
-        </div>
-      `,
+      html,
+      text,
     });
 
     if (error) {

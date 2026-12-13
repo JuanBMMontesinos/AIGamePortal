@@ -1,10 +1,20 @@
 import { NextRequest } from "next/server";
 import {
+  generateSubscribeConfirmToken,
   generateUnsubscribeToken,
   isAllowedSameSiteOrigin,
   isBlockedTestEmail,
   maskEmailForLog,
+  verifySubscribeConfirmToken,
 } from "@/lib/utils/security";
+import {
+  buildDoubleOptInEmailTemplate,
+  buildWeeklyNewsletterTemplate,
+  resolveNewsletterFromAddress,
+} from "@/lib/services/newsletter-email";
+import { MOCK_POSTS } from "@/lib/data/mock-news";
+import { MOCK_AFFILIATE_PRODUCTS } from "@/lib/data/affiliates";
+import { rateLimit } from "@/lib/utils/rate-limit";
 
 // Garante isolamento total do Supabase de produção antes de importar route handlers
 delete process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -241,6 +251,319 @@ async function runTests() {
     noServiceRoleUnsubRes.status === 503,
     `4.7: Unsubscribe sem SUPABASE_SERVICE_ROLE_KEY retorna HTTP 503 (status=${noServiceRoleUnsubRes.status})`
   );
+  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  // ---------------------------------------------------------------------------
+  // 5. Tokens Double Opt-In e Isolamento Cruzado (confirm: vs unsubscribe)
+  // ---------------------------------------------------------------------------
+  console.log("\n[TESTE 5] Tokens Double Opt-In (generateSubscribeConfirmToken / verifySubscribeConfirmToken):");
+  const confirmData = generateSubscribeConfirmToken(testEmail);
+  assert(
+    confirmData !== null && confirmData.token.length === 64 && confirmData.expiresAt > Date.now(),
+    "5.1: Token Double Opt-In gerado com 64 chars e expiração futura"
+  );
+  const validConfirmCheck = verifySubscribeConfirmToken(
+    testEmail,
+    confirmData!.token,
+    confirmData!.expiresAt
+  );
+  assert(
+    validConfirmCheck.valid === true && validConfirmCheck.expired === false,
+    "5.2: Token Double Opt-In válido verificado com sucesso"
+  );
+  const tamperedConfirmCheck = verifySubscribeConfirmToken(
+    testEmail,
+    confirmData!.token.slice(0, -1) + (confirmData!.token.endsWith("a") ? "b" : "a"),
+    confirmData!.expiresAt
+  );
+  assert(
+    tamperedConfirmCheck.valid === false && tamperedConfirmCheck.expired === false,
+    "5.3: Token Double Opt-In adulterado rejeitado"
+  );
+  const expiredConfirm = generateSubscribeConfirmToken(testEmail, -10_000);
+  const expiredConfirmCheck = verifySubscribeConfirmToken(
+    testEmail,
+    expiredConfirm!.token,
+    expiredConfirm!.expiresAt
+  );
+  assert(
+    expiredConfirmCheck.valid === false && expiredConfirmCheck.expired === true,
+    "5.4: Token Double Opt-In expirado detectado corretamente"
+  );
+  // Isolamento cruzado: token de unsubscribe NÃO pode validar como token de confirmação
+  const crossCheck = verifySubscribeConfirmToken(testEmail, validToken, confirmData!.expiresAt);
+  assert(
+    crossCheck.valid === false,
+    "5.5: Isolamento cruzado entre token de unsubscribe e token de confirm"
+  );
+
+  // ---------------------------------------------------------------------------
+  // 6. Rotas GET e POST /api/newsletter/confirm
+  // ---------------------------------------------------------------------------
+  console.log("\n[TESTE 6] Rotas GET e POST /api/newsletter/confirm:");
+  const { GET: confirmGetHandler, POST: confirmPostHandler } = await import(
+    "@/app/api/newsletter/confirm/route"
+  );
+
+  const confirmGetRes = await confirmGetHandler(
+    new NextRequest(
+      `https://madebyai.work/api/newsletter/confirm?email=${encodeURIComponent(testEmail)}&token=${confirmData!.token}&exp=${confirmData!.expiresAt}`
+    )
+  );
+  const confirmLoc = confirmGetRes.headers.get("location") || "";
+  assert(
+    confirmGetRes.status === 307 && confirmLoc.startsWith("https://madebyai.work/newsletter/confirm"),
+    `6.1: GET /api/newsletter/confirm redireciona de forma idempotente (location=${confirmLoc})`
+  );
+
+  const confirmPostOk = await confirmPostHandler(
+    new NextRequest("https://madebyai.work/api/newsletter/confirm", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        origin: "https://www.madebyai.work",
+        "cf-connecting-ip": "198.51.100.31",
+      },
+      body: JSON.stringify({
+        email: testEmail,
+        token: confirmData!.token,
+        exp: confirmData!.expiresAt,
+      }),
+    })
+  );
+  assert(confirmPostOk.status === 200, `6.2: POST /api/newsletter/confirm válido aceito (status=${confirmPostOk.status})`);
+
+  const confirmPostExpired = await confirmPostHandler(
+    new NextRequest("https://madebyai.work/api/newsletter/confirm", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        origin: "https://madebyai.work",
+        "cf-connecting-ip": "198.51.100.32",
+      },
+      body: JSON.stringify({
+        email: testEmail,
+        token: expiredConfirm!.token,
+        exp: expiredConfirm!.expiresAt,
+      }),
+    })
+  );
+  assert(confirmPostExpired.status === 410, `6.3: Token expirado retorna HTTP 410 (status=${confirmPostExpired.status})`);
+
+  const confirmPostInvalid = await confirmPostHandler(
+    new NextRequest("https://madebyai.work/api/newsletter/confirm", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        origin: "https://madebyai.work",
+        "cf-connecting-ip": "198.51.100.33",
+      },
+      body: JSON.stringify({
+        email: testEmail,
+        token: "token_falso",
+        exp: confirmData!.expiresAt,
+      }),
+    })
+  );
+  assert(confirmPostInvalid.status === 403, `6.4: Token inválido retorna HTTP 403 (status=${confirmPostInvalid.status})`);
+
+  const confirmPostCsrf = await confirmPostHandler(
+    new NextRequest("https://madebyai.work/api/newsletter/confirm", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        origin: "https://evil.com",
+        "cf-connecting-ip": "198.51.100.34",
+      },
+      body: JSON.stringify({
+        email: testEmail,
+        token: confirmData!.token,
+        exp: confirmData!.expiresAt,
+      }),
+    })
+  );
+  assert(confirmPostCsrf.status === 403, `6.5: CSRF bloqueado com HTTP 403 (status=${confirmPostCsrf.status})`);
+
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock-test.supabase.co";
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon_key_for_test_only";
+  const confirmNoServiceRole = await confirmPostHandler(
+    new NextRequest("https://madebyai.work/api/newsletter/confirm", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        origin: "https://madebyai.work",
+        "cf-connecting-ip": "198.51.100.35",
+      },
+      body: JSON.stringify({
+        email: testEmail,
+        token: confirmData!.token,
+        exp: confirmData!.expiresAt,
+      }),
+    })
+  );
+  assert(
+    confirmNoServiceRole.status === 503,
+    `6.6: Confirm sem SUPABASE_SERVICE_ROLE_KEY retorna HTTP 503 (status=${confirmNoServiceRole.status})`
+  );
+  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  // ---------------------------------------------------------------------------
+  // 7. Subscribe: Reativação Autenticada vs Double Opt-In + Rate Limit por E-mail
+  // ---------------------------------------------------------------------------
+  console.log("\n[TESTE 7] Subscribe: Reativação autenticada, Double Opt-In e Rate Limit por E-mail:");
+  const reactivateRes = await subscribeHandler(
+    new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        origin: "https://madebyai.work",
+        "cf-connecting-ip": "198.51.100.41",
+      },
+      body: JSON.stringify({ email: testEmail, unsubscribeToken: validToken }),
+    })
+  );
+  const reactivateData = await reactivateRes.json();
+  assert(
+    reactivateRes.status === 200 &&
+      reactivateData.success === true &&
+      reactivateData.requiresConfirmation === false,
+    "7.1: Reativação com unsubscribeToken válido retorna requiresConfirmation=false"
+  );
+
+  const badReactivateRes = await subscribeHandler(
+    new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        origin: "https://madebyai.work",
+        "cf-connecting-ip": "198.51.100.42",
+      },
+      body: JSON.stringify({ email: testEmail, unsubscribeToken: "token_falso" }),
+    })
+  );
+  assert(badReactivateRes.status === 403, "7.2: Reativação com unsubscribeToken inválido rejeitada com 403");
+
+  const rlEmail = "ratelimit.check@gmail.com";
+  const rl1 = await subscribeHandler(
+    new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        origin: "https://madebyai.work",
+        "cf-connecting-ip": "198.51.100.43",
+      },
+      body: JSON.stringify({ email: rlEmail }),
+    })
+  );
+  const rl1Data = await rl1.json();
+  assert(
+    rl1.status === 200 && rl1Data.requiresConfirmation === true,
+    "7.3: Inscrição pública retorna requiresConfirmation=true"
+  );
+
+  // ---------------------------------------------------------------------------
+  // 8. Remetente Unificado & Templates Compartilhados
+  // ---------------------------------------------------------------------------
+  console.log("\n[TESTE 8] Remetente Unificado (resolveNewsletterFromAddress) & Templates:");
+  const origEnvFrom = process.env.RESEND_FROM_EMAIL;
+  try {
+    process.env.RESEND_FROM_EMAIL = "Env Sender <env@madebyai.work>";
+    assert(
+      resolveNewsletterFromAddress({
+        sender_name: "Made By AI Games",
+        sender_email: "newsletter@madebyai.work",
+      }) === "Made By AI Games <newsletter@madebyai.work>",
+      "8.1: Prioriza sender_name + sender_email válidos do banco sobre ENV"
+    );
+    assert(
+      resolveNewsletterFromAddress({
+        sender_name: "AIGamePortal",
+        sender_email: "newsletter@aigameportal.com",
+      }) === "Env Sender <env@madebyai.work>",
+      "8.2: Ignora remetente legado AIGamePortal/@aigameportal.com usando RESEND_FROM_EMAIL"
+    );
+    delete process.env.RESEND_FROM_EMAIL;
+    assert(
+      resolveNewsletterFromAddress(null) === "Made By AI Games <newsletter@madebyai.work>",
+      "8.3: Fallback final padronizado para Made By AI Games"
+    );
+  } finally {
+    if (origEnvFrom !== undefined) process.env.RESEND_FROM_EMAIL = origEnvFrom;
+    else delete process.env.RESEND_FROM_EMAIL;
+  }
+
+  const weeklyTpl = buildWeeklyNewsletterTemplate({
+    featuredPost: MOCK_POSTS[0],
+    secondaryPosts: MOCK_POSTS.slice(1, 5),
+    deals: MOCK_AFFILIATE_PRODUCTS.slice(0, 2),
+    subscriberEmail: testEmail,
+    siteUrl: "https://madebyai.work",
+    unsubscribeToken: validToken,
+  });
+  assert(
+    weeklyTpl.html.includes(MOCK_POSTS[0].title) &&
+      weeklyTpl.html.includes("/newsletter/unsubscribe") &&
+      weeklyTpl.text.includes(validToken),
+    "8.4: buildWeeklyNewsletterTemplate compila HTML e texto com matérias e link assinado"
+  );
+
+  const optInTpl = buildDoubleOptInEmailTemplate({
+    subscriberEmail: testEmail,
+    confirmUrl: `https://madebyai.work/newsletter/confirm?email=${encodeURIComponent(testEmail)}`,
+    siteUrl: "https://madebyai.work",
+  });
+  assert(
+    optInTpl.html.includes("Confirmar Minha Inscrição") &&
+      optInTpl.text.toLowerCase().includes("double opt-in"),
+    "8.5: buildDoubleOptInEmailTemplate compila HTML e texto de confirmação"
+  );
+
+  // ---------------------------------------------------------------------------
+  // 9. Correção ZREM no Upstash Redis Rate Limiter
+  // ---------------------------------------------------------------------------
+  console.log("\n[TESTE 9] Hardening Upstash Redis Rate Limiter (ZREM ao exceder limite):");
+  const origFetch = global.fetch;
+  const origUpstashUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const origUpstashToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const pipelineCalls: any[] = [];
+
+  try {
+    process.env.UPSTASH_REDIS_REST_URL = "https://mock-upstash.upstash.io";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "mock_upstash_token";
+
+    global.fetch = (async (_url: any, init?: any) => {
+      const parsedBody = init?.body ? JSON.parse(init.body) : [];
+      pipelineCalls.push(parsedBody);
+      return new Response(
+        JSON.stringify([{ result: 0 }, { result: 3 }, { result: 1 }, { result: 1 }]),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }) as typeof fetch;
+
+    const rlUpstash = await rateLimit(
+      new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
+        headers: { "cf-connecting-ip": "198.51.100.99" },
+      }),
+      { limit: 3, windowSeconds: 60, prefix: "upstash_zrem_test" }
+    );
+    await new Promise((r) => setTimeout(r, 15));
+
+    const hasZremCall = pipelineCalls.some(
+      (commands) => Array.isArray(commands) && commands[0]?.[0] === "ZREM"
+    );
+    assert(
+      rlUpstash.success === false && rlUpstash.isRedis === true && hasZremCall,
+      "9.1: Quando currentCount >= limit no Upstash, rejeita com 429 e dispara ZREM para evitar lockout infinito"
+    );
+  } finally {
+    global.fetch = origFetch;
+    if (origUpstashUrl !== undefined) process.env.UPSTASH_REDIS_REST_URL = origUpstashUrl;
+    else delete process.env.UPSTASH_REDIS_REST_URL;
+    if (origUpstashToken !== undefined) process.env.UPSTASH_REDIS_REST_TOKEN = origUpstashToken;
+    else delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  }
 
   console.log(`\n🎉 AUDITORIA DE NEWSLETTER CONCLUÍDA: ${passed}/${total} TESTES PASSARAM!`);
 }

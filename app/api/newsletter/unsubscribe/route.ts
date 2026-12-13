@@ -12,6 +12,7 @@ import {
 } from "@/lib/utils/security";
 import { rateLimit, createRateLimitResponse } from "@/lib/utils/rate-limit";
 import { logAIFailure, logAISuccess, logAITask } from "@/lib/services/logger";
+import { isMissingColumnError } from "@/lib/services/newsletter-email";
 
 export const dynamic = "force-dynamic";
 
@@ -184,13 +185,27 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { data: updatedRows, error } = await (supabase.from("newsletter_subscribers") as any)
+    const nowIso = new Date().toISOString();
+    let { data: updatedRows, error } = await (supabase.from("newsletter_subscribers") as any)
       .update({
         is_active: false,
-        unsubscribed_at: new Date().toISOString(),
+        unsubscribed_at: nowIso,
+        status: "unsubscribed",
       })
       .eq("email", cleanEmail)
       .select("id");
+
+    if (error && isMissingColumnError(error)) {
+      const fallbackRes = await (supabase.from("newsletter_subscribers") as any)
+        .update({
+          is_active: false,
+          unsubscribed_at: nowIso,
+        })
+        .eq("email", cleanEmail)
+        .select("id");
+      updatedRows = fallbackRes.data;
+      error = fallbackRes.error;
+    }
 
     if (error) {
       console.error("[Newsletter Unsubscribe] Falha ao atualizar assinante no Supabase:", error);

@@ -15,6 +15,7 @@ export function NewsletterBox({ variant = "default", className = "" }: Newslette
   const [honeypot, setHoneypot] = useState("");
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<"idle" | "success" | "error">("idle");
+  const [requiresConfirmation, setRequiresConfirmation] = useState(false);
   const [message, setMessage] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -53,9 +54,10 @@ export function NewsletterBox({ variant = "default", className = "" }: Newslette
 
       if (response.ok && data.success) {
         setStatus("success");
+        setRequiresConfirmation(Boolean(data.requiresConfirmation));
         setMessage(
           data.message ||
-            "🎉 Inscrição confirmada! Você receberá nosso resumo gamer todo domingo."
+            "📩 Quase lá! Enviamos um link de confirmação para o seu e-mail."
         );
         setEmail("");
         setHoneypot("");
@@ -112,7 +114,11 @@ export function NewsletterBox({ variant = "default", className = "" }: Newslette
           <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 space-y-2 animate-fadeIn">
             <div className="flex items-center gap-2 font-bold text-sm">
               <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-500" />
-              <span>Inscrição Realizada com Sucesso!</span>
+              <span>
+                {requiresConfirmation
+                  ? "Confirme seu E-mail!"
+                  : "Inscrição Realizada com Sucesso!"}
+              </span>
             </div>
             <p className="text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
               {message}
@@ -121,6 +127,7 @@ export function NewsletterBox({ variant = "default", className = "" }: Newslette
               type="button"
               onClick={() => {
                 setStatus("idle");
+                setRequiresConfirmation(false);
                 setMessage("");
                 setHoneypot("");
               }}

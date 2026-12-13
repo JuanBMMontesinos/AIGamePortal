@@ -96,6 +96,73 @@ export function verifyUnsubscribeToken(email: string, token: string): boolean {
   return safeConstantTimeCompare(token.trim(), expectedToken);
 }
 
+const DEFAULT_CONFIRM_TTL_MS = 48 * 60 * 60 * 1000;
+
+/**
+ * Gera um token HMAC-SHA256 com expiração (padrão 48h) e separação de domínio (`confirm:`)
+ * para confirmação de posse de e-mail via Double Opt-In.
+ */
+export function generateSubscribeConfirmToken(
+  email: string,
+  ttlMs: number = DEFAULT_CONFIRM_TTL_MS
+): { token: string; expiresAt: number } | null {
+  if (!email || typeof email !== "string") return null;
+  const secret = getUnsubscribeSecret();
+  if (!secret) {
+    console.error("[Security] Geração de token de confirmação abortada: segredo ausente.");
+    return null;
+  }
+
+  const normalized = email.trim().toLowerCase();
+  const safeTtl = Number.isFinite(ttlMs) ? Math.floor(ttlMs) : DEFAULT_CONFIRM_TTL_MS;
+  const expiresAt = Math.floor(Date.now() + safeTtl);
+  const token = crypto
+    .createHmac("sha256", secret)
+    .update(`confirm:${normalized}:${expiresAt}`)
+    .digest("hex");
+
+  return { token, expiresAt };
+}
+
+/**
+ * Valida token HMAC-SHA256 e prazo de expiração para confirmação de inscrição (Double Opt-In).
+ */
+export function verifySubscribeConfirmToken(
+  email: string,
+  token: string,
+  expiresAt: number | string
+): { valid: boolean; expired: boolean } {
+  if (!email || !token || typeof email !== "string" || typeof token !== "string") {
+    return { valid: false, expired: false };
+  }
+
+  const secret = getUnsubscribeSecret();
+  if (!secret) {
+    console.error("[Security] Verificação de token de confirmação abortada: segredo ausente.");
+    return { valid: false, expired: false };
+  }
+
+  const expNum = Number(expiresAt);
+  if (!Number.isFinite(expNum) || !Number.isInteger(expNum) || expNum <= 0) {
+    return { valid: false, expired: false };
+  }
+
+  if (Date.now() > expNum) {
+    return { valid: false, expired: true };
+  }
+
+  const normalized = email.trim().toLowerCase();
+  const expected = crypto
+    .createHmac("sha256", secret)
+    .update(`confirm:${normalized}:${expNum}`)
+    .digest("hex");
+
+  return {
+    valid: safeConstantTimeCompare(token.trim(), expected),
+    expired: false,
+  };
+}
+
 const BLOCKED_TEST_DOMAINS = new Set([
   "example.com",
   "example.org",

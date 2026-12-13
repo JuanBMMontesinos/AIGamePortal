@@ -113,6 +113,12 @@ function checkInMemoryRateLimit(
 // 2. SUPORTE TRANSPARENTE AO UPSTASH REDIS REST (SE CONFIGURADO)
 // ==============================================================================
 
+export function isDistributedRateLimitConfigured(): boolean {
+  const url = (process.env.UPSTASH_REDIS_REST_URL || "").trim();
+  const token = (process.env.UPSTASH_REDIS_REST_TOKEN || "").trim();
+  return Boolean(url && token && url.startsWith("http"));
+}
+
 async function checkUpstashRateLimit(
   key: string,
   limit: number,
@@ -163,6 +169,16 @@ async function checkUpstashRateLimit(
     const currentCount = typeof data?.[1]?.result === "number" ? data[1].result : 0;
 
     if (currentCount >= limit) {
+      // Remove o memberId recém-inserido para evitar que requisições bloqueadas prolonguem a janela (lockout infinito)
+      void fetch(`${url}/pipeline`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify([["ZREM", key, memberId]]),
+      }).catch(() => {});
+
       const reset = now + windowMs;
       return {
         success: false,

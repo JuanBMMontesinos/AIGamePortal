@@ -48,24 +48,24 @@ ON CONFLICT (id) DO NOTHING;
 
 ### 2.2 Diagnóstico de Conexão com o Resend
 - Verifica automaticamente se a variável `RESEND_API_KEY` está configurada no ambiente e se possui o formato oficial (`re_...`).
-- Exibe o e-mail de remetente configurado (`RESEND_FROM_EMAIL`). O domínio verificado no Resend é **`madebyai.work`** (fallback padrão: `Made By AI Games <newsletter@madebyai.work>`); em produção, o valor definido em `RESEND_FROM_EMAIL` nas Environment Variables da Vercel e nos Secrets do GitHub Actions tem precedência sobre o fallback e o registro `newsletter_settings`.
+- Exibe o e-mail de remetente resolvido por `resolveNewsletterFromAddress(settings)`: prioriza `sender_name` e `sender_email` configurados em `newsletter_settings` (quando válidos e não-legados) e aplica fallback para `RESEND_FROM_EMAIL` e `"Made By AI Games <newsletter@madebyai.work>"`.
 
 ### 2.3 Métricas & KPIs em Tempo Real
-- **Assinantes Ativos**: Quantidade de e-mails que receberão a próxima edição.
-- **Assinantes Descadastrados**: Total de usuários que solicitaram opt-out pelo link de descadastro.
-- **Taxa de Retenção & Churn**: Cálculo percentual da retenção da base de inscritos.
+- **Assinantes Ativos (Confirmados)**: Quantidade de e-mails confirmados via Double Opt-In que receberão a próxima edição, acompanhada da contagem de **pendentes de Opt-In**.
+- **Assinantes Descadastrados**: Total de usuários que solicitaram opt-out (`is_active = false` e `unsubscribed_at IS NOT NULL`).
+- **Taxa de Retenção & Churn**: Cálculo percentual entre confirmados e opt-outs reais (sem distorção por cadastros pendentes).
 - **Histórico do Último Disparo**: Data/hora e status da última execução (`success`, `skipped` ou `failed`).
 
 ### 2.4 Sandbox de Disparo de Teste
 - Campo para digitação de um e-mail de teste.
-- Botão *"Disparar Teste"*: Envia um e-mail de homologação exclusivamente para o destinatário informado, incluindo **link real de descadastro assinado com HMAC-SHA256** e cabeçalhos **RFC 8058 (`List-Unsubscribe` / `List-Unsubscribe-Post`)**, permitindo validar o remetente, a entrega no Gmail/Outlook e o fluxo completo de *unsubscribe* **sem precisar ativar o envio geral para toda a base**.
+- Botão *"Disparar Teste"*: Envia a **prévia completa da edição semanal** (Top 5 matérias + ofertas afiliadas + **link real de descadastro assinado com HMAC-SHA256** e cabeçalhos **RFC 8058**) usando o mesmo remetente e template do disparo oficial, **sem precisar ativar o envio geral para toda a base**.
 
 ### 2.5 Gerenciamento da Base de Assinantes
-- Tabela com todos os e-mails capturados pelo portal.
-- Filtros por status: `Todos`, `Ativos`, `Inativos (Descadastrados)`.
+- Tabela com todos os e-mails capturados pelo portal (`Ativo`, `Pendente (Opt-In)` e `Descadastrado`).
+- Filtros por status: `Todos`, `Ativos`, `Pendentes`, `Inativos (Descadastrados)`.
 - Campo de busca instantânea por e-mail.
 - Ações por assinante:
-  - **Desativar / Reativar**: Altera manualmente o campo `is_active`.
+  - **Desativar / Aprovar / Reativar**: Altera manualmente `is_active`, `status` e `confirmed_at` / `unsubscribed_at`.
   - **Excluir**: Remove permanentemente o registro do banco de dados.
 
 ---
@@ -76,7 +76,7 @@ Todos os endpoints exigem autenticação prévia (cookie `admin_session` ou head
 
 | Método | Finalidade | Payload de Exemplo |
 | :--- | :--- | :--- |
-| `GET` | Carrega configurações, KPIs e lista de assinantes | N/A (suporta `?search=...&status=active`) |
+| `GET` | Carrega configurações, KPIs e lista de assinantes | N/A (suporta `?search=...&status=active|pending|inactive`) |
 | `PATCH` | Habilita/Desabilita envio geral ou altera status de assinante | `{ "is_enabled": true }` ou `{ "action": "toggle_subscriber", "id": "...", "is_active": false }` |
 | `POST` | Dispara e-mail de teste no sandbox | `{ "email": "meu-email@teste.com" }` |
 | `DELETE` | Exclui assinante da base | `?id=uuid-do-assinante` |
