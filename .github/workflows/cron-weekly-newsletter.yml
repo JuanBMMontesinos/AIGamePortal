@@ -16,12 +16,9 @@ on:
         required: false
         type: string
         default: ''
-  push:
-    branches:
-      - main
-    paths:
-      - '.github/workflows/cron-weekly-newsletter.yml'
-      - 'scripts/send-weekly-newsletter.ts'
+
+permissions:
+  contents: read
 
 # Evita disparos duplicados concorrentes
 concurrency:

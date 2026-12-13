@@ -166,8 +166,9 @@ npm run newsletter:send
 O workflow [`.github/workflows/cron-weekly-newsletter.yml`](../.github/workflows/cron-weekly-newsletter.yml) é responsável pelo agendamento:
 
 - **Cron**: `0 13 * * 0` (Todo domingo às 13:00 UTC = 10:00 BRT).
+- **Gatilhos e Permissões**: Executa exclusivamente via `schedule` e `workflow_dispatch` (sem `on: push`, evitando envios acidentais em commits na `main`), com `permissions: contents: read`.
 - **Environment**: `environment: Production` (lendo secrets e variables configuradas no Environment `Production` do GitHub).
-- **Disparo Manual**: Ativado via `workflow_dispatch` com opções de marcar `dry_run` e fornecer `test_email`.
+- **Disparo Manual**: Ativado via `workflow_dispatch` com opções de marcar `dry_run` (`default: false`) e fornecer `test_email` (ambos mapeados via `env:` sem interpolação em `run:`).
 - **Salvaguardas no Script (`scripts/send-weekly-newsletter.ts` & `lib/services/newsletter-email.ts`)**:
   - Serviço compartilhado [`lib/services/newsletter-email.ts`](../lib/services/newsletter-email.ts) unificando a busca de conteúdo (`fetchNewsletterEditionContent`), o template semanal (`buildWeeklyNewsletterTemplate`), o e-mail de Double Opt-In (`buildDoubleOptInEmailTemplate`) e a resolução do remetente (`resolveNewsletterFromAddress`), que prioriza `sender_name` e `sender_email` válidos de `newsletter_settings` (ignorando legados `AIGamePortal`/`@aigameportal.com`) com fallback para `RESEND_FROM_EMAIL`.
   - Ordenação de artigos por `views_count DESC` com desempate determinístico por `published_at DESC`.

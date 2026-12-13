@@ -356,6 +356,19 @@ async function runTests() {
         dealsWorkflowYaml.includes("DISCORD_WEBHOOK_FREE_GAMES:"),
       "6.2 cron-discord-deals.yml declara environment: Production, fallbacks vars.* e DISCORD_WEBHOOK_FREE_GAMES"
     );
+    assert(
+      !/^\s*push\s*:/m.test(syncWorkflowYaml) &&
+        !/^\s*push\s*:/m.test(dealsWorkflowYaml) &&
+        /^permissions\s*:\s*\r?\n\s+contents\s*:\s*read\b/m.test(syncWorkflowYaml) &&
+        /^permissions\s*:\s*\r?\n\s+contents\s*:\s*read\b/m.test(dealsWorkflowYaml),
+      "6.3 cron-sync-news.yml e cron-discord-deals.yml removem gatilho push: e aplicam permissions: contents: read"
+    );
+    assert(
+      /dry_run:\s*\r?\n[\s\S]*?default:\s*false\b/.test(dealsWorkflowYaml) &&
+        dealsWorkflowYaml.includes("INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}") &&
+        dealsWorkflowYaml.includes('if [ "$INPUT_DRY_RUN" = "true" ]; then'),
+      "6.4 cron-discord-deals.yml suporta workflow_dispatch.inputs.dry_run (default false) via env INPUT_DRY_RUN sem interpolação em run:"
+    );
 
     // ------------------------------------------------------------------------
     // 7. ALLOWLIST GAMERPOWER (ITEM 4 ADJACENTE)

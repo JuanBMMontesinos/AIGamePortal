@@ -179,9 +179,9 @@ Para garantir que **100% das ofertas exibidas ao leitor levem a um produto espec
 - **`npm run curate:affiliates`** (`tsx scripts/sync-affiliates.ts --curate`):
   1. Pausa automaticamente qualquer link `/s?k=`, título legado `(Edições e Acessórios)` ou ASIN morto (`DEAD_AMAZON_ASINS`), preservando cliques históricos.
   2. Aplica/atualiza o catálogo curado verificado (`CURATED_AMAZON_PRODUCTS`) com URLs `/dp/<ASIN>?tag=aigameportal-20` e imagens oficiais `m.media-amazon.com`.
-- **`npm run sync:affiliates`** (`tsx scripts/sync-affiliates.ts`, executado diariamente via `.github/workflows/cron-sync-affiliates.yml`):
+- **`npm run sync:affiliates`** (`tsx scripts/sync-affiliates.ts`, executado diariamente às 06:00 UTC / 03:00 BRT via `.github/workflows/cron-sync-affiliates.yml`, exclusivamente por `schedule` e `workflow_dispatch` — sem `on: push` — em `environment: Production`, com `permissions: contents: read` e fallbacks `secrets.* || vars.*` para `SUPABASE_URL` e `NEXT_PUBLIC_AMAZON_AFFILIATE_TAG`):
   1. Audita e normaliza tags/URLs `/dp/<ASIN>`, garantindo que parceiros pendentes (`KaBuM!` e `Nuuvem`) e itens fora da regra permaneçam pausados.
-  2. Quando `AMAZON_PAAPI_ACCESS_KEY` e `AMAZON_PAAPI_SECRET_KEY` estiverem configurados, consulta a API oficial **Amazon PA-API 5.0 (`GetItems`)** com assinatura AWS SigV4 para verificar `Availability.Type === "Now"`, pausando automaticamente itens sem estoque e atualizando preço/imagem sem risco de bloqueio por CAPTCHA.
+  2. Quando `AMAZON_PAAPI_ACCESS_KEY` e `AMAZON_PAAPI_SECRET_KEY` estiverem configurados em `secrets.*`, consulta a API oficial **Amazon PA-API 5.0 (`GetItems`)** com assinatura AWS SigV4 para verificar `Availability.Type === "Now"`, pausando automaticamente itens sem estoque e atualizando preço/imagem sem risco de bloqueio por CAPTCHA.
 
 ### 7.4 Portal Administrativo Visual (`/admin/afiliados`)
 - Filtro padrão **"Curados Ativos (/dp/)"** separando o catálogo ativo dos registros legados pausados.

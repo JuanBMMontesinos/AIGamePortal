@@ -250,19 +250,26 @@ A prática recomendada pelo GitHub Security Lab consiste em **nunca interpolar v
 
 ### 2.3 Auditoria dos Demais Workflows
 
-Auditoria completa realizada em todos os workflows em `.github/workflows/`:
+Auditoria completa realizada em todos os 4 workflows em `.github/workflows/`:
 
-| Workflow | Arquivo | Inputs Externos | Interpolação no `run:` | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| **Weekly Newsletter** | `cron-weekly-newsletter.yml` | Sim (`dry_run`, `test_email`) | ❌ Eliminada (Mapeado em `env:` com regex) | 🟢 **BLINDADO** (`environment: Production`) |
-| **Sync News (Cron)** | `cron-sync-news.yml` | Não (Apenas cron, secrets e vars) | Nenhuma | 🟢 **CONFORME** (`environment: Production`) |
-| **Discord Deals (Cron)** | `cron-discord-deals.yml` | Não (Apenas cron, secrets e vars) | Nenhuma | 🟢 **CONFORME** (`environment: Production`) |
+| Workflow | Arquivo | Inputs Externos | Interpolação no `run:` | Gatilhos & Permissões | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Weekly Newsletter** | `cron-weekly-newsletter.yml` | Sim (`dry_run`, `test_email`) | ❌ Eliminada (Mapeado em `env:` com regex) | `schedule` + `workflow_dispatch`, `contents: read` | 🟢 **BLINDADO** (`environment: Production`) |
+| **Sync News (Cron)** | `cron-sync-news.yml` | Não (Apenas cron, secrets e vars) | Nenhuma | `schedule` + `workflow_dispatch`, `contents: read` | 🟢 **CONFORME** (`environment: Production`) |
+| **Discord Deals (Cron)** | `cron-discord-deals.yml` | Sim (`dry_run`, padrão `false`) | ❌ Eliminada (Mapeado em `env: INPUT_DRY_RUN`) | `schedule` + `workflow_dispatch`, `contents: read` | 🟢 **BLINDADO** (`environment: Production`) |
+| **Sync Affiliates (Cron)** | `cron-sync-affiliates.yml` | Não (Apenas cron, secrets e vars) | Nenhuma | `schedule` + `workflow_dispatch`, `contents: read` | 🟢 **CONFORME** (`environment: Production`) |
+
+### 2.4 Hardening de Gatilhos (Remoção de `on: push`) e Least-Privilege
+
+- **Remoção de `on: push` em produção**: Nenhum dos 4 workflows de automação (`cron-*.yml`) possui gatilho `push` ou `pull_request`. Isso impede que commits administrativos, merges ou ajustes de código na `main` disparem e-mails, alertas no Discord/Telegram, publicação de notícias ou auditorias de afiliados fora da janela de agendamento.
+- **Execução exclusiva**: Os 4 pipelines rodam estritamente nos horários programados (`schedule`) ou quando acionados manualmente (`workflow_dispatch`, com opção `dry_run` tanto na newsletter quanto no rastreador de jogos grátis do Discord).
+- **Menor Privilégio e Isolamento**: Todos os 4 workflows declaram explicitamente `permissions: contents: read` no nível raiz e `environment: Production` no job.
 
 ---
 
 ## 3. Matriz de Testes Automatizados da Fase 3
 
-A suíte em [`scratch/test-phase3-security.ts`](../../scratch/test-phase3-security.ts) executa 78 verificações de segurança automatizadas:
+A suíte em [`scratch/test-phase3-security.ts`](../../scratch/test-phase3-security.ts) executa 115 verificações de segurança automatizadas:
 
 ```text
 ====================================================================
@@ -276,15 +283,15 @@ A suíte em [`scratch/test-phase3-security.ts`](../../scratch/test-phase3-securi
   ✅ [PASS] 20 vetores SSRF e bypasses bloqueados (IMDS, Loopback, RFC 1918, CGNAT, etc.)
 
 📌 [3/5] Testando Defesa em Profundidade em isValidImageUrl()...
-  ✅ [PASS] 6 cenários validados (Formatos, protocolos, áudio, SVG, host unapproved)
+  ✅ [PASS] 9 cenários validados (Formatos, protocolos, áudio, SVG, Cloudflare Challenge)
 
 📌 [4/5] Auditando next.config.ts e Workflows de CI/CD...
-  ✅ [PASS] 29 verificações estáticas (ausência de **, mapeamento env: em workflows)
+  ✅ [PASS] 64 verificações estáticas (ausência de **, remoção de on: push, permissions: contents: read, environment: Production e env: em workflows)
 
 📌 [5/5] Validando Compatibilidade com Imagens Existentes no Banco...
-  ✅ [PASS] Todas as 135 imagens de notícias ativas no Supabase permanecem 100% compatíveis!
+  ℹ️ Supabase não configurado no ambiente local; ignorando checagem remota (valida todas as imagens ativas quando credenciais estão presentes).
 
 ====================================================================
-📊 RESULTADO FINAL DA FASE 3: 78 Passaram, 0 Falharam
+📊 RESULTADO FINAL DA FASE 3: 115 Passaram, 0 Falharam
 ====================================================================
 ```

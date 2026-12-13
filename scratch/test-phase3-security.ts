@@ -199,22 +199,69 @@ async function runPhase3Tests() {
     `next.config.ts contém ${remotePatternsCount} entradas em remotePatterns (conforme com limite de 50 do Next.js 15)`
   );
 
-  // Auditoria do Workflow de Newsletter (Expression Injection)
-  const newsletterWorkflowPath = path.resolve(".github/workflows/cron-weekly-newsletter.yml");
-  const newsletterWorkflowContent = fs.readFileSync(newsletterWorkflowPath, "utf8");
+  // Auditoria completa dos Workflows de Cron (Expression Injection, Gatilhos & Least-Privilege)
+  function hasDirectInputInterpolationInRun(yamlContent: string): boolean {
+    const lines = yamlContent.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (/^\s*(?:-\s+)?run:\s*[|>][-+]?\s*$/.test(line)) {
+        const baseIndent = line.indexOf("run:");
+        for (let j = i + 1; j < lines.length; j++) {
+          const subLine = lines[j];
+          if (subLine.trim() === "") continue;
+          const subIndent = (subLine.match(/^(\s*)/)?.[1] || "").length;
+          if (subIndent <= baseIndent) break;
+          if (/\$\{\{\s*github\.event\.inputs/i.test(subLine)) {
+            return true;
+          }
+        }
+        continue;
+      }
 
-  // Regex para detectar interpolação direta ${{ github.event.inputs... }} dentro de blocos de execução
-  const runBlocks = newsletterWorkflowContent.match(/run:\s*\|([\s\S]*?)(?=\n\s*[a-zA-Z0-9_-]+:|$)/g) || [];
-  let foundDirectInterpolation = false;
-  for (const runBlock of runBlocks) {
-    if (/\$\{\{\s*github\.event\.inputs/i.test(runBlock)) {
-      foundDirectInterpolation = true;
+      const singleLineMatch = line.match(/^\s*(?:-\s+)?run:\s*(.+)$/);
+      if (singleLineMatch && /\$\{\{\s*github\.event\.inputs/i.test(singleLineMatch[1])) {
+        return true;
+      }
     }
+    return false;
   }
-  assert(
-    !foundDirectInterpolation,
-    "cron-weekly-newsletter.yml NÃO possui interpolação direta ${{ github.event.inputs }} dentro de run: |"
-  );
+
+  const cronWorkflowFiles = [
+    "cron-weekly-newsletter.yml",
+    "cron-sync-news.yml",
+    "cron-discord-deals.yml",
+    "cron-sync-affiliates.yml",
+  ] as const;
+
+  const workflowContents: Record<string, string> = {};
+  for (const fileName of cronWorkflowFiles) {
+    const wfPath = path.resolve(".github/workflows", fileName);
+    const content = fs.readFileSync(wfPath, "utf8");
+    workflowContents[fileName] = content;
+
+    assert(
+      !hasDirectInputInterpolationInRun(content),
+      `${fileName} NÃO possui interpolação direta \${{ github.event.inputs }} dentro de blocos run:`
+    );
+    assert(
+      !/^\s*(push|pull_request|pull_request_target)\s*:/m.test(content),
+      `${fileName} NÃO possui gatilho automático on: push ou pull_request`
+    );
+    assert(
+      /^\s*schedule\s*:/m.test(content) && /^\s*workflow_dispatch\s*:/m.test(content),
+      `${fileName} restringe gatilhos exclusivamente a schedule e workflow_dispatch`
+    );
+    assert(
+      /^permissions\s*:\s*\r?\n\s+contents\s*:\s*read\b/m.test(content),
+      `${fileName} aplica princípio do menor privilégio (permissions: contents: read)`
+    );
+    assert(
+      /^\s+environment\s*:\s*Production\b/m.test(content),
+      `${fileName} executa isolado no environment: Production`
+    );
+  }
+
+  const newsletterWorkflowContent = workflowContents["cron-weekly-newsletter.yml"];
   assert(
     newsletterWorkflowContent.includes("INPUT_TEST_EMAIL: ${{ github.event.inputs.test_email }}"),
     "cron-weekly-newsletter.yml mapeia test_email para variável de ambiente INPUT_TEST_EMAIL"
@@ -228,17 +275,31 @@ async function runPhase3Tests() {
     "cron-weekly-newsletter.yml contém validação estrita de formato de e-mail"
   );
 
-  // Auditoria dos outros workflows
-  const syncNewsWorkflow = fs.readFileSync(path.resolve(".github/workflows/cron-sync-news.yml"), "utf8");
+  const discordDealsWorkflow = workflowContents["cron-discord-deals.yml"];
   assert(
-    !syncNewsWorkflow.includes("${{ github.event.inputs"),
-    "cron-sync-news.yml não contém interpolação direta de inputs"
+    discordDealsWorkflow.includes("INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}"),
+    "cron-discord-deals.yml mapeia dry_run para variável de ambiente INPUT_DRY_RUN"
+  );
+  assert(
+    /dry_run:\s*\r?\n[\s\S]*?default:\s*false\b/.test(discordDealsWorkflow),
+    "cron-discord-deals.yml declara input booleano dry_run com default: false em workflow_dispatch"
   );
 
-  const discordDealsWorkflow = fs.readFileSync(path.resolve(".github/workflows/cron-discord-deals.yml"), "utf8");
+  const syncNewsWorkflow = workflowContents["cron-sync-news.yml"];
   assert(
-    !discordDealsWorkflow.includes("${{ github.event.inputs"),
-    "cron-discord-deals.yml não contém interpolação direta de inputs"
+    !syncNewsWorkflow.includes("${{ github.event.inputs"),
+    "cron-sync-news.yml não contém interpolação de inputs externos"
+  );
+
+  const syncAffiliatesWorkflow = workflowContents["cron-sync-affiliates.yml"];
+  assert(
+    !syncAffiliatesWorkflow.includes("${{ github.event.inputs"),
+    "cron-sync-affiliates.yml não contém interpolação de inputs externos"
+  );
+  assert(
+    syncAffiliatesWorkflow.includes("vars.SUPABASE_URL") &&
+      syncAffiliatesWorkflow.includes("vars.NEXT_PUBLIC_AMAZON_AFFILIATE_TAG"),
+    "cron-sync-affiliates.yml declara fallbacks vars.SUPABASE_URL e vars.NEXT_PUBLIC_AMAZON_AFFILIATE_TAG"
   );
 
   // ----------------------------------------------------------------------------

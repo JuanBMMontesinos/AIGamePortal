@@ -151,13 +151,13 @@ npm run deals:discord
 ## 8. Agendamento no GitHub Actions
 
 - **Jogos Grátis (`.github/workflows/cron-discord-deals.yml`)**:
-  - **Environment & Secrets**: Executa no `environment: Production`, recebendo `DISCORD_WEBHOOK_FREE_GAMES`, `SUPABASE_SERVICE_ROLE_KEY` de `secrets.*` e `SUPABASE_URL` / `NEXT_PUBLIC_SITE_URL` com fallback `secrets.* || vars.*`.
-  - **Frequência**: A cada 2 horas (`0 */2 * * *`).
-  - **Disparo Manual**: Suporte ao botão `Run workflow` na interface do GitHub Actions (`workflow_dispatch`).
+  - **Environment & Permissões**: Executa no `environment: Production` com `permissions: contents: read`, recebendo `DISCORD_WEBHOOK_FREE_GAMES`, `SUPABASE_SERVICE_ROLE_KEY` de `secrets.*` e `SUPABASE_URL` / `NEXT_PUBLIC_SITE_URL` com fallback `secrets.* || vars.*`.
+  - **Gatilhos**: Exclusivamente via `schedule` (a cada 2 horas, `0 */2 * * *`) e `workflow_dispatch` (sem `on: push`, evitando disparos automáticos ao commitar na `main`).
+  - **Disparo Manual (`workflow_dispatch`)**: Suporte ao botão `Run workflow` na interface do GitHub Actions com opção booleana `dry_run` (`default: false`), mapeada de forma segura via `env: INPUT_DRY_RUN` para acionar `--dry-run` sem enviar alertas reais ao Discord.
   - **Prevenção de Colisão**: Concorrência configurada para impedir duas execuções simultâneas.
 - **Breaking News (`.github/workflows/cron-sync-news.yml`)**:
-  - **Environment & Secrets**: Executa no `environment: Production`, recebendo `DISCORD_WEBHOOK_NEWS` (fallback caso `discord_settings.news_webhook_url` não esteja definido no banco) e `TELEGRAM_*` com fallback `secrets.* || vars.*`.
-  - **Frequência**: A cada 4 horas (`0 */4 * * *`), integrado ao pipeline `scripts/sync-news.ts`.
+  - **Environment & Permissões**: Executa no `environment: Production` com `permissions: contents: read`, recebendo `DISCORD_WEBHOOK_NEWS` (fallback caso `discord_settings.news_webhook_url` não esteja definido no banco) e `TELEGRAM_*` com fallback `secrets.* || vars.*`.
+  - **Gatilhos & Frequência**: Exclusivamente via `schedule` (a cada 4 horas, `0 */4 * * *`) e `workflow_dispatch` (sem `on: push`), integrado ao pipeline `scripts/sync-news.ts`.
   - **Telemetria**: Atualiza `last_news_dispatched_at`, `last_news_dispatch_status` e `last_news_dispatch_log` em `public.discord_settings` e registra eventos em `ai_system_logs`.
 
 ---
