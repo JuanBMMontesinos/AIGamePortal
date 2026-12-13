@@ -33,13 +33,14 @@ import {
   formatExpiryDate,
 } from "../lib/services/discord-notifier";
 import { logAITask, logAISuccess, logAIFailure } from "../lib/services/logger";
+import { resolveDiscordWebhookUrl } from "../lib/data/discord-admin";
 
 // ==============================================================================
 // CONFIGURAÇÕES & VARIÁVEIS DE AMBIENTE
 // ==============================================================================
 
 const GAMERPOWER_API_URL = "https://www.gamerpower.com/api/giveaways?type=game";
-const DISCORD_WEBHOOK_URL = process.env.DISCORD_WEBHOOK_FREE_GAMES || "";
+const ENV_DISCORD_WEBHOOK_URL = process.env.DISCORD_WEBHOOK_FREE_GAMES || "";
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 const LOCAL_HISTORY_PATH = path.resolve(process.cwd(), "scratch", "free_games_history.json");
@@ -174,19 +175,29 @@ async function markDealAsPosted(deal: FreeGameDeal): Promise<void> {
 
 /**
  * Verifica se os envios de jogos grátis estão autorizados no painel administrativo (/admin/discord)
+ * e resolve o webhook ativo seguindo a precedência Opção A (Banco > ENV).
  */
-async function checkDealsEnabled(): Promise<{ isEnabled: boolean; reason: string | null }> {
+async function checkDealsEnabled(): Promise<{
+  isEnabled: boolean;
+  reason: string | null;
+  webhookUrl: string | null;
+  webhookSource: "database" | "env" | "none";
+}> {
+  const envFallbackUrl = resolveDiscordWebhookUrl(null, ENV_DISCORD_WEBHOOK_URL);
+
   if (!supabase) {
     return {
       isEnabled: false,
       reason: "Supabase não conectado (padrão de segurança: desabilitado).",
+      webhookUrl: envFallbackUrl,
+      webhookSource: envFallbackUrl ? "env" : "none",
     };
   }
 
   try {
     const { data, error } = await supabase
       .from("discord_settings")
-      .select("is_deals_enabled, deals_disabled_reason")
+      .select("is_deals_enabled, deals_disabled_reason, deals_webhook_url")
       .eq("id", "default")
       .maybeSingle();
 
@@ -194,18 +205,27 @@ async function checkDealsEnabled(): Promise<{ isEnabled: boolean; reason: string
       return {
         isEnabled: false,
         reason: "Configuração discord_settings não encontrada (padrão de segurança: desabilitado).",
+        webhookUrl: envFallbackUrl,
+        webhookSource: envFallbackUrl ? "env" : "none",
       };
     }
 
     const row = data as any;
+    const dbWebhook = resolveDiscordWebhookUrl(row.deals_webhook_url, null);
+    const activeWebhookUrl = resolveDiscordWebhookUrl(row.deals_webhook_url, ENV_DISCORD_WEBHOOK_URL);
+
     return {
       isEnabled: row.is_deals_enabled === true,
       reason: row.deals_disabled_reason || "Envios de jogos grátis desabilitados no painel /admin/discord",
+      webhookUrl: activeWebhookUrl,
+      webhookSource: dbWebhook ? "database" : activeWebhookUrl ? "env" : "none",
     };
   } catch (err: any) {
     return {
       isEnabled: false,
       reason: err?.message || "Erro ao consultar configurações do Discord.",
+      webhookUrl: envFallbackUrl,
+      webhookSource: envFallbackUrl ? "env" : "none",
     };
   }
 }
@@ -316,13 +336,20 @@ async function runDiscordDealsBot() {
   console.log(`⏱️ Início da execução: ${new Date().toISOString()}`);
   console.log(`🧪 Modo Dry-Run: ${isDryRun ? "ATIVADO (Sem envios reais)" : "DESATIVADO"}`);
   console.log(`🎯 Limite por ciclo: ${maxDealsPerRun} ofertas`);
+  // 0. Verifica se o envio está autorizado no painel administrativo (/admin/discord)
+  const { isEnabled, reason, webhookUrl: activeWebhookUrl, webhookSource } = await checkDealsEnabled();
+  const webhookLabel =
+    webhookSource === "database"
+      ? "CONFIGURADO (Override Supabase DB)"
+      : webhookSource === "env"
+      ? "CONFIGURADO (Variável de Ambiente)"
+      : "AUSENTE (dry-run recomendado)";
+
   console.log(`💾 Persistência Supabase: ${supabase ? "CONECTADO" : "FALLBACK LOCAL"}`);
-  console.log(`📢 Webhook Alvo: ${DISCORD_WEBHOOK_URL ? "CONFIGURADO" : "AUSENTE (dry-run recomendado)"}`);
+  console.log(`📢 Webhook Alvo: ${webhookLabel}`);
   console.log("--------------------------------------------------------------------\n");
 
-  // 0. Verifica se o envio está autorizado no painel administrativo (/admin/discord)
   console.log("🔒 [0/2] Verificando autorização de envio no painel administrativo...");
-  const { isEnabled, reason } = await checkDealsEnabled();
 
   if (!isEnabled) {
     if (isDryRun || isForce) {
@@ -391,14 +418,14 @@ async function runDiscordDealsBot() {
     }
 
     // 3. Envio real para o Webhook do Discord
-    if (!DISCORD_WEBHOOK_URL) {
-      console.warn(`   ⚠️ DISCORD_WEBHOOK_FREE_GAMES não configurado. Impossível enviar.`);
+    if (!activeWebhookUrl) {
+      console.warn(`   ⚠️ Webhook de jogos grátis não configurado (nem em discord_settings.deals_webhook_url nem em DISCORD_WEBHOOK_FREE_GAMES). Impossível enviar.`);
       totalErrors++;
       continue;
     }
 
     try {
-      const sendResult = await sendDiscordFreeGameAlert(deal, DISCORD_WEBHOOK_URL);
+      const sendResult = await sendDiscordFreeGameAlert(deal, activeWebhookUrl);
 
       if (sendResult.success) {
         await markDealAsPosted(deal);

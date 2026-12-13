@@ -8,7 +8,8 @@
  * Garante segurança com padrão desabilitado e consultas paginadas de histórico.
  */
 
-import { createServerClient, createAdminClient, isSupabaseConfigured, isServiceRoleConfigured } from "@/lib/supabase/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createServerClient, createAdminClient } from "@/lib/supabase/server";
 import { DiscordSettings, FreeGameHistory } from "@/types/database";
 
 export interface DiscordAdminKPIs {
@@ -47,6 +48,47 @@ export const DEFAULT_DISCORD_SETTINGS: DiscordSettings = {
   updated_at: new Date().toISOString(),
 };
 
+const DISCORD_WEBHOOK_REGEX =
+  /^https:\/\/discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+(?:\?.*)?$/i;
+
+/**
+ * Valida se uma URL de Webhook do Discord é autêntica e não é placeholder/mascarada.
+ */
+export function isValidDiscordWebhookUrl(url?: string | null): boolean {
+  if (!url || typeof url !== "string") return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (
+    trimmed.includes("...") ||
+    trimmed.includes("***") ||
+    trimmed.includes("example_webhook_url")
+  ) {
+    return false;
+  }
+  return DISCORD_WEBHOOK_REGEX.test(trimmed);
+}
+
+/**
+ * Resolve o webhook ativo seguindo a precedência Opção A (Banco > Variável de Ambiente).
+ * Ignora valores vazios ou placeholders de exemplo.
+ */
+export function resolveDiscordWebhookUrl(
+  dbUrl?: string | null,
+  envUrl?: string | null
+): string | null {
+  const cleanDb = typeof dbUrl === "string" ? dbUrl.trim() : "";
+  if (cleanDb && !cleanDb.includes("example_webhook_url")) {
+    return cleanDb;
+  }
+
+  const cleanEnv = typeof envUrl === "string" ? envUrl.trim() : "";
+  if (cleanEnv && !cleanEnv.includes("example_webhook_url")) {
+    return cleanEnv;
+  }
+
+  return null;
+}
+
 /**
  * Mascara uma URL de Webhook do Discord para exibição segura na interface
  */
@@ -78,10 +120,6 @@ export function maskDiscordWebhookUrl(url?: string | null): string | null {
  * Carrega as configurações globais do Discord (sempre garantindo false caso não haja registro)
  */
 export async function getDiscordSettingsAdmin(): Promise<DiscordSettings> {
-  if (!isSupabaseConfigured) {
-    return { ...DEFAULT_DISCORD_SETTINGS };
-  }
-
   try {
     const supabase = createAdminClient() || createServerClient();
     if (!supabase) return { ...DEFAULT_DISCORD_SETTINGS };
@@ -109,20 +147,18 @@ export async function getDiscordSettingsAdmin(): Promise<DiscordSettings> {
 export async function updateDiscordSettingsAdmin(
   payload: Partial<DiscordSettings>
 ): Promise<{ success: boolean; settings?: DiscordSettings; error?: string }> {
-  if (!isSupabaseConfigured) {
-    return {
-      success: true,
-      settings: {
-        ...DEFAULT_DISCORD_SETTINGS,
-        ...payload,
-        updated_at: new Date().toISOString(),
-      },
-    };
-  }
-
   try {
     const supabase = createAdminClient() || createServerClient();
-    if (!supabase) return { success: false, error: "Cliente Supabase indisponível." };
+    if (!supabase) {
+      return {
+        success: true,
+        settings: {
+          ...DEFAULT_DISCORD_SETTINGS,
+          ...payload,
+          updated_at: new Date().toISOString(),
+        },
+      };
+    }
 
     const updateData = {
       ...payload,
@@ -146,44 +182,63 @@ export async function updateDiscordSettingsAdmin(
 }
 
 /**
+ * Registra telemetria de disparo de Breaking News na tabela public.discord_settings
+ */
+export async function recordDiscordNewsDispatchTelemetry(
+  status: "idle" | "success" | "failed" | "skipped",
+  log: string,
+  clientOverride?: SupabaseClient<any> | null
+): Promise<void> {
+  try {
+    const supabase = clientOverride || createAdminClient() || createServerClient();
+    if (!supabase) return;
+
+    await (supabase.from("discord_settings") as any).upsert({
+      id: "default",
+      last_news_dispatched_at: new Date().toISOString(),
+      last_news_dispatch_status: status,
+      last_news_dispatch_log: log.slice(0, 1000),
+      updated_at: new Date().toISOString(),
+    });
+  } catch (err: any) {
+    console.warn(`[Discord Admin] Falha ao atualizar telemetria de Breaking News: ${err?.message || err}`);
+  }
+}
+
+/**
  * Consolida métricas, status de webhooks e indicadores de saúde para o dashboard
  */
 export async function getDiscordKPIsAdmin(): Promise<DiscordAdminKPIs> {
   const settings = await getDiscordSettingsAdmin();
 
-  // Verifica URLs nos arquivos de ambiente ou em banco
-  const envDealsUrl = process.env.DISCORD_WEBHOOK_FREE_GAMES || settings.deals_webhook_url;
-  const envNewsUrl = process.env.DISCORD_WEBHOOK_NEWS || settings.news_webhook_url;
-
-  const isDealsWebhookConfigured = Boolean(
-    envDealsUrl &&
-      envDealsUrl.startsWith("https://discord") &&
-      !envDealsUrl.includes("example_webhook_url")
+  // Precedência Opção A: Override no banco (discord_settings) tem prioridade sobre .env
+  const activeDealsUrl = resolveDiscordWebhookUrl(
+    settings.deals_webhook_url,
+    process.env.DISCORD_WEBHOOK_FREE_GAMES
+  );
+  const activeNewsUrl = resolveDiscordWebhookUrl(
+    settings.news_webhook_url,
+    process.env.DISCORD_WEBHOOK_NEWS
   );
 
-  const isNewsWebhookConfigured = Boolean(
-    envNewsUrl &&
-      envNewsUrl.startsWith("https://discord") &&
-      !envNewsUrl.includes("example_webhook_url")
-  );
+  const isDealsWebhookConfigured = isValidDiscordWebhookUrl(activeDealsUrl);
+  const isNewsWebhookConfigured = isValidDiscordWebhookUrl(activeNewsUrl);
 
   let totalFreeGamesPosted = 0;
 
-  if (isSupabaseConfigured) {
-    try {
-      const supabase = createAdminClient() || createServerClient();
-      if (supabase) {
-        const { count, error } = await supabase
-          .from("free_games_history")
-          .select("*", { count: "exact", head: true });
+  try {
+    const supabase = createAdminClient() || createServerClient();
+    if (supabase) {
+      const { count, error } = await supabase
+        .from("free_games_history")
+        .select("*", { count: "exact", head: true });
 
-        if (!error && typeof count === "number") {
-          totalFreeGamesPosted = count;
-        }
+      if (!error && typeof count === "number") {
+        totalFreeGamesPosted = count;
       }
-    } catch {
-      // Fallback gracioso
     }
+  } catch {
+    // Fallback gracioso
   }
 
   return {
@@ -193,8 +248,8 @@ export async function getDiscordKPIsAdmin(): Promise<DiscordAdminKPIs> {
     newsDisabledReason: settings.news_disabled_reason,
     isDealsWebhookConfigured,
     isNewsWebhookConfigured,
-    dealsWebhookMasked: maskDiscordWebhookUrl(envDealsUrl),
-    newsWebhookMasked: maskDiscordWebhookUrl(envNewsUrl),
+    dealsWebhookMasked: maskDiscordWebhookUrl(activeDealsUrl),
+    newsWebhookMasked: maskDiscordWebhookUrl(activeNewsUrl),
     totalFreeGamesPosted,
     lastDealsDispatchedAt: settings.last_deals_dispatched_at,
     lastDealsDispatchStatus: settings.last_deals_dispatch_status,
@@ -221,10 +276,6 @@ export async function getDiscordDealsHistoryAdmin(options?: {
   const limit = options?.limit || 15;
   const page = Math.max(1, options?.page || 1);
   const offset = (page - 1) * limit;
-
-  if (!isSupabaseConfigured) {
-    return { items: [], total: 0, page: 1, totalPages: 1 };
-  }
 
   try {
     const supabase = createAdminClient() || createServerClient();

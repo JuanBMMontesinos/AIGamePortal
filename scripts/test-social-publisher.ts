@@ -580,7 +580,7 @@ async function run() {
 
   console.log("\n1. Verificando Variáveis de Ambiente:");
   console.log(`   - TELEGRAM_BOT_TOKEN: ${process.env.TELEGRAM_BOT_TOKEN ? "✅ Configurado" : "❌ Ausente"}`);
-  console.log(`   - TELEGRAM_CHAT_ID: ${process.env.TELEGRAM_CHAT_ID ? "✅ Configurado" : "❌ Ausente"}`);
+  console.log(`   - TELEGRAM_CHAT_ID / TELEGRAM_CHANNEL_ID: ${(process.env.TELEGRAM_CHAT_ID || process.env.TELEGRAM_CHANNEL_ID) ? "✅ Configurado" : "❌ Ausente"}`);
   console.log(`   - TWITTER_API_KEY: ${process.env.TWITTER_API_KEY ? "✅ Configurado" : "❌ Ausente"}`);
   console.log(`   - TWITTER_API_SECRET: ${process.env.TWITTER_API_SECRET ? "✅ Configurado" : "❌ Ausente"}`);
   console.log(`   - TWITTER_ACCESS_TOKEN: ${process.env.TWITTER_ACCESS_TOKEN ? "✅ Configurado" : "❌ Ausente"}`);

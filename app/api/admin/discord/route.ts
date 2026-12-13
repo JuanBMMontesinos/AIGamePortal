@@ -6,6 +6,9 @@ import {
   getDiscordKPIsAdmin,
   getDiscordDealsHistoryAdmin,
   maskDiscordWebhookUrl,
+  isValidDiscordWebhookUrl,
+  resolveDiscordWebhookUrl,
+  recordDiscordNewsDispatchTelemetry,
 } from "@/lib/data/discord-admin";
 import {
   sendDiscordFreeGameAlert,
@@ -80,10 +83,32 @@ export async function PATCH(request: NextRequest) {
       payload.deals_disabled_reason = deals_disabled_reason.trim();
     if (typeof news_disabled_reason === "string")
       payload.news_disabled_reason = news_disabled_reason.trim();
-    if (typeof deals_webhook_url === "string")
-      payload.deals_webhook_url = deals_webhook_url.trim() || null;
-    if (typeof news_webhook_url === "string")
-      payload.news_webhook_url = news_webhook_url.trim() || null;
+    if (typeof deals_webhook_url === "string") {
+      const trimmedDeals = deals_webhook_url.trim();
+      if (!trimmedDeals) {
+        payload.deals_webhook_url = null;
+      } else if (!isValidDiscordWebhookUrl(trimmedDeals)) {
+        return NextResponse.json(
+          { error: "URL de webhook de jogos grátis inválida ou mascarada. Informe uma URL completa do Discord." },
+          { status: 400 }
+        );
+      } else {
+        payload.deals_webhook_url = trimmedDeals;
+      }
+    }
+    if (typeof news_webhook_url === "string") {
+      const trimmedNews = news_webhook_url.trim();
+      if (!trimmedNews) {
+        payload.news_webhook_url = null;
+      } else if (!isValidDiscordWebhookUrl(trimmedNews)) {
+        return NextResponse.json(
+          { error: "URL de webhook de Breaking News inválida ou mascarada. Informe uma URL completa do Discord." },
+          { status: 400 }
+        );
+      } else {
+        payload.news_webhook_url = trimmedNews;
+      }
+    }
 
     const result = await updateDiscordSettingsAdmin(payload);
     if (!result.success) {
@@ -140,13 +165,25 @@ export async function POST(request: NextRequest) {
 
     // 1. Teste de Alerta de Jogo Grátis
     if (action === "test_deal") {
+      const bodyWebhook = typeof body?.webhook_url === "string" ? body.webhook_url.trim() : "";
+      if (bodyWebhook && !isValidDiscordWebhookUrl(bodyWebhook)) {
+        return NextResponse.json(
+          { error: "Webhook URL de teste de jogos grátis inválida ou mascarada." },
+          { status: 400 }
+        );
+      }
+
+      const settings = bodyWebhook ? null : await getDiscordSettingsAdmin();
       const targetWebhook =
-        body?.webhook_url ||
-        process.env.DISCORD_WEBHOOK_FREE_GAMES;
+        bodyWebhook ||
+        resolveDiscordWebhookUrl(settings?.deals_webhook_url, process.env.DISCORD_WEBHOOK_FREE_GAMES);
 
       if (!targetWebhook) {
         return NextResponse.json(
-          { error: "Webhook de jogos grátis não configurado no .env.local nem informado no corpo." },
+          {
+            error:
+              "Webhook de jogos grátis não configurado em discord_settings (deals_webhook_url), em DISCORD_WEBHOOK_FREE_GAMES nem informado no corpo.",
+          },
           { status: 400 }
         );
       }
@@ -181,13 +218,25 @@ export async function POST(request: NextRequest) {
 
     // 2. Teste de Alerta de Breaking News
     if (action === "test_news") {
+      const bodyWebhook = typeof body?.webhook_url === "string" ? body.webhook_url.trim() : "";
+      if (bodyWebhook && !isValidDiscordWebhookUrl(bodyWebhook)) {
+        return NextResponse.json(
+          { error: "Webhook URL de teste de Breaking News inválida ou mascarada." },
+          { status: 400 }
+        );
+      }
+
+      const settings = bodyWebhook ? null : await getDiscordSettingsAdmin();
       const targetWebhook =
-        body?.webhook_url ||
-        process.env.DISCORD_WEBHOOK_NEWS;
+        bodyWebhook ||
+        resolveDiscordWebhookUrl(settings?.news_webhook_url, process.env.DISCORD_WEBHOOK_NEWS);
 
       if (!targetWebhook) {
         return NextResponse.json(
-          { error: "Webhook de notícias não configurado no .env.local nem informado no corpo." },
+          {
+            error:
+              "Webhook de Breaking News não configurado em discord_settings (news_webhook_url), em DISCORD_WEBHOOK_NEWS nem informado no corpo.",
+          },
           { status: 400 }
         );
       }
@@ -211,11 +260,20 @@ export async function POST(request: NextRequest) {
       const result = await sendDiscordNewsAlert(testNews, targetWebhook);
 
       if (!result.success) {
+        await recordDiscordNewsDispatchTelemetry(
+          "failed",
+          `Falha no teste de Breaking News via Painel Admin: ${result.error || "Erro desconhecido"}`
+        );
         return NextResponse.json(
           { error: `Falha no envio ao Discord: ${result.error}`, details: result },
           { status: 502 }
         );
       }
+
+      await recordDiscordNewsDispatchTelemetry(
+        "success",
+        `Alerta de teste de Breaking News enviado via Painel Admin (Message ID: ${result.messageId || "N/A"})`
+      );
 
       return NextResponse.json({
         success: true,

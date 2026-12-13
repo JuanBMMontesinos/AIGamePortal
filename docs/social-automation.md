@@ -128,10 +128,12 @@ A função `generateSocialCopy(payload)` transforma os metadados brutos do artig
 2. Envie `/newbot` e siga as instruções para criar seu bot e obter o `TELEGRAM_BOT_TOKEN`.
 3. Crie um canal público no Telegram (ex: `t.me/aigameportal_noticias`).
 4. Adicione o bot criado como **Administrador** do canal com a permissão "Post Messages" habilitada.
-5. Defina no seu `.env.local`:
+5. Defina no seu `.env.local` (e nos Secrets do GitHub Actions para `.github/workflows/cron-sync-news.yml`, que aceita `TELEGRAM_CHAT_ID` com fallback automático para `TELEGRAM_CHANNEL_ID`):
    ```env
    TELEGRAM_BOT_TOKEN=123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ_example
    TELEGRAM_CHAT_ID=@aigameportal_noticias
+   # Opcional (fallback compatível aceito em social-publisher.ts e cron-sync-news.yml):
+   TELEGRAM_CHANNEL_ID=@aigameportal_noticias
    ```
 
 ### 4.2 X (Twitter)

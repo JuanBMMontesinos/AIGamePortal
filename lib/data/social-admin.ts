@@ -8,7 +8,7 @@
  * Garante segurança com padrão desabilitado para o X e telemetria de disparos.
  */
 
-import { createServerClient, createAdminClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { createServerClient, createAdminClient } from "@/lib/supabase/server";
 import { SocialSettings } from "@/types/database";
 
 export interface SocialAdminKPIs {
@@ -62,10 +62,6 @@ export function maskSecretKey(secret?: string | null): string | null {
  * Garante is_twitter_enabled = false caso não haja registro ou dê erro.
  */
 export async function getSocialSettingsAdmin(): Promise<SocialSettings> {
-  if (!isSupabaseConfigured) {
-    return { ...DEFAULT_SOCIAL_SETTINGS };
-  }
-
   try {
     const supabase = createAdminClient() || createServerClient();
     if (!supabase) return { ...DEFAULT_SOCIAL_SETTINGS };
@@ -93,20 +89,18 @@ export async function getSocialSettingsAdmin(): Promise<SocialSettings> {
 export async function updateSocialSettingsAdmin(
   payload: Partial<SocialSettings>
 ): Promise<{ success: boolean; settings?: SocialSettings; error?: string }> {
-  if (!isSupabaseConfigured) {
-    return {
-      success: true,
-      settings: {
-        ...DEFAULT_SOCIAL_SETTINGS,
-        ...payload,
-        updated_at: new Date().toISOString(),
-      },
-    };
-  }
-
   try {
     const supabase = createAdminClient() || createServerClient();
-    if (!supabase) return { success: false, error: "Cliente Supabase indisponível." };
+    if (!supabase) {
+      return {
+        success: true,
+        settings: {
+          ...DEFAULT_SOCIAL_SETTINGS,
+          ...payload,
+          updated_at: new Date().toISOString(),
+        },
+      };
+    }
 
     const updateData = {
       ...payload,
@@ -175,8 +169,6 @@ export async function recordSocialDispatchTelemetry(
   status: "success" | "failed" | "skipped",
   log: string
 ): Promise<void> {
-  if (!isSupabaseConfigured) return;
-
   try {
     const supabase = createAdminClient() || createServerClient();
     if (!supabase) return;

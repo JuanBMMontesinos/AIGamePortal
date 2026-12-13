@@ -1,32 +1,53 @@
 import { createClient } from "@supabase/supabase-js";
 import { Database } from "@/types/database";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "";
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
-const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+function getSupabaseUrl(): string {
+  return (process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "").trim();
+}
 
-export const isSupabaseConfigured = Boolean(
-  supabaseUrl &&
-    supabaseAnonKey &&
-    !supabaseUrl.includes("your-project") &&
-    supabaseUrl.startsWith("http")
-);
+function getSupabaseAnonKey(): string {
+  return (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").trim();
+}
 
-export const isServiceRoleConfigured = Boolean(
-  isSupabaseConfigured &&
-    serviceRoleKey &&
-    !serviceRoleKey.includes("your-service-role") &&
-    serviceRoleKey.length > 20
-);
+function getServiceRoleKey(): string {
+  return (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+}
+
+function isValidSupabaseUrl(url: string): boolean {
+  return Boolean(url && !url.includes("your-project") && url.startsWith("http"));
+}
+
+function isValidServiceRoleKey(key: string): boolean {
+  return Boolean(key && !key.includes("your-service-role") && key.length > 20);
+}
+
+/**
+ * Avalia dinamicamente se o cliente público (anonKey) está configurado no ambiente.
+ */
+export function hasSupabaseClientConfig(): boolean {
+  return isValidSupabaseUrl(getSupabaseUrl()) && Boolean(getSupabaseAnonKey());
+}
+
+/**
+ * Avalia dinamicamente se o cliente administrativo (service_role) está configurado no ambiente.
+ * Não exige NEXT_PUBLIC_SUPABASE_ANON_KEY para funcionar em workflows/cron headless.
+ */
+export function hasSupabaseAdminConfig(): boolean {
+  return isValidSupabaseUrl(getSupabaseUrl()) && isValidServiceRoleKey(getServiceRoleKey());
+}
+
+export const isSupabaseConfigured = hasSupabaseClientConfig();
+
+export const isServiceRoleConfigured = hasSupabaseAdminConfig();
 
 /**
  * Cria cliente Supabase utilizando anonKey pública (respeita regras RLS padrão)
  */
 export function createServerClient() {
-  if (!isSupabaseConfigured) {
+  if (!hasSupabaseClientConfig()) {
     return null;
   }
-  return createClient<Database>(supabaseUrl, supabaseAnonKey, {
+  return createClient<Database>(getSupabaseUrl(), getSupabaseAnonKey(), {
     auth: {
       persistSession: false,
     },
@@ -38,10 +59,10 @@ export function createServerClient() {
  * Retorna null explicitamente se SUPABASE_SERVICE_ROLE_KEY não estiver configurada no ambiente.
  */
 export function createAdminClient() {
-  if (!isSupabaseConfigured || !isServiceRoleConfigured) {
+  if (!hasSupabaseAdminConfig()) {
     return null;
   }
-  return createClient<Database>(supabaseUrl, serviceRoleKey, {
+  return createClient<Database>(getSupabaseUrl(), getServiceRoleKey(), {
     auth: {
       persistSession: false,
     },

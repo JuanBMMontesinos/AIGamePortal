@@ -86,6 +86,40 @@ export function AdminDiscordView({
     }
   };
 
+  const getStatusBadgeClasses = (status?: string | null) => {
+    switch ((status || "idle").toLowerCase()) {
+      case "success":
+        return "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30";
+      case "failed":
+        return "bg-red-500/15 text-red-400 border border-red-500/30";
+      case "skipped":
+        return "bg-amber-500/15 text-amber-300 border border-amber-500/30";
+      default:
+        return "bg-zinc-800 text-zinc-400 border border-zinc-700";
+    }
+  };
+
+  // Atualiza KPIs, configurações e histórico sem recarregar a página inteira
+  const refreshDashboardData = async () => {
+    try {
+      const params = new URLSearchParams();
+      params.set("page", String(history.page || 1));
+      params.set("limit", "15");
+      if (searchTerm && searchTerm.trim()) {
+        params.set("search", searchTerm.trim());
+      }
+      const res = await fetch(`/api/admin/discord?${params.toString()}`);
+      const data = await res.json();
+      if (res.ok) {
+        if (data.settings) setSettings(data.settings);
+        if (data.kpis) setKpis(data.kpis);
+        if (data.history) setHistory(data.history);
+      }
+    } catch {
+      // Silêncio não-bloqueante
+    }
+  };
+
   // Salvar configurações no backend
   const handleSaveSettings = async () => {
     setSavingSettings(true);
@@ -111,6 +145,7 @@ export function AdminDiscordView({
           type: "success",
           text: "Configurações do Discord salvas com sucesso!",
         });
+        await refreshDashboardData();
         router.refresh();
       } else {
         setFeedback({
@@ -160,6 +195,7 @@ export function AdminDiscordView({
       });
     } finally {
       setTestingDeals(false);
+      await refreshDashboardData();
     }
   };
 
@@ -195,6 +231,7 @@ export function AdminDiscordView({
       });
     } finally {
       setTestingNews(false);
+      await refreshDashboardData();
     }
   };
 
@@ -555,7 +592,7 @@ export function AdminDiscordView({
               <div className="space-y-1">
                 <span className="text-[11px] text-zinc-400">Webhook URL:</span>
                 <p className="text-xs font-mono bg-zinc-900 px-3 py-2 rounded-xl text-zinc-300 border border-zinc-800 truncate">
-                  {kpis.dealsWebhookMasked || "DISCORD_WEBHOOK_FREE_GAMES não definido"}
+                  {kpis.dealsWebhookMasked || "Não configurado (discord_settings ou DISCORD_WEBHOOK_FREE_GAMES)"}
                 </p>
               </div>
 
@@ -590,7 +627,7 @@ export function AdminDiscordView({
               <div className="space-y-1">
                 <span className="text-[11px] text-zinc-400">Webhook URL:</span>
                 <p className="text-xs font-mono bg-zinc-900 px-3 py-2 rounded-xl text-zinc-300 border border-zinc-800 truncate">
-                  {kpis.newsWebhookMasked || "DISCORD_WEBHOOK_NEWS não definido"}
+                  {kpis.newsWebhookMasked || "Não configurado (discord_settings ou DISCORD_WEBHOOK_NEWS)"}
                 </p>
               </div>
 
@@ -609,7 +646,7 @@ export function AdminDiscordView({
         {/* ==================================================================== */}
         {/* 4. CARDS DE KPIS E TELEMETRIA */}
         {/* ==================================================================== */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-zinc-900/60 border border-zinc-800 rounded-3xl p-5 space-y-2">
             <div className="flex items-center justify-between text-zinc-400">
               <span className="text-xs font-medium">Total de Ofertas Notificadas</span>
@@ -627,9 +664,52 @@ export function AdminDiscordView({
             <p className="text-sm font-bold text-white">
               {formatDate(kpis.lastDealsDispatchedAt)}
             </p>
-            <p className="text-[11px] text-zinc-500 flex items-center gap-1.5">
-              Status: <span className="font-semibold text-zinc-300 uppercase">{kpis.lastDealsDispatchStatus}</span>
+            <div className="text-[11px] text-zinc-500 flex items-center gap-1.5">
+              <span>Status:</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${getStatusBadgeClasses(
+                  kpis.lastDealsDispatchStatus
+                )}`}
+              >
+                {kpis.lastDealsDispatchStatus || "idle"}
+              </span>
+            </div>
+            {kpis.lastDealsDispatchLog && (
+              <p
+                className="text-[11px] text-zinc-400 truncate"
+                title={kpis.lastDealsDispatchLog}
+              >
+                {kpis.lastDealsDispatchLog}
+              </p>
+            )}
+          </div>
+
+          <div className="bg-zinc-900/60 border border-zinc-800 rounded-3xl p-5 space-y-2">
+            <div className="flex items-center justify-between text-zinc-400">
+              <span className="text-xs font-medium">Último Disparo de Breaking News</span>
+              <Flame className="w-4 h-4 text-red-400" />
+            </div>
+            <p className="text-sm font-bold text-white">
+              {formatDate(kpis.lastNewsDispatchedAt)}
             </p>
+            <div className="text-[11px] text-zinc-500 flex items-center gap-1.5">
+              <span>Status:</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${getStatusBadgeClasses(
+                  kpis.lastNewsDispatchStatus
+                )}`}
+              >
+                {kpis.lastNewsDispatchStatus || "idle"}
+              </span>
+            </div>
+            {kpis.lastNewsDispatchLog && (
+              <p
+                className="text-[11px] text-zinc-400 truncate"
+                title={kpis.lastNewsDispatchLog}
+              >
+                {kpis.lastNewsDispatchLog}
+              </p>
+            )}
           </div>
 
           <div className="bg-zinc-900/60 border border-zinc-800 rounded-3xl p-5 space-y-2">

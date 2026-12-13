@@ -319,10 +319,10 @@ export async function sendToTelegram(
   }
 
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
-  const chatId = process.env.TELEGRAM_CHAT_ID?.trim();
+  const chatId = process.env.TELEGRAM_CHAT_ID?.trim() || process.env.TELEGRAM_CHANNEL_ID?.trim();
 
   if (!token || !chatId) {
-    const reason = "Credenciais do Telegram não configuradas (TELEGRAM_BOT_TOKEN ou TELEGRAM_CHAT_ID ausentes). Disparo pulado.";
+    const reason = "Credenciais do Telegram não configuradas (TELEGRAM_BOT_TOKEN ou TELEGRAM_CHAT_ID/TELEGRAM_CHANNEL_ID ausentes). Disparo pulado.";
     console.warn(`  ℹ️ [SocialPublisher:Telegram] ${reason}`);
     await recordSocialDispatchTelemetry("telegram", "skipped", "Credenciais do Telegram ausentes");
     await logSocialDispatch("telegram", "skipped", reason, { missing_credentials: true }, undefined, "TELEGRAM_NOT_CONFIGURED");

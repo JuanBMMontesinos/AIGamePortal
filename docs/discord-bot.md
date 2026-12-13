@@ -96,21 +96,23 @@ Integrado diretamente ao pipeline de notícias (`scripts/sync-news.ts`), a funç
 
 ## 5. Como Configurar os Webhooks no Discord
 
+> **Precedência de Webhooks (Opção A):** O sistema resolve os webhooks na ordem **`discord_settings` (override no Supabase) > Variável de Ambiente** tanto nos crons (`scripts/discord-bot.ts` e `scripts/sync-news.ts`) quanto nos KPIs e testes de `/admin/discord`.
+
 1. No seu servidor do Discord, acesse as **Configurações do Servidor** (ícone da engrenagem).
 2. Vá até a aba **Integrações** > **Webhooks** e clique em **Novo Webhook**.
 3. Crie dois webhooks distintos para canais separados:
    - **Canal de Jogos Grátis** (ex: `#jogos-gratis` ou `#ofertas`):
      - Nome: `AIGamePortal Deals`
-     - Copie a URL do Webhook e salve em `DISCORD_WEBHOOK_FREE_GAMES`.
+     - Copie a URL do Webhook e salve em `DISCORD_WEBHOOK_FREE_GAMES` (ou em `discord_settings.deals_webhook_url`).
    - **Canal de Notícias Urgentes** (ex: `#plantao-noticias` ou `#anuncios`):
      - Nome: `AIGamePortal Notícias`
-     - Copie a URL do Webhook e salve em `DISCORD_WEBHOOK_NEWS`.
+     - Copie a URL do Webhook e salve em `DISCORD_WEBHOOK_NEWS` (ou em `discord_settings.news_webhook_url`).
 
 ---
 
 ## 6. Variáveis de Ambiente
 
-Configure as seguintes variáveis no arquivo `.env.local` (e nos **Secrets** do repositório no GitHub):
+Configure as seguintes variáveis no arquivo `.env.local` (e nos **Secrets** do repositório no GitHub, incluindo `DISCORD_WEBHOOK_NEWS` no workflow `.github/workflows/cron-sync-news.yml` e `DISCORD_WEBHOOK_FREE_GAMES` em `.github/workflows/cron-discord-deals.yml`):
 
 ```env
 # Discord Webhooks (Fase 4)
@@ -148,10 +150,13 @@ npm run deals:discord
 
 ## 8. Agendamento no GitHub Actions
 
-O workflow `.github/workflows/cron-discord-deals.yml` roda automaticamente em ambiente Ubuntu no GitHub:
-- **Frequência**: A cada 2 horas (`0 */2 * * *`).
-- **Disparo Manual**: Suporte ao botão `Run workflow` na interface do GitHub Actions (`workflow_dispatch`).
-- **Prevenção de Colisão**: Concorrência configurada para impedir duas execuções simultâneas.
+- **Jogos Grátis (`.github/workflows/cron-discord-deals.yml`)**:
+  - **Frequência**: A cada 2 horas (`0 */2 * * *`).
+  - **Disparo Manual**: Suporte ao botão `Run workflow` na interface do GitHub Actions (`workflow_dispatch`).
+  - **Prevenção de Colisão**: Concorrência configurada para impedir duas execuções simultâneas.
+- **Breaking News (`.github/workflows/cron-sync-news.yml`)**:
+  - **Frequência**: A cada 4 horas (`0 */4 * * *`), integrado ao pipeline `scripts/sync-news.ts`.
+  - **Secret & Telemetria**: Recebe `DISCORD_WEBHOOK_NEWS` (usado como fallback caso `discord_settings.news_webhook_url` não esteja definido no banco) e atualiza `last_news_dispatched_at`, `last_news_dispatch_status` e `last_news_dispatch_log` em `public.discord_settings`.
 
 ---
 

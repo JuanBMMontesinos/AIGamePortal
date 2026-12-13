@@ -61,14 +61,16 @@ O painel oferece controle granular e desacoplado para as duas frentes de automa�
 ### 3.2 Diagnóstico e Disparo de Testes Controlados
 
 Permite homologar os canais do Discord em tempo real sem depender de novas notícias ou promoções externas:
-- **Exibição Protegida de Webhooks**: As URLs configuradas em `DISCORD_WEBHOOK_FREE_GAMES` e `DISCORD_WEBHOOK_NEWS` são exibidas com mascaramento seguro de tokens (ex: `https://discord.com/api/webhooks/1234.../ab***yz`).
-- **Botão "Disparar Alerta de Teste (Deals)"**: Envia um Rich Embed esmeralda formatado com capa promocional e botões de resgate para certificar a entrega no canal de promoções.
-- **Botão "Disparar Alerta de Teste (News)"**: Envia um Rich Embed vermelho de Breaking News urgente para homologar o canal de plantão jornalístico.
+- **Exibição Protegida e Precedência de Webhooks**: As URLs de webhook são resolvidas pela precedência **Opção A (Override do Banco > Variável de Ambiente)** — `discord_settings.deals_webhook_url || DISCORD_WEBHOOK_FREE_GAMES` e `discord_settings.news_webhook_url || DISCORD_WEBHOOK_NEWS` — e exibidas com mascaramento seguro de tokens (ex: `https://discord.com/api/webhooks/1234.../ab***yz`).
+- **Validação em `PATCH /api/admin/discord`**: Overrides de webhook gravados em `discord_settings` passam por `isValidDiscordWebhookUrl()`, rejeitando URLs inválidas ou strings mascaradas.
+- **Botão "Disparar Alerta de Teste (Deals)"**: Envia um Rich Embed esmeralda formatado com capa promocional e botões de resgate usando o webhook resolvido (corpo da requisição > banco > `.env`) para certificar a entrega no canal de promoções.
+- **Botão "Disparar Alerta de Teste (News)"**: Envia um Rich Embed vermelho de Breaking News urgente usando o webhook resolvido (corpo da requisição > banco > `.env`) e registra a telemetria do disparo (`last_news_*`) em `discord_settings`.
 
 ### 3.3 Cards de Indicadores (KPIs)
 
 - **Total de Ofertas Notificadas**: Contagem exata de registros na tabela `free_games_history`.
-- **Último Ciclo de Jogos Grátis**: Data/hora formatada em PT-BR e status da última execução (`idle`, `success`, `failed` ou `skipped`).
+- **Último Ciclo de Jogos Grátis**: Data/hora formatada em PT-BR, status (`idle`, `success`, `failed` ou `skipped`) e resumo da última execução.
+- **Último Disparo de Breaking News**: Data/hora formatada em PT-BR, status (`idle`, `success`, `failed` ou `skipped`) e log do último alerta urgente (alimentado por `scripts/sync-news.ts` e testes do painel).
 - **Frequência do Cron**: Indicação da rotina no GitHub Actions (a cada 2 horas).
 
 ### 3.4 Histórico e Auditoria de Ofertas
@@ -95,7 +97,7 @@ npx tsx scripts/discord-bot.ts --dry-run
 Ao concluir ou ser pausado, o script registra automaticamente o status (`success`, `failed` ou `skipped`) e o log detalhado em `discord_settings`.
 
 ### 4.2 Pipeline de Notícias (`scripts/sync-news.ts`)
-No Passo G.1, quando uma notícia tem impacto nível 5/5, o script verifica se `is_news_enabled === true` antes de enviar o webhook.
+No Passo G.1, quando uma notícia tem impacto nível 5/5, o script consulta `public.discord_settings`, verifica se `is_news_enabled === true`, resolve o webhook com precedência **Banco (`news_webhook_url`) > ENV (`DISCORD_WEBHOOK_NEWS`)** e grava a telemetria (`last_news_dispatched_at`, `last_news_dispatch_status` e `last_news_dispatch_log`) em `discord_settings` para todos os desfechos (`success`, `failed` ou `skipped`).
 
 ---
 

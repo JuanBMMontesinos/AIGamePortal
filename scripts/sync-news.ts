@@ -26,6 +26,10 @@ import { Category, FailureReasonCode, GameMetadata, Post, Source } from "../type
 import { publishToSocialNetworks } from "../lib/services/social-publisher";
 import { matchOrSuggestGameHub } from "../lib/services/hub-matcher";
 import { sendDiscordNewsAlert } from "../lib/services/discord-notifier";
+import {
+  resolveDiscordWebhookUrl,
+  recordDiscordNewsDispatchTelemetry,
+} from "../lib/data/discord-admin";
 import { enrichGameMetadata } from "../lib/services/game-enricher";
 import {
   decodeHtmlEntitiesInUrl,
@@ -1029,19 +1033,33 @@ function isHighImpactBreakingNews(
 }
 
 /**
- * Verifica se os disparos de Breaking News para o Discord estão autorizados no painel admin
+ * Consulta autorização de Breaking News no painel admin e resolve o webhook (Opção A: Banco > ENV)
  */
-async function checkDiscordNewsEnabled(supabase: SupabaseClient): Promise<boolean> {
+async function getDiscordNewsConfig(supabase: SupabaseClient): Promise<{
+  isEnabled: boolean;
+  reason: string | null;
+  webhookUrl: string | null;
+}> {
+  const envFallback = resolveDiscordWebhookUrl(null, process.env.DISCORD_WEBHOOK_NEWS);
   try {
     const { data } = await supabase
       .from("discord_settings")
-      .select("is_news_enabled")
+      .select("is_news_enabled, news_disabled_reason, news_webhook_url")
       .eq("id", "default")
       .maybeSingle();
 
-    return Boolean(data && (data as any).is_news_enabled === true);
+    const row = data as any;
+    return {
+      isEnabled: Boolean(row && row.is_news_enabled === true),
+      reason: row?.news_disabled_reason || null,
+      webhookUrl: resolveDiscordWebhookUrl(row?.news_webhook_url, process.env.DISCORD_WEBHOOK_NEWS),
+    };
   } catch {
-    return false;
+    return {
+      isEnabled: false,
+      reason: "Erro ao consultar discord_settings",
+      webhookUrl: envFallback,
+    };
   }
 }
 
@@ -1600,24 +1618,63 @@ export async function runNewsSync() {
         // PASSO G.1: Alerta de Breaking News no Discord (Impacto 5/5)
         // --------------------------------------------------------------------
         if (isHighImpactBreakingNews(saved.title, generated.content, reliabilityScore, generated.suggested_category)) {
-          const isNewsAuthorized = await checkDiscordNewsEnabled(supabase);
-          if (isNewsAuthorized) {
-            console.log(`        🔥 [DiscordBreakingNews] Notícia de alto impacto detectada (5/5). Disparando alerta prioritário no Discord...`);
-            await sendDiscordNewsAlert({
-              title: saved.title,
-              slug: saved.slug,
-              url: canonicalArticleUrl,
-              tldr: generated.tldr || [],
-              excerpt: generated.excerpt,
-              category: feedConfig.defaultCategorySlug || generated.suggested_category || "geral",
-              coverImageUrl: safeCoverImageUrl,
-              isRumor: isRumor,
-              reliabilityScore: reliabilityScore,
-              platforms: generated.game_metadata?.platforms,
-              sourceName: feedConfig.name,
-            });
-          } else {
-            console.log(`        ℹ️ [DiscordBreakingNews] Notícia de alto impacto detectada (5/5), mas disparos para Discord estão DESABILITADOS em /admin/discord.`);
+          try {
+            const discordNewsConfig = await getDiscordNewsConfig(supabase);
+            if (discordNewsConfig.isEnabled) {
+              console.log(`        🔥 [DiscordBreakingNews] Notícia de alto impacto detectada (5/5). Disparando alerta prioritário no Discord...`);
+              const newsResult = await sendDiscordNewsAlert(
+                {
+                  title: saved.title,
+                  slug: saved.slug,
+                  url: canonicalArticleUrl,
+                  tldr: generated.tldr || [],
+                  excerpt: generated.excerpt,
+                  category: feedConfig.defaultCategorySlug || generated.suggested_category || "geral",
+                  coverImageUrl: safeCoverImageUrl,
+                  isRumor: isRumor,
+                  reliabilityScore: reliabilityScore,
+                  platforms: generated.game_metadata?.platforms,
+                  sourceName: feedConfig.name,
+                },
+                discordNewsConfig.webhookUrl || undefined
+              );
+
+              if (newsResult.success) {
+                await recordDiscordNewsDispatchTelemetry(
+                  "success",
+                  `Breaking News "${saved.title}" enviado com sucesso (Message ID: ${newsResult.messageId || "N/A"})`,
+                  supabase
+                );
+              } else if (newsResult.skipped) {
+                await recordDiscordNewsDispatchTelemetry(
+                  "skipped",
+                  `Breaking News "${saved.title}" ignorado: ${newsResult.error || "Webhook news_webhook_url / DISCORD_WEBHOOK_NEWS não configurado"}`,
+                  supabase
+                );
+              } else {
+                await recordDiscordNewsDispatchTelemetry(
+                  "failed",
+                  `Falha ao enviar Breaking News "${saved.title}": ${newsResult.error || "Erro desconhecido"}`,
+                  supabase
+                );
+              }
+            } else {
+              const disabledReason =
+                discordNewsConfig.reason || "Envio de Breaking News desabilitado em /admin/discord";
+              console.log(`        ℹ️ [DiscordBreakingNews] Notícia de alto impacto detectada (5/5), mas disparos para Discord estão DESABILITADOS em /admin/discord.`);
+              await recordDiscordNewsDispatchTelemetry(
+                "skipped",
+                `Breaking News "${saved.title}" ignorado: ${disabledReason}`,
+                supabase
+              );
+            }
+          } catch (discordErr: any) {
+            console.warn(`        ⚠️ [DiscordBreakingNews] Erro não-bloqueante ao despachar para Discord: ${discordErr?.message || discordErr}`);
+            await recordDiscordNewsDispatchTelemetry(
+              "failed",
+              `Exceção ao despachar Breaking News "${saved.title}": ${discordErr?.message || discordErr}`,
+              supabase
+            );
           }
         }
 

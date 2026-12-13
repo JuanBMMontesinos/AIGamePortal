@@ -716,8 +716,20 @@ Carrega as configurações do Discord garantindo fallback seguro com `is_deals_e
 Atualiza chaves mestras e parâmetros em `public.discord_settings`.
 - **Assinatura**: `export async function updateDiscordSettingsAdmin(payload: Partial<DiscordSettings>): Promise<{ success: boolean; settings?: DiscordSettings; error?: string }>`
 
+### `isValidDiscordWebhookUrl(url?)`
+Valida formato oficial de webhook do Discord (`https://discord.com/api/webhooks/...` ou `discordapp.com`), rejeitando placeholders e URLs mascaradas (`...`, `***`).
+- **Assinatura**: `export function isValidDiscordWebhookUrl(url?: string | null): boolean`
+
+### `resolveDiscordWebhookUrl(dbUrl?, envUrl?)`
+Resolve a URL ativa de webhook pela precedência **Opção A (Banco > Variável de Ambiente)**, ignorando valores vazios ou placeholders.
+- **Assinatura**: `export function resolveDiscordWebhookUrl(dbUrl?: string | null, envUrl?: string | null): string | null`
+
+### `recordDiscordNewsDispatchTelemetry(status, log, clientOverride?)`
+Persiste `last_news_dispatched_at`, `last_news_dispatch_status` (`idle` | `success` | `failed` | `skipped`) e `last_news_dispatch_log` em `public.discord_settings`.
+- **Assinatura**: `export async function recordDiscordNewsDispatchTelemetry(status: "idle" | "success" | "failed" | "skipped", log: string, clientOverride?: SupabaseClient<any> | null): Promise<void>`
+
 ### `getDiscordKPIsAdmin()`
-Consolida métricas de ofertas enviadas, status de webhooks com mascaramento de segurança e data do último disparo.
+Consolida métricas de ofertas enviadas, status de webhooks com precedência **Banco > ENV** e mascaramento de segurança, além das datas/status dos últimos disparos de Deals e Breaking News.
 - **Assinatura**: `export async function getDiscordKPIsAdmin(): Promise<DiscordAdminKPIs>`
 
 ### `getDiscordDealsHistoryAdmin(options?)`
@@ -731,10 +743,10 @@ Consulta paginada do histórico de promoções já notificadas no Discord a part
 Rotas protegidas por autenticação via cookie `admin_session` ou header `x-admin-key`.
 
 - **`GET /api/admin/discord`**: Retorna `{ settings, kpis, history }` com suporte a paginação e busca textual.
-- **`PATCH /api/admin/discord`**: Atualiza switches de habilitação (`is_deals_enabled`, `is_news_enabled`) e justificativas de pausa.
-- **`POST /api/admin/discord`**: Dispara alertas de teste controlados diretamente para os webhooks:
+- **`PATCH /api/admin/discord`**: Atualiza switches de habilitação (`is_deals_enabled`, `is_news_enabled`), justificativas de pausa e overrides de webhook (`deals_webhook_url`, `news_webhook_url`) validados via `isValidDiscordWebhookUrl()`.
+- **`POST /api/admin/discord`**: Dispara alertas de teste controlados resolvendo o webhook na ordem **corpo da requisição > `discord_settings` (banco) > `.env`**:
   - `{ "action": "test_deal" }`: Homologa o canal de jogos grátis com um Rich Embed de demonstração.
-  - `{ "action": "test_news" }`: Homologa o canal de breaking news com um Rich Embed urgente de demonstração.
+  - `{ "action": "test_news" }`: Homologa o canal de breaking news com um Rich Embed urgente de demonstração e atualiza a telemetria `last_news_*` em `discord_settings`.
 
 ---
 

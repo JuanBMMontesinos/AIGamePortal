@@ -88,13 +88,13 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 
 ---
 
-### 2.6 `TELEGRAM_BOT_TOKEN` & `TELEGRAM_CHAT_ID` (Fase 2)
-- **Utilizadas em**: [lib/services/social-publisher.ts](file:///d:/IAProjects/AIGamePortal/lib/services/social-publisher.ts).
-- **Finalidade**: Envio automatizado de posts com imagem de capa (`sendPhoto`), legenda em HTML formatada e botão inline interativo *"Ler Matéria Completa 🎮"* para canais ou grupos de games.
+### 2.6 `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` & `TELEGRAM_CHANNEL_ID` (Fase 2)
+- **Utilizadas em**: [lib/services/social-publisher.ts](file:///h:/IAProjects/AIGamePortal/lib/services/social-publisher.ts), [lib/data/social-admin.ts](file:///h:/IAProjects/AIGamePortal/lib/data/social-admin.ts), [app/api/admin/social/route.ts](file:///h:/IAProjects/AIGamePortal/app/api/admin/social/route.ts) e [.github/workflows/cron-sync-news.yml](file:///h:/IAProjects/AIGamePortal/.github/workflows/cron-sync-news.yml).
+- **Finalidade**: Envio automatizado de posts com imagem de capa (`sendPhoto`), legenda em HTML formatada e botão inline interativo *"Ler Matéria Completa 🎮"* para canais ou grupos de games. O sistema lê `TELEGRAM_CHAT_ID` com fallback automático para `TELEGRAM_CHANNEL_ID` (e o workflow `cron-sync-news.yml` propaga ambos).
 - **Como Obter**:
   1. No Telegram, converse com o [@BotFather](https://t.me/BotFather) e envie `/newbot` para obter o `TELEGRAM_BOT_TOKEN`.
   2. Adicione o bot como Administrador do seu canal ou grupo (com permissão de publicar mensagens).
-  3. O `TELEGRAM_CHAT_ID` pode ser o username público do canal (ex: `@aigameportal_noticias`) ou o ID numérico obtido via `@userinfobot` / `@getidsbot` (ex: `-1001234567890`).
+  3. O `TELEGRAM_CHAT_ID` (ou `TELEGRAM_CHANNEL_ID`) pode ser o username público do canal (ex: `@aigameportal_noticias`) ou o ID numérico obtido via `@userinfobot` / `@getidsbot` (ex: `-1001234567890`).
 
 ---
 
@@ -158,16 +158,16 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 ---
 
 ### 2.13 `DISCORD_WEBHOOK_FREE_GAMES` (Fase 4)
-- **Utilizada em**: [scripts/discord-bot.ts](file:///d:/IAProjects/AIGamePortal/scripts/discord-bot.ts), [lib/services/discord-notifier.ts](file:///d:/IAProjects/AIGamePortal/lib/services/discord-notifier.ts).
-- **Finalidade**: Webhook URL do Discord para canal público de gratuidades (Steam, Epic Games, Prime, GOG).
+- **Utilizada em**: [scripts/discord-bot.ts](file:///h:/IAProjects/AIGamePortal/scripts/discord-bot.ts), [lib/services/discord-notifier.ts](file:///h:/IAProjects/AIGamePortal/lib/services/discord-notifier.ts), [lib/data/discord-admin.ts](file:///h:/IAProjects/AIGamePortal/lib/data/discord-admin.ts) e [app/api/admin/discord/route.ts](file:///h:/IAProjects/AIGamePortal/app/api/admin/discord/route.ts).
+- **Finalidade**: Webhook URL de fallback do Discord para canal público de gratuidades (Steam, Epic Games, Prime, GOG), utilizado quando `discord_settings.deals_webhook_url` não estiver preenchida no banco (precedência Opção A: Banco > ENV).
 - **Exemplo**: `https://discord.com/api/webhooks/123456789/abcdefgh...`.
 - **Sensibilidade**: Alta (permite envio de mensagens no canal vinculado).
 
 ---
 
 ### 2.14 `DISCORD_WEBHOOK_NEWS` (Fase 4)
-- **Utilizada em**: [scripts/sync-news.ts](file:///d:/IAProjects/AIGamePortal/scripts/sync-news.ts), [lib/services/discord-notifier.ts](file:///d:/IAProjects/AIGamePortal/lib/services/discord-notifier.ts).
-- **Finalidade**: Webhook URL do Discord para notícias urgentes nível 5/5 (anúncios de hardware, trailers mundiais, aquisições).
+- **Utilizada em**: [scripts/sync-news.ts](file:///h:/IAProjects/AIGamePortal/scripts/sync-news.ts), [.github/workflows/cron-sync-news.yml](file:///h:/IAProjects/AIGamePortal/.github/workflows/cron-sync-news.yml), [lib/services/discord-notifier.ts](file:///h:/IAProjects/AIGamePortal/lib/services/discord-notifier.ts), [lib/data/discord-admin.ts](file:///h:/IAProjects/AIGamePortal/lib/data/discord-admin.ts) e [app/api/admin/discord/route.ts](file:///h:/IAProjects/AIGamePortal/app/api/admin/discord/route.ts).
+- **Finalidade**: Webhook URL de fallback do Discord para notícias urgentes nível 5/5 (anúncios de hardware, trailers mundiais, aquisições), utilizado quando `discord_settings.news_webhook_url` não estiver preenchida no banco (precedência Opção A: Banco > ENV).
 - **Exemplo**: `https://discord.com/api/webhooks/123456789/abcdefgh...`.
 - **Sensibilidade**: Alta.
 
@@ -195,7 +195,7 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
    - `NEXT_PUBLIC_ADSENSE_SLOT_SIDEBAR` (Opcional)
    - `NEXT_PUBLIC_TELEGRAM_URL` (Opcional)
    - *(Opcional - Fase 2)* `TELEGRAM_BOT_TOKEN`
-   - *(Opcional - Fase 2)* `TELEGRAM_CHAT_ID`
+   - *(Opcional - Fase 2)* `TELEGRAM_CHAT_ID` (ou `TELEGRAM_CHANNEL_ID` como fallback compatível)
    - *(Opcional - Fase 2)* `TWITTER_API_KEY`
    - *(Opcional - Fase 2)* `TWITTER_API_SECRET`
    - *(Opcional - Fase 2)* `TWITTER_ACCESS_TOKEN`

@@ -473,7 +473,7 @@ export async function sendDiscordFreeGameAlert(
     await logSocialDispatch(
       "discord",
       "skipped",
-      `Alerta de Jogo Grátis "${cleanTitle}" ignorado (Webhook DISCORD_WEBHOOK_FREE_GAMES não configurado)`,
+      `Alerta de Jogo Grátis "${cleanTitle}" ignorado (Webhook deals_webhook_url / DISCORD_WEBHOOK_FREE_GAMES não configurado)`,
       { deal_id: deal.id, title: cleanTitle },
       undefined,
       { action: "free_game_alert" }
@@ -621,11 +621,11 @@ export async function sendDiscordNewsAlert(
       { action: "breaking_news_alert" }
     );
   } else if (result.skipped) {
-    console.log(`  ⏭️ [DiscordNotifier] Notícia urgente ignorada (DISCORD_WEBHOOK_NEWS não configurado).`);
+    console.log(`  ⏭️ [DiscordNotifier] Notícia urgente ignorada (Webhook news_webhook_url / DISCORD_WEBHOOK_NEWS não configurado).`);
     await logSocialDispatch(
       "discord",
       "skipped",
-      `Notícia urgente "${post.title}" ignorada (Webhook DISCORD_WEBHOOK_NEWS não configurado)`,
+      `Notícia urgente "${post.title}" ignorada (Webhook news_webhook_url / DISCORD_WEBHOOK_NEWS não configurado)`,
       { slug: post.slug, title: post.title },
       undefined,
       { action: "breaking_news_alert" }
