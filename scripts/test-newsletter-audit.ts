@@ -14,13 +14,19 @@ import {
 } from "@/lib/services/newsletter-email";
 import { MOCK_POSTS } from "@/lib/data/mock-news";
 import { MOCK_AFFILIATE_PRODUCTS } from "@/lib/data/affiliates";
-import { rateLimit } from "@/lib/utils/rate-limit";
+import { isDistributedRateLimitConfigured, rateLimit } from "@/lib/utils/rate-limit";
 
-// Garante isolamento total do Supabase de produção antes de importar route handlers
+// Garante isolamento total do Supabase de produção e Redis real antes de importar route handlers
 delete process.env.NEXT_PUBLIC_SUPABASE_URL;
 delete process.env.SUPABASE_URL;
 delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+delete process.env.UPSTASH_REDIS_REST_URL;
+delete process.env.UPSTASH_REDIS_REST_TOKEN;
+delete process.env.UPSTASH_REDIS_REST_KV_REST_API_URL;
+delete process.env.UPSTASH_REDIS_REST_KV_REST_API_TOKEN;
+delete process.env.KV_REST_API_URL;
+delete process.env.KV_REST_API_TOKEN;
 process.env.NEXT_PUBLIC_SITE_URL = "https://madebyai.work";
 process.env.NEWSLETTER_UNSUBSCRIBE_SECRET = "audit_test_secret_key_for_newsletter_2026_1234";
 
@@ -521,21 +527,43 @@ async function runTests() {
   );
 
   // ---------------------------------------------------------------------------
-  // 9. Correção ZREM no Upstash Redis Rate Limiter
+  // 9. Correção ZREM e Resolução de Variáveis no Upstash Redis Rate Limiter
   // ---------------------------------------------------------------------------
-  console.log("\n[TESTE 9] Hardening Upstash Redis Rate Limiter (ZREM ao exceder limite):");
+  console.log("\n[TESTE 9] Hardening Upstash Redis Rate Limiter (ZREM e fallback Vercel Storage/KV):");
   const origFetch = global.fetch;
-  const origUpstashUrl = process.env.UPSTASH_REDIS_REST_URL;
-  const origUpstashToken = process.env.UPSTASH_REDIS_REST_TOKEN;
-  const pipelineCalls: any[] = [];
+  const redisEnvKeys = [
+    "UPSTASH_REDIS_REST_URL",
+    "UPSTASH_REDIS_REST_TOKEN",
+    "UPSTASH_REDIS_REST_KV_REST_API_URL",
+    "UPSTASH_REDIS_REST_KV_REST_API_TOKEN",
+    "KV_REST_API_URL",
+    "KV_REST_API_TOKEN",
+  ] as const;
+  const origRedisEnv: Record<string, string | undefined> = {};
+  for (const k of redisEnvKeys) {
+    origRedisEnv[k] = process.env[k];
+  }
+
+  const clearRedisEnv = () => {
+    for (const k of redisEnvKeys) {
+      delete process.env[k];
+    }
+  };
+
+  const pipelineCalls: Array<{ url: string; auth: string | undefined; body: any }> = [];
 
   try {
+    clearRedisEnv();
     process.env.UPSTASH_REDIS_REST_URL = "https://mock-upstash.upstash.io";
     process.env.UPSTASH_REDIS_REST_TOKEN = "mock_upstash_token";
 
-    global.fetch = (async (_url: any, init?: any) => {
+    global.fetch = (async (input: any, init?: any) => {
       const parsedBody = init?.body ? JSON.parse(init.body) : [];
-      pipelineCalls.push(parsedBody);
+      const authHeader =
+        typeof init?.headers?.Authorization === "string"
+          ? init.headers.Authorization
+          : undefined;
+      pipelineCalls.push({ url: String(input), auth: authHeader, body: parsedBody });
       return new Response(
         JSON.stringify([{ result: 0 }, { result: 3 }, { result: 1 }, { result: 1 }]),
         { status: 200, headers: { "Content-Type": "application/json" } }
@@ -551,18 +579,70 @@ async function runTests() {
     await new Promise((r) => setTimeout(r, 15));
 
     const hasZremCall = pipelineCalls.some(
-      (commands) => Array.isArray(commands) && commands[0]?.[0] === "ZREM"
+      (call) => Array.isArray(call.body) && call.body[0]?.[0] === "ZREM"
     );
     assert(
-      rlUpstash.success === false && rlUpstash.isRedis === true && hasZremCall,
-      "9.1: Quando currentCount >= limit no Upstash, rejeita com 429 e dispara ZREM para evitar lockout infinito"
+      isDistributedRateLimitConfigured() === true &&
+        rlUpstash.success === false &&
+        rlUpstash.isRedis === true &&
+        hasZremCall,
+      "9.1: Quando currentCount >= limit no Upstash canônico, rejeita com 429 e dispara ZREM para evitar lockout infinito"
+    );
+
+    // 9.2: Prefixo Vercel Storage (UPSTASH_REDIS_REST_KV_REST_API_URL / TOKEN) com barra final
+    pipelineCalls.length = 0;
+    clearRedisEnv();
+    process.env.UPSTASH_REDIS_REST_KV_REST_API_URL = "https://mock-vercel-upstash.upstash.io/";
+    process.env.UPSTASH_REDIS_REST_KV_REST_API_TOKEN = "mock_vercel_token";
+
+    const rlVercelPrefixed = await rateLimit(
+      new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
+        headers: { "cf-connecting-ip": "198.51.100.100" },
+      }),
+      { limit: 5, windowSeconds: 60, prefix: "vercel_prefixed_test" }
+    );
+    assert(
+      isDistributedRateLimitConfigured() === true &&
+        rlVercelPrefixed.isRedis === true &&
+        pipelineCalls[0]?.url === "https://mock-vercel-upstash.upstash.io/pipeline" &&
+        pipelineCalls[0]?.auth === "Bearer mock_vercel_token",
+      "9.2: Resolve UPSTASH_REDIS_REST_KV_REST_API_URL/TOKEN sem barra dupla na URL"
+    );
+
+    // 9.3: Fallback Vercel KV padrão (KV_REST_API_URL / TOKEN)
+    pipelineCalls.length = 0;
+    clearRedisEnv();
+    process.env.KV_REST_API_URL = "https://mock-kv.upstash.io";
+    process.env.KV_REST_API_TOKEN = "mock_kv_token";
+
+    const rlKv = await rateLimit(
+      new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
+        headers: { "cf-connecting-ip": "198.51.100.101" },
+      }),
+      { limit: 5, windowSeconds: 60, prefix: "kv_default_test" }
+    );
+    assert(
+      isDistributedRateLimitConfigured() === true &&
+        rlKv.isRedis === true &&
+        pipelineCalls[0]?.url === "https://mock-kv.upstash.io/pipeline" &&
+        pipelineCalls[0]?.auth === "Bearer mock_kv_token",
+      "9.3: Resolve fallback padrão Vercel KV (KV_REST_API_URL/TOKEN)"
+    );
+
+    // 9.4: Ignora URLs não-HTTP (ex: rediss://) e tokens inválidos/incompletos
+    clearRedisEnv();
+    process.env.UPSTASH_REDIS_REST_KV_REST_API_URL = "rediss://invalid-protocol";
+    process.env.UPSTASH_REDIS_REST_KV_REST_API_TOKEN = "some_token";
+    assert(
+      isDistributedRateLimitConfigured() === false,
+      "9.4: Ignora protocolo não-HTTP (rediss://) e desabilita Redis REST com segurança"
     );
   } finally {
     global.fetch = origFetch;
-    if (origUpstashUrl !== undefined) process.env.UPSTASH_REDIS_REST_URL = origUpstashUrl;
-    else delete process.env.UPSTASH_REDIS_REST_URL;
-    if (origUpstashToken !== undefined) process.env.UPSTASH_REDIS_REST_TOKEN = origUpstashToken;
-    else delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    for (const k of redisEnvKeys) {
+      if (origRedisEnv[k] !== undefined) process.env[k] = origRedisEnv[k];
+      else delete process.env[k];
+    }
   }
 
   console.log(`\n🎉 AUDITORIA DE NEWSLETTER CONCLUÍDA: ${passed}/${total} TESTES PASSARAM!`);

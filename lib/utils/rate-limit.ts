@@ -113,10 +113,38 @@ function checkInMemoryRateLimit(
 // 2. SUPORTE TRANSPARENTE AO UPSTASH REDIS REST (SE CONFIGURADO)
 // ==============================================================================
 
+interface UpstashRestConfig {
+  url: string;
+  token: string;
+}
+
+/**
+ * Resolve o primeiro par válido (URL REST HTTP + token read/write) suportando
+ * variáveis diretas do Upstash e variáveis provisionadas pela integração Vercel Storage/KV.
+ */
+function getUpstashRestConfig(): UpstashRestConfig | null {
+  const candidates: Array<[string | undefined, string | undefined]> = [
+    [process.env.UPSTASH_REDIS_REST_URL, process.env.UPSTASH_REDIS_REST_TOKEN],
+    [
+      process.env.UPSTASH_REDIS_REST_KV_REST_API_URL,
+      process.env.UPSTASH_REDIS_REST_KV_REST_API_TOKEN,
+    ],
+    [process.env.KV_REST_API_URL, process.env.KV_REST_API_TOKEN],
+  ];
+
+  for (const [rawUrl, rawToken] of candidates) {
+    const url = (rawUrl || "").trim().replace(/\/+$/, "");
+    const token = (rawToken || "").trim();
+    if (url && token && /^https?:\/\//i.test(url)) {
+      return { url, token };
+    }
+  }
+
+  return null;
+}
+
 export function isDistributedRateLimitConfigured(): boolean {
-  const url = (process.env.UPSTASH_REDIS_REST_URL || "").trim();
-  const token = (process.env.UPSTASH_REDIS_REST_TOKEN || "").trim();
-  return Boolean(url && token && url.startsWith("http"));
+  return getUpstashRestConfig() !== null;
 }
 
 async function checkUpstashRateLimit(
@@ -124,12 +152,11 @@ async function checkUpstashRateLimit(
   limit: number,
   windowSeconds: number
 ): Promise<RateLimitResult | null> {
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-
-  if (!url || !token || !url.startsWith("http")) {
+  const config = getUpstashRestConfig();
+  if (!config) {
     return null;
   }
+  const { url, token } = config;
 
   const now = Date.now();
   const windowMs = windowSeconds * 1000;
