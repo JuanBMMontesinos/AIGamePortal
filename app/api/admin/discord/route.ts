@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import {
   getDiscordSettingsAdmin,
   updateDiscordSettingsAdmin,
@@ -8,8 +7,10 @@ import {
   maskDiscordWebhookUrl,
   isValidDiscordWebhookUrl,
   resolveDiscordWebhookUrl,
+  recordDiscordDealsDispatchTelemetry,
   recordDiscordNewsDispatchTelemetry,
 } from "@/lib/data/discord-admin";
+import { getSiteUrl } from "@/lib/utils";
 import {
   sendDiscordFreeGameAlert,
   sendDiscordNewsAlert,
@@ -83,7 +84,9 @@ export async function PATCH(request: NextRequest) {
       payload.deals_disabled_reason = deals_disabled_reason.trim();
     if (typeof news_disabled_reason === "string")
       payload.news_disabled_reason = news_disabled_reason.trim();
-    if (typeof deals_webhook_url === "string") {
+    if (deals_webhook_url === null) {
+      payload.deals_webhook_url = null;
+    } else if (typeof deals_webhook_url === "string") {
       const trimmedDeals = deals_webhook_url.trim();
       if (!trimmedDeals) {
         payload.deals_webhook_url = null;
@@ -96,7 +99,9 @@ export async function PATCH(request: NextRequest) {
         payload.deals_webhook_url = trimmedDeals;
       }
     }
-    if (typeof news_webhook_url === "string") {
+    if (news_webhook_url === null) {
+      payload.news_webhook_url = null;
+    } else if (typeof news_webhook_url === "string") {
       const trimmedNews = news_webhook_url.trim();
       if (!trimmedNews) {
         payload.news_webhook_url = null;
@@ -188,12 +193,13 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      const siteUrl = getSiteUrl();
       const testDeal: FreeGameDeal = {
         id: "test-deal-admin",
         title: "Made By AI Games Test Edition (Steam / Epic Games)",
         worth: "$29.99",
         platforms: "PC, Steam, Epic Games Store",
-        open_giveaway_url: (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.com") + "/jogos",
+        open_giveaway_url: `${siteUrl}/jogos`,
         description:
           "Esta é uma mensagem de validação de webhook enviada com sucesso a partir do Painel Administrativo (/admin/discord). Se você está lendo isso, a integração com o Discord está homologada!",
         end_date: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
@@ -203,11 +209,20 @@ export async function POST(request: NextRequest) {
       const result = await sendDiscordFreeGameAlert(testDeal, targetWebhook);
 
       if (!result.success) {
+        await recordDiscordDealsDispatchTelemetry(
+          "failed",
+          `Falha no teste de Jogos Grátis via Painel Admin: ${result.error || "Erro desconhecido"}`
+        );
         return NextResponse.json(
           { error: `Falha no envio ao Discord: ${result.error}`, details: result },
           { status: 502 }
         );
       }
+
+      await recordDiscordDealsDispatchTelemetry(
+        "success",
+        `Alerta de teste de Jogos Grátis enviado via Painel Admin (Message ID: ${result.messageId || "N/A"})`
+      );
 
       return NextResponse.json({
         success: true,
@@ -241,7 +256,7 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.com").replace(/\/+$/, "");
+      const siteUrl = getSiteUrl();
       const testNews: DiscordNewsPayload = {
         title: "Made By AI Games • Teste de Notificação Urgente (Plantão Gamer)",
         slug: "teste-integracao-discord",

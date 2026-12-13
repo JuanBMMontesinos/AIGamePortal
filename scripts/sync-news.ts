@@ -44,7 +44,7 @@ import {
   getFallbackCoverForCategory,
   probeRemoteImage,
 } from "../lib/services/cover-resolver";
-import { logAITask, logAISuccess, logAIFailure } from "../lib/services/logger";
+import { logAITask, logAISuccess, logAIFailure, logSocialDispatch } from "../lib/services/logger";
 
 // ============================================================================
 // CONFIGURAÇÕES & FONTES OFICIAIS
@@ -1025,9 +1025,14 @@ function isHighImpactBreakingNews(
 
   const hasHighImpactMatch = impactPatterns.some((pattern) => pattern.test(textToScan));
 
-  // Categoria Hardware de fontes oficiais tem peso adicional
+  // Categoria Hardware / Indústria de fontes oficiais tem peso adicional
+  const normCategory = (category || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
   const isOfficialHardware =
-    (category?.toLowerCase() === "hardware" || category?.toLowerCase() === "indústria") &&
+    (normCategory === "hardware" || normCategory === "industria") &&
     reliabilityScore === 5;
 
   return hasHighImpactMatch || (isOfficialHardware && /\b(novo|an[úu]ncio|revela[çc][ãa]o)\b/i.test(textToScan));
@@ -1040,26 +1045,38 @@ async function getDiscordNewsConfig(supabase: SupabaseClient): Promise<{
   isEnabled: boolean;
   reason: string | null;
   webhookUrl: string | null;
+  hadError?: boolean;
 }> {
   const envFallback = resolveDiscordWebhookUrl(null, process.env.DISCORD_WEBHOOK_NEWS);
   try {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("discord_settings")
       .select("is_news_enabled, news_disabled_reason, news_webhook_url")
       .eq("id", "default")
       .maybeSingle();
+
+    if (error) {
+      return {
+        isEnabled: false,
+        reason: `Erro ao consultar discord_settings: ${error.message}`,
+        webhookUrl: envFallback,
+        hadError: true,
+      };
+    }
 
     const row = data as any;
     return {
       isEnabled: Boolean(row && row.is_news_enabled === true),
       reason: row?.news_disabled_reason || null,
       webhookUrl: resolveDiscordWebhookUrl(row?.news_webhook_url, process.env.DISCORD_WEBHOOK_NEWS),
+      hadError: false,
     };
-  } catch {
+  } catch (err: any) {
     return {
       isEnabled: false,
-      reason: "Erro ao consultar discord_settings",
+      reason: `Erro ao consultar discord_settings: ${err?.message || err}`,
       webhookUrl: envFallback,
+      hadError: true,
     };
   }
 }
@@ -1652,7 +1669,7 @@ export async function runNewsSync() {
                   platforms: generated.game_metadata?.platforms,
                   sourceName: feedConfig.name,
                 },
-                discordNewsConfig.webhookUrl || undefined
+                discordNewsConfig.webhookUrl
               );
 
               if (newsResult.success) {
@@ -1674,6 +1691,23 @@ export async function runNewsSync() {
                   supabase
                 );
               }
+            } else if (discordNewsConfig.hadError) {
+              const errorReason =
+                discordNewsConfig.reason || "Erro desconhecido ao consultar discord_settings";
+              console.warn(`        ⚠️ [DiscordBreakingNews] Falha ao verificar configuração no Supabase: ${errorReason}`);
+              await recordDiscordNewsDispatchTelemetry(
+                "failed",
+                `Breaking News "${saved.title}" falhou ao ler discord_settings: ${errorReason}`,
+                supabase
+              );
+              await logSocialDispatch(
+                "discord",
+                "failed",
+                `Falha ao ler discord_settings para Breaking News "${saved.title}": ${errorReason}`,
+                { slug: saved.slug, title: saved.title },
+                undefined,
+                { action: "breaking_news_alert" }
+              );
             } else {
               const disabledReason =
                 discordNewsConfig.reason || "Envio de Breaking News desabilitado em /admin/discord";
@@ -1682,6 +1716,14 @@ export async function runNewsSync() {
                 "skipped",
                 `Breaking News "${saved.title}" ignorado: ${disabledReason}`,
                 supabase
+              );
+              await logSocialDispatch(
+                "discord",
+                "skipped",
+                `Breaking News "${saved.title}" ignorado: ${disabledReason}`,
+                { disabled_by_admin: true, slug: saved.slug, title: saved.title },
+                undefined,
+                { action: "breaking_news_alert" }
               );
             }
           } catch (discordErr: any) {

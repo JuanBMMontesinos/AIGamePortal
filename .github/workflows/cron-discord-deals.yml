@@ -21,6 +21,7 @@ concurrency:
 jobs:
   discord-deals:
     name: Rastrear Jogos Grátis & Notificar Discord
+    environment: Production
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -41,6 +42,6 @@ jobs:
         run: npm run deals:discord
         env:
           DISCORD_WEBHOOK_FREE_GAMES: ${{ secrets.DISCORD_WEBHOOK_FREE_GAMES }}
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
+          NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL || vars.NEXT_PUBLIC_SITE_URL }}

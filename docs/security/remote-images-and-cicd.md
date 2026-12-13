@@ -121,6 +121,8 @@ images: {
 
 Além da barreira do Next.js, implementamos validação ativa de segurança em código TypeScript em [`lib/utils.ts`](../../lib/utils.ts):
 
+No [`lib/utils.ts`](../../lib/utils.ts), `ALLOWED_IMAGE_HOST_PATTERNS` inclui explicitamente `gamerpower.com` e `*.gamerpower.com` (em paridade com `next.config.ts`) para que as capas das ofertas da GamerPower sejam aceitas nos embeds de Jogos Grátis do Discord (`sendDiscordFreeGameAlert`).
+
 1. **`isAllowedImageHost(urlOrHost: string): boolean`**:
    - Bloqueia explicitamente:
      - `localhost`, `*.localhost`, `*.local`, `*.internal`.
@@ -252,9 +254,9 @@ Auditoria completa realizada em todos os workflows em `.github/workflows/`:
 
 | Workflow | Arquivo | Inputs Externos | Interpolação no `run:` | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Weekly Newsletter** | `cron-weekly-newsletter.yml` | Sim (`dry_run`, `test_email`) | ❌ Eliminada (Mapeado em `env:` com regex) | 🟢 **BLINDADO** |
-| **Sync News (Cron)** | `cron-sync-news.yml` | Não (Apenas cron e secrets) | Nenhuma | 🟢 **CONFORME** |
-| **Discord Deals (Cron)** | `cron-discord-deals.yml` | Não (Apenas cron e secrets) | Nenhuma | 🟢 **CONFORME** |
+| **Weekly Newsletter** | `cron-weekly-newsletter.yml` | Sim (`dry_run`, `test_email`) | ❌ Eliminada (Mapeado em `env:` com regex) | 🟢 **BLINDADO** (`environment: Production`) |
+| **Sync News (Cron)** | `cron-sync-news.yml` | Não (Apenas cron, secrets e vars) | Nenhuma | 🟢 **CONFORME** (`environment: Production`) |
+| **Discord Deals (Cron)** | `cron-discord-deals.yml` | Não (Apenas cron, secrets e vars) | Nenhuma | 🟢 **CONFORME** (`environment: Production`) |
 
 ---
 

@@ -13,6 +13,7 @@
  */
 
 import { getSiteUrl, isValidImageUrl } from "../utils";
+import { isValidDiscordWebhookUrl, resolveDiscordWebhookUrl } from "../data/discord-admin";
 import { logAITask, logSocialDispatch } from "./logger";
 import { FailureReasonCode } from "@/types/database";
 
@@ -221,16 +222,13 @@ export async function executeDiscordWebhook(
 ): Promise<DiscordSendResult> {
   const { maxRetries = 2, timeoutMs = 10000, allowComponents = true } = options;
 
-  if (!webhookUrl || !webhookUrl.trim()) {
+  if (!webhookUrl || !webhookUrl.trim() || webhookUrl.includes("example_webhook_url")) {
     console.warn("  ℹ️ [DiscordNotifier] Webhook URL não informada. Disparo ignorado.");
     return { success: false, skipped: true, error: "Webhook URL não configurada" };
   }
 
   const trimmedUrl = webhookUrl.trim();
-  if (
-    !trimmedUrl.startsWith("https://discord.com/api/webhooks/") &&
-    !trimmedUrl.startsWith("https://discordapp.com/api/webhooks/")
-  ) {
+  if (!isValidDiscordWebhookUrl(trimmedUrl)) {
     console.warn(`  ⚠️ [DiscordNotifier] URL de webhook inválida: ${trimmedUrl.slice(0, 35)}...`);
     return {
       success: false,
@@ -361,9 +359,12 @@ export async function executeDiscordWebhook(
  */
 export async function sendDiscordFreeGameAlert(
   deal: FreeGameDeal,
-  customWebhookUrl?: string
+  customWebhookUrl?: string | null
 ): Promise<DiscordSendResult> {
-  const webhookUrl = customWebhookUrl || process.env.DISCORD_WEBHOOK_FREE_GAMES;
+  const webhookUrl =
+    customWebhookUrl !== undefined
+      ? customWebhookUrl ?? undefined
+      : resolveDiscordWebhookUrl(undefined, process.env.DISCORD_WEBHOOK_FREE_GAMES) || undefined;
   const siteUrl = getSiteUrl();
 
   const cleanTitle = sanitizeDealTitle(deal.title);
@@ -511,9 +512,12 @@ export async function sendDiscordFreeGameAlert(
  */
 export async function sendDiscordNewsAlert(
   post: DiscordNewsPayload,
-  customWebhookUrl?: string
+  customWebhookUrl?: string | null
 ): Promise<DiscordSendResult> {
-  const webhookUrl = customWebhookUrl || process.env.DISCORD_WEBHOOK_NEWS;
+  const webhookUrl =
+    customWebhookUrl !== undefined
+      ? customWebhookUrl ?? undefined
+      : resolveDiscordWebhookUrl(undefined, process.env.DISCORD_WEBHOOK_NEWS) || undefined;
   const siteUrl = getSiteUrl();
 
   const fullPostUrl = post.url.startsWith("http")

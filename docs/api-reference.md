@@ -305,7 +305,7 @@ export function sanitizePlatformTags(platforms?: string[] | null, maxLength: num
 ---
 
 ### `isValidImageUrl(url)`
-Valida se uma string é uma URL de imagem válida (HTTP/HTTPS) e segura para renderização no front-end, descartando arquivos de áudio/podcast (`.mp3`, `.wav`, `.m4a`), SVGs de placeholder e CDNs com bloqueio anti-hotlink via Cloudflare (`images.nintendolife.com`), além de validar contra `ALLOWED_IMAGE_HOST_PATTERNS` (mitigação SSRF).
+Valida se uma string é uma URL de imagem válida (HTTP/HTTPS) e segura para renderização no front-end, descartando arquivos de áudio/podcast (`.mp3`, `.wav`, `.m4a`), SVGs de placeholder e CDNs com bloqueio anti-hotlink via Cloudflare (`images.nintendolife.com`), além de validar contra `ALLOWED_IMAGE_HOST_PATTERNS` (incluindo `gamerpower.com` / `*.gamerpower.com` para capas de jogos grátis no Discord — mitigação SSRF).
 
 - **Assinatura**:
   ```typescript
@@ -717,19 +717,27 @@ Atualiza chaves mestras e parâmetros em `public.discord_settings`.
 - **Assinatura**: `export async function updateDiscordSettingsAdmin(payload: Partial<DiscordSettings>): Promise<{ success: boolean; settings?: DiscordSettings; error?: string }>`
 
 ### `isValidDiscordWebhookUrl(url?)`
-Valida formato oficial de webhook do Discord (`https://discord.com/api/webhooks/...` ou `discordapp.com`), rejeitando placeholders e URLs mascaradas (`...`, `***`).
+Valida formato oficial de webhook do Discord (`discord.com`, `discordapp.com`, `ptb.discord.com`, `canary.discord.com`, com suporte opcional a `?thread_id=...`), rejeitando placeholders e URLs mascaradas (`...`, `***`).
 - **Assinatura**: `export function isValidDiscordWebhookUrl(url?: string | null): boolean`
 
+### `resolveDiscordWebhookWithSource(dbUrl?, envUrl?)`
+Resolve a URL ativa de webhook e sua origem (`"database"` | `"env"` | `"none"`) pela precedência **Opção A (Banco > Variável de Ambiente)**, validando cada candidato com `isValidDiscordWebhookUrl()` para que overrides inválidos não bloqueiem o fallback de ambiente.
+- **Assinatura**: `export function resolveDiscordWebhookWithSource(dbUrl?: string | null, envUrl?: string | null): { url: string | null; source: DiscordWebhookSource }`
+
 ### `resolveDiscordWebhookUrl(dbUrl?, envUrl?)`
-Resolve a URL ativa de webhook pela precedência **Opção A (Banco > Variável de Ambiente)**, ignorando valores vazios ou placeholders.
+Atalho que retorna apenas a URL resolvida por `resolveDiscordWebhookWithSource(dbUrl, envUrl)`.
 - **Assinatura**: `export function resolveDiscordWebhookUrl(dbUrl?: string | null, envUrl?: string | null): string | null`
+
+### `recordDiscordDealsDispatchTelemetry(status, log, clientOverride?)`
+Persiste `last_deals_dispatched_at`, `last_deals_dispatch_status` (`idle` | `success` | `failed` | `skipped`) e `last_deals_dispatch_log` em `public.discord_settings`.
+- **Assinatura**: `export async function recordDiscordDealsDispatchTelemetry(status: "idle" | "success" | "failed" | "skipped", log: string, clientOverride?: SupabaseClient<any> | null): Promise<void>`
 
 ### `recordDiscordNewsDispatchTelemetry(status, log, clientOverride?)`
 Persiste `last_news_dispatched_at`, `last_news_dispatch_status` (`idle` | `success` | `failed` | `skipped`) e `last_news_dispatch_log` em `public.discord_settings`.
 - **Assinatura**: `export async function recordDiscordNewsDispatchTelemetry(status: "idle" | "success" | "failed" | "skipped", log: string, clientOverride?: SupabaseClient<any> | null): Promise<void>`
 
 ### `getDiscordKPIsAdmin()`
-Consolida métricas de ofertas enviadas, status de webhooks com precedência **Banco > ENV** e mascaramento de segurança, além das datas/status dos últimos disparos de Deals e Breaking News.
+Consolida métricas de ofertas enviadas, status e origem de webhooks (`dealsWebhookSource`, `newsWebhookSource`, `hasDealsDbOverride`, `hasNewsDbOverride`) com precedência **Banco > ENV** e mascaramento de segurança, além das datas/status dos últimos disparos de Deals e Breaking News.
 - **Assinatura**: `export async function getDiscordKPIsAdmin(): Promise<DiscordAdminKPIs>`
 
 ### `getDiscordDealsHistoryAdmin(options?)`
@@ -743,9 +751,9 @@ Consulta paginada do histórico de promoções já notificadas no Discord a part
 Rotas protegidas por autenticação via cookie `admin_session` ou header `x-admin-key`.
 
 - **`GET /api/admin/discord`**: Retorna `{ settings, kpis, history }` com suporte a paginação e busca textual.
-- **`PATCH /api/admin/discord`**: Atualiza switches de habilitação (`is_deals_enabled`, `is_news_enabled`), justificativas de pausa e overrides de webhook (`deals_webhook_url`, `news_webhook_url`) validados via `isValidDiscordWebhookUrl()`.
+- **`PATCH /api/admin/discord`**: Atualiza switches de habilitação (`is_deals_enabled`, `is_news_enabled`), justificativas de pausa e overrides de webhook (`deals_webhook_url`, `news_webhook_url` — aceita `null` ou string vazia para remover o override e voltar ao `.env`) validados via `isValidDiscordWebhookUrl()`.
 - **`POST /api/admin/discord`**: Dispara alertas de teste controlados resolvendo o webhook na ordem **corpo da requisição > `discord_settings` (banco) > `.env`**:
-  - `{ "action": "test_deal" }`: Homologa o canal de jogos grátis com um Rich Embed de demonstração.
+  - `{ "action": "test_deal" }`: Homologa o canal de jogos grátis com um Rich Embed de demonstração e atualiza a telemetria `last_deals_*` em `discord_settings`.
   - `{ "action": "test_news" }`: Homologa o canal de breaking news com um Rich Embed urgente de demonstração e atualiza a telemetria `last_news_*` em `discord_settings`.
 
 ---

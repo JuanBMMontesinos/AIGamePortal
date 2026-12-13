@@ -17,8 +17,9 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 | `REVALIDATE_SECRET` | **Privado** (Servidor & GitHub Actions) | Sim | Token secreto utilizado pelo pipeline e Supabase Webhooks para autenticar requisições de revalidação ao `/api/revalidate` (aceita também `REVALIDATION_SECRET`). | `aigameportal_super_secret_token_2026` |
 | `NEXT_PUBLIC_SITE_URL` | Público (Browser & Server) | Sim | Domínio canônico do site (`getSiteUrl()`), utilizado para SEO, sitemaps, `/feed.xml`, OpenGraph e chamadas ISR. | `https://madebyai.work` |
 | `RAWG_API_KEY` | **Privado** (Pipeline / Script) | Opcional | Chave da RAWG Video Games Database API para enriquecimento de metadados de jogos (`game-enricher.ts`). | `your-rawg-api-key-here` |
-| `TELEGRAM_BOT_TOKEN` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Token de autenticação HTTP da Telegram Bot API gerado pelo @BotFather. | `123456789:ABCdefGhIJKlm...` |
-| `TELEGRAM_CHAT_ID` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Identificador numérico ou username do canal/grupo do Telegram de destino. | `@aigameportal_noticias` ou `-1001234567890` |
+| `TELEGRAM_BOT_TOKEN` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Token de autenticação HTTP da Telegram Bot API gerado pelo @BotFather (placeholders `_example` são rejeitados). | `123456789:ABCdefGhIJKlm...` |
+| `TELEGRAM_CHAT_ID` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Identificador numérico ou username do canal/grupo do Telegram de destino (prioridade sobre `TELEGRAM_CHANNEL_ID`). | `@aigameportal_noticias` ou `-1001234567890` |
+| `TELEGRAM_CHANNEL_ID` | **Privado / Var** (Pipeline / Script) | Opcional (Fase 2) | Fallback compatível para o identificador do canal/grupo do Telegram quando `TELEGRAM_CHAT_ID` não estiver definido. | `@aigameportal_noticias` ou `-1001234567890` |
 | `TWITTER_API_KEY` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Consumer API Key gerada no Developer Portal do X (Twitter). | `eXamPleApiKey123...` |
 | `TWITTER_API_SECRET` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Consumer API Secret Key correspondente no Developer Portal do X. | `eXamPleApiSecret456...` |
 | `TWITTER_ACCESS_TOKEN` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | User Access Token gerado com permissões de 'Read and Write' na API v2. | `12345678-eXamPleToken...` |
@@ -41,6 +42,8 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 | `NEWSLETTER_UNSUBSCRIBE_SECRET` | **Privado** (Servidor / Cron) | **Sim** (Fase 3) | Segredo HMAC-SHA256 para tokens de descadastro e confirmação Double Opt-In (deve ser idêntico na Vercel e no GitHub Environment `Production`). | `generate_a_strong_random_secret_here` |
 | `UPSTASH_REDIS_REST_URL` | **Privado** (Servidor / Vercel) | Opcional | URL REST HTTP do banco Upstash Redis para rate limiting distribuído multi-instância. Aceita automaticamente fallback para `UPSTASH_REDIS_REST_KV_REST_API_URL` e `KV_REST_API_URL` (Vercel Storage). URLs `rediss://` são ignoradas. | `https://example-redis.upstash.io` |
 | `UPSTASH_REDIS_REST_TOKEN` | **Privado** (Servidor / Vercel) | Opcional | Token Bearer REST (leitura/escrita) do Upstash Redis. Aceita automaticamente fallback para `UPSTASH_REDIS_REST_KV_REST_API_TOKEN` e `KV_REST_API_TOKEN` (Vercel Storage). `READ_ONLY_TOKEN` não é utilizado. | `AXxx...` |
+| `DISCORD_WEBHOOK_FREE_GAMES` | **Privado** (Pipeline / Servidor) | Opcional (Fase 4) | URL do Webhook do Discord para alertas de jogos grátis (fallback quando `discord_settings.deals_webhook_url` não estiver definido). | `https://discord.com/api/webhooks/123.../abc...` |
+| `DISCORD_WEBHOOK_NEWS` | **Privado** (Pipeline / Servidor) | Opcional (Fase 4) | URL do Webhook do Discord para Breaking News nível 5/5 (fallback quando `discord_settings.news_webhook_url` não estiver definido). | `https://discord.com/api/webhooks/123.../xyz...` |
 
 ---
 
@@ -209,6 +212,6 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 
 > [!IMPORTANT]
 > **GitHub Actions — Secrets vs Variables (`vars.*`) e Environments:**
-> - O workflow `.github/workflows/cron-weekly-newsletter.yml` executa com `environment: Production` e lê credenciais sensíveis de `secrets.*`, aceitando fallback `secrets.X || vars.X` para parâmetros não-sensíveis (`NEXT_PUBLIC_SITE_URL`, `RESEND_FROM_EMAIL`, `SUPABASE_URL`).
-> - Valores sensíveis (`RESEND_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEWSLETTER_UNSUBSCRIBE_SECRET`, `REVALIDATE_SECRET`, `GEMINI_API_KEYS`) devem permanecer exclusivamente em **Secrets**, nunca em **Variables** em texto plano.
+> - Os três workflows de cron (`.github/workflows/cron-sync-news.yml`, `.github/workflows/cron-discord-deals.yml` e `.github/workflows/cron-weekly-newsletter.yml`) executam com `environment: Production`, lendo credenciais sensíveis de `secrets.*` e aceitando fallback `secrets.X || vars.X` para parâmetros não-sensíveis (`NEXT_PUBLIC_SITE_URL`, `RESEND_FROM_EMAIL`, `SUPABASE_URL`, `TELEGRAM_CHAT_ID`, `TELEGRAM_CHANNEL_ID`).
+> - Valores sensíveis (`RESEND_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEWSLETTER_UNSUBSCRIBE_SECRET`, `REVALIDATE_SECRET`, `GEMINI_API_KEYS`, `TELEGRAM_BOT_TOKEN`, `DISCORD_WEBHOOK_NEWS`, `DISCORD_WEBHOOK_FREE_GAMES`) devem permanecer exclusivamente em **Secrets**, nunca em **Variables** em texto plano.
 

@@ -245,6 +245,8 @@ export const ALLOWED_IMAGE_HOST_PATTERNS: readonly string[] = [
   "gamespress.com",
   "*.gamespress.com",
   "www.gamespress.com",
+  "gamerpower.com",
+  "*.gamerpower.com",
 
   // CDNs de Jogos e Plataformas
   "shared.fastly.steamstatic.com",

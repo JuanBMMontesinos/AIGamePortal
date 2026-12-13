@@ -8,8 +8,18 @@
  * Garante segurança com padrão desabilitado para o X e telemetria de disparos.
  */
 
-import { createServerClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
 import { SocialSettings } from "@/types/database";
+
+export type TelegramChatIdSource = "TELEGRAM_CHAT_ID" | "TELEGRAM_CHANNEL_ID" | "none";
+
+export interface ResolvedTelegramCredentials {
+  botToken: string | null;
+  chatId: string | null;
+  chatIdSource: TelegramChatIdSource;
+  isConfigured: boolean;
+  missingFields: string[];
+}
 
 export interface SocialAdminKPIs {
   isTwitterEnabled: boolean;
@@ -22,6 +32,7 @@ export interface SocialAdminKPIs {
   twitterAccessTokenMasked: string | null;
   telegramBotTokenMasked: string | null;
   telegramChatId: string | null;
+  telegramChatIdSource: TelegramChatIdSource;
   lastTwitterDispatchedAt: string | null;
   lastTwitterDispatchStatus: string;
   lastTwitterDispatchLog: string | null;
@@ -46,6 +57,57 @@ export const DEFAULT_SOCIAL_SETTINGS: SocialSettings = {
   updated_at: new Date().toISOString(),
 };
 
+function hasConfiguredSupabaseUrl(): boolean {
+  const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "").trim();
+  return Boolean(url && !url.includes("your-project") && url.startsWith("http"));
+}
+
+function buildFailClosedSocialSettings(reason: string): SocialSettings {
+  return {
+    ...DEFAULT_SOCIAL_SETTINGS,
+    is_twitter_enabled: false,
+    is_telegram_enabled: false,
+    telegram_disabled_reason: reason,
+  };
+}
+
+/**
+ * Resolve e valida as credenciais do Telegram (TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID || TELEGRAM_CHANNEL_ID),
+ * rejeitando placeholders de exemplo como sufixo `_example`.
+ */
+export function resolveTelegramCredentials(): ResolvedTelegramCredentials {
+  const rawToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || "";
+  const isPlaceholderToken =
+    !rawToken || rawToken.includes("_example") || rawToken.toLowerCase().includes("your-telegram");
+  const botToken = isPlaceholderToken ? null : rawToken;
+
+  const rawChatId = process.env.TELEGRAM_CHAT_ID?.trim() || "";
+  const rawChannelId = process.env.TELEGRAM_CHANNEL_ID?.trim() || "";
+
+  let chatId: string | null = null;
+  let chatIdSource: TelegramChatIdSource = "none";
+
+  if (rawChatId) {
+    chatId = rawChatId;
+    chatIdSource = "TELEGRAM_CHAT_ID";
+  } else if (rawChannelId) {
+    chatId = rawChannelId;
+    chatIdSource = "TELEGRAM_CHANNEL_ID";
+  }
+
+  const missingFields: string[] = [];
+  if (!botToken) missingFields.push("TELEGRAM_BOT_TOKEN");
+  if (!chatId) missingFields.push("TELEGRAM_CHAT_ID/TELEGRAM_CHANNEL_ID");
+
+  return {
+    botToken,
+    chatId,
+    chatIdSource,
+    isConfigured: Boolean(botToken && chatId),
+    missingFields,
+  };
+}
+
 /**
  * Mascara uma chave de API ou token para exibição segura na interface
  */
@@ -58,13 +120,22 @@ export function maskSecretKey(secret?: string | null): string | null {
 }
 
 /**
- * Carrega as configurações globais de redes sociais
- * Garante is_twitter_enabled = false caso não haja registro ou dê erro.
+ * Carrega as configurações globais de redes sociais.
+ * Exige service_role por conta das políticas RLS de social_settings.
+ * Aplica fail-closed quando o Supabase está configurado sem SUPABASE_SERVICE_ROLE_KEY ou falha na leitura.
  */
 export async function getSocialSettingsAdmin(): Promise<SocialSettings> {
   try {
-    const supabase = createAdminClient() || createServerClient();
-    if (!supabase) return { ...DEFAULT_SOCIAL_SETTINGS };
+    const supabase = createAdminClient();
+    if (!supabase) {
+      if (hasConfiguredSupabaseUrl()) {
+        const reason =
+          "SUPABASE_SERVICE_ROLE_KEY ausente — envio social bloqueado por segurança (RLS)";
+        console.warn(`[Social Admin] ${reason}.`);
+        return buildFailClosedSocialSettings(reason);
+      }
+      return { ...DEFAULT_SOCIAL_SETTINGS };
+    }
 
     const { data, error } = await supabase
       .from("social_settings")
@@ -72,14 +143,21 @@ export async function getSocialSettingsAdmin(): Promise<SocialSettings> {
       .eq("id", "default")
       .maybeSingle();
 
-    if (error || !data) {
+    if (error) {
+      const reason = `Erro ao consultar social_settings (${error.message}) — envio bloqueado por segurança`;
+      console.warn(`[Social Admin] ${reason}`);
+      return buildFailClosedSocialSettings(reason);
+    }
+
+    if (!data) {
       return { ...DEFAULT_SOCIAL_SETTINGS };
     }
 
     return data as SocialSettings;
-  } catch (err) {
-    console.warn("[Social Admin] Falha ao carregar configurações do banco, usando default:", err);
-    return { ...DEFAULT_SOCIAL_SETTINGS };
+  } catch (err: any) {
+    const reason = `Exceção ao carregar social_settings (${err?.message || err}) — envio bloqueado por segurança`;
+    console.warn(`[Social Admin] ${reason}`);
+    return buildFailClosedSocialSettings(reason);
   }
 }
 
@@ -90,15 +168,11 @@ export async function updateSocialSettingsAdmin(
   payload: Partial<SocialSettings>
 ): Promise<{ success: boolean; settings?: SocialSettings; error?: string }> {
   try {
-    const supabase = createAdminClient() || createServerClient();
+    const supabase = createAdminClient();
     if (!supabase) {
       return {
-        success: true,
-        settings: {
-          ...DEFAULT_SOCIAL_SETTINGS,
-          ...payload,
-          updated_at: new Date().toISOString(),
-        },
+        success: false,
+        error: "SUPABASE_SERVICE_ROLE_KEY não configurada no servidor. Não é possível salvar configurações sociais.",
       };
     }
 
@@ -137,9 +211,7 @@ export async function getSocialKPIsAdmin(): Promise<SocialAdminKPIs> {
     twitterApiKey && twitterApiSecret && twitterAccessToken && twitterAccessSecret
   );
 
-  const telegramToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
-  const telegramChat = process.env.TELEGRAM_CHAT_ID?.trim() || process.env.TELEGRAM_CHANNEL_ID?.trim();
-  const isTelegramConfigured = Boolean(telegramToken && telegramChat);
+  const telegram = resolveTelegramCredentials();
 
   return {
     isTwitterEnabled: settings.is_twitter_enabled,
@@ -147,11 +219,12 @@ export async function getSocialKPIsAdmin(): Promise<SocialAdminKPIs> {
     twitterDisabledReason: settings.twitter_disabled_reason,
     telegramDisabledReason: settings.telegram_disabled_reason,
     isTwitterConfigured,
-    isTelegramConfigured,
+    isTelegramConfigured: telegram.isConfigured,
     twitterApiKeyMasked: maskSecretKey(twitterApiKey),
     twitterAccessTokenMasked: maskSecretKey(twitterAccessToken),
-    telegramBotTokenMasked: maskSecretKey(telegramToken),
-    telegramChatId: telegramChat || null,
+    telegramBotTokenMasked: maskSecretKey(telegram.botToken),
+    telegramChatId: telegram.chatId,
+    telegramChatIdSource: telegram.chatIdSource,
     lastTwitterDispatchedAt: settings.last_twitter_dispatched_at,
     lastTwitterDispatchStatus: settings.last_twitter_dispatch_status,
     lastTwitterDispatchLog: settings.last_twitter_dispatch_log,
@@ -170,7 +243,7 @@ export async function recordSocialDispatchTelemetry(
   log: string
 ): Promise<void> {
   try {
-    const supabase = createAdminClient() || createServerClient();
+    const supabase = createAdminClient();
     if (!supabase) return;
 
     const payload =
@@ -186,11 +259,15 @@ export async function recordSocialDispatchTelemetry(
             last_telegram_dispatch_log: log.slice(0, 1000),
           };
 
-    await (supabase.from("social_settings") as any).upsert({
+    const { error } = await (supabase.from("social_settings") as any).upsert({
       id: "default",
       ...payload,
       updated_at: new Date().toISOString(),
     });
+
+    if (error) {
+      console.warn(`[Social Admin] Falha ao persistir telemetria do ${channel}: ${error.message}`);
+    }
   } catch (err: any) {
     console.warn(`[Social Admin] Falha ao registrar telemetria do ${channel}:`, err?.message || err);
   }

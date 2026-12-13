@@ -26,7 +26,7 @@ import {
   Cpu,
 } from "lucide-react";
 import { SocialSettings } from "@/types/database";
-import { SocialAdminKPIs } from "@/lib/data/social-admin";
+import type { SocialAdminKPIs } from "@/lib/data/social-admin";
 
 interface AdminSocialViewProps {
   initialSettings: SocialSettings;
@@ -441,26 +441,38 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
             <p className="text-[11px] text-zinc-500">
               {kpis.isTwitterConfigured
                 ? "Credenciais OAuth 1.0a configuradas"
-                : "Chaves ausentes no .env.local"}
+                : "Chaves ausentes no ambiente"}
             </p>
+            {(kpis.twitterApiKeyMasked || kpis.twitterAccessTokenMasked) && (
+              <p className="text-[10px] font-mono text-zinc-400 truncate">
+                API: {kpis.twitterApiKeyMasked || "—"} • Token: {kpis.twitterAccessTokenMasked || "—"}
+              </p>
+            )}
           </div>
 
           {/* Card 4: Canal Telegram */}
           <div className="p-5 rounded-2xl bg-zinc-900/60 border border-zinc-800/80 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
-                Bot Telegram
+                Canal Telegram
               </span>
               <Zap className="w-4 h-4 text-amber-400" />
             </div>
-            <div className="text-lg font-black text-white truncate">
-              @aigameportal_noticias
+            <div className="text-lg font-black text-white truncate" title={kpis.telegramChatId || undefined}>
+              {kpis.telegramChatId || "Não configurado"}
             </div>
             <p className="text-[11px] text-zinc-500">
               {kpis.isTelegramConfigured
-                ? "Bot conectado e autorizado"
+                ? `Bot conectado (${kpis.telegramChatIdSource})`
+                : kpis.telegramChatId
+                ? "TELEGRAM_BOT_TOKEN ausente ou inválido"
                 : "Token ou Chat ID ausente"}
             </p>
+            {kpis.telegramBotTokenMasked && (
+              <p className="text-[10px] font-mono text-zinc-400 truncate">
+                Bot Token: {kpis.telegramBotTokenMasked}
+              </p>
+            )}
           </div>
         </div>
 

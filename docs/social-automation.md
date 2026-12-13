@@ -76,9 +76,9 @@ A função `generateSocialCopy(payload)` transforma os metadados brutos do artig
 ### 3.1 Telegram (Bot API)
 
 - **Endpoints**:
-  - `POST https://api.telegram.org/bot<TOKEN>/sendPhoto` (prioridade quando há capa válida)
+  - `POST https://api.telegram.org/bot<TOKEN>/sendPhoto` (prioridade quando há capa válida, com legenda protegida em até **1.024 caracteres visíveis** via `buildTelegramCopy` / `truncateTelegramCaption` sem quebrar tags HTML)
   - `POST https://api.telegram.org/bot<TOKEN>/sendMessage` (fallback automático)
-- **Modo de Parse**: `HTML` (com sanitização via `escapeTelegramHtml` para prevenir erros de parsing em tags como `<`, `>`, `&`).
+- **Modo de Parse**: `HTML` (com sanitização via `escapeTelegramHtml` em título, bullets, URL e hashtags para prevenir erros de parsing em caracteres como `<`, `>`, `&`).
 - **Botão Inline**:
   ```json
   {
@@ -128,7 +128,7 @@ A função `generateSocialCopy(payload)` transforma os metadados brutos do artig
 2. Envie `/newbot` e siga as instruções para criar seu bot e obter o `TELEGRAM_BOT_TOKEN`.
 3. Crie um canal público no Telegram (ex: `t.me/aigameportal_noticias`).
 4. Adicione o bot criado como **Administrador** do canal com a permissão "Post Messages" habilitada.
-5. Defina no seu `.env.local` (e nos Secrets do GitHub Actions para `.github/workflows/cron-sync-news.yml`, que aceita `TELEGRAM_CHAT_ID` com fallback automático para `TELEGRAM_CHANNEL_ID`):
+5. Defina no seu `.env.local` (e nos **Secrets** / **Variables** do GitHub Actions no Environment `Production` para `.github/workflows/cron-sync-news.yml`, que aceita `TELEGRAM_CHAT_ID` com fallback automático para `TELEGRAM_CHANNEL_ID` em `secrets.*` ou `vars.*`, e rejeita tokens placeholder `_example`):
    ```env
    TELEGRAM_BOT_TOKEN=123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ_example
    TELEGRAM_CHAT_ID=@aigameportal_noticias

@@ -8,7 +8,7 @@ Este documento detalha o funcionamento, arquitetura e instruções operacionais 
 
 Para garantir que o portal opere com 100% de confiabilidade e sem desperdício de requisições ou erros em cascata:
 
-1. **Padrão Inicial Desabilitado para o X**: O X (Twitter) opera no modelo pré-pago por uso (*pay-per-use*). O portal é configurado com a chave mestre do X desabilitada (`is_twitter_enabled: false`) por padrão.
+1. **Padrão Inicial Desabilitado para o X**: O X (Twitter) opera no modelo pré-pago por uso (*pay-per-use*). O portal é configurado com a chave mestre do X desabilitada (`is_twitter_enabled: false`) por padrão. Caso `SUPABASE_SERVICE_ROLE_KEY` esteja ausente em um ambiente conectado ao Supabase ou a leitura de `social_settings` falhe por RLS, o sistema aplica **fail-closed** (`is_telegram_enabled: false` e `is_twitter_enabled: false`) até o acesso administrativo ser restabelecido.
 2. **Degradação Elegante no Pipeline**: Se o envio para o X estiver desabilitado, o pipeline jornalístico ([scripts/sync-news.ts](file:///d:/IAProjects/AIGamePortal/scripts/sync-news.ts)) pula a requisição do Twitter de forma não-bloqueante (`skipped: true`), mantendo o Telegram, o Discord e a publicação no site totalmente ativos.
 3. **Ativação Imediata via Interface**: Assim que o administrador recarregar créditos no [X Developer Portal](https://developer.x.com/), basta entrar em `/admin/redes`, ligar o switch e salvar. Nenhum deploy ou reinicialização de servidor é necessário.
 
@@ -27,17 +27,17 @@ Para garantir que o portal opere com 100% de confiabilidade e sem desperdício d
 ### 3.1 Chaves Mestras de Ativação
 - **X (Twitter)**: Switch Liga/Desliga para envios no perfil oficial `@MadeByAiGames`.
   - Permite definir a justificativa da pausa (ex: *"Aguardando recarga de créditos no X Developer Portal"*).
-- **Telegram**: Switch Liga/Desliga para envios no canal público `@aigameportal_noticias`.
+- **Telegram**: Switch Liga/Desliga para envios no canal configurado via `TELEGRAM_CHAT_ID` (ou fallback `TELEGRAM_CHANNEL_ID`).
 
 ### 3.2 Disparos de Teste Controlados
 O painel inclui botões dedicados de teste:
 - **Testar Tweet**: Executa uma chamada direta à API do X publicando uma mensagem de validação com data e hora. Ideal para testar se os novos créditos recarregados no X estão ativos sem esperar um cron.
-- **Testar Mensagem no Telegram**: Envia um card de teste para o canal do Telegram validando o bot.
+- **Testar Mensagem no Telegram**: Envia um card de teste para o canal do Telegram validando o bot (com timeout de 10s, gravação de telemetria `last_telegram_*` e registro de auditoria em `ai_system_logs` para sucessos e falhas).
 
 ### 3.3 Telemetria e Diagnóstico
 - Exibe o status da última tentativa de envio de cada canal (`OK`, `Pulado`, `Falhou`).
 - Registra no banco o log detalhado do último disparo e a data/hora exata da execução.
-- Exibe o mascaramento de segurança das credenciais ativas (`TWITTER_API_KEY`, `TWITTER_ACCESS_TOKEN`, `TELEGRAM_BOT_TOKEN`).
+- Exibe dinamicamente o destino resolvido do Telegram (`telegramChatId` e a origem `TELEGRAM_CHAT_ID` / `TELEGRAM_CHANNEL_ID`) e o mascaramento de segurança das credenciais ativas (`TWITTER_API_KEY`, `TWITTER_ACCESS_TOKEN`, `TELEGRAM_BOT_TOKEN`).
 
 ---
 

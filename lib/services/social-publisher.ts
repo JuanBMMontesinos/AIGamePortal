@@ -1,8 +1,12 @@
 import { TwitterApi } from "twitter-api-v2";
 import { isValidImageUrl } from "../utils";
-import { getSocialSettingsAdmin, recordSocialDispatchTelemetry } from "../data/social-admin";
+import {
+  getSocialSettingsAdmin,
+  recordSocialDispatchTelemetry,
+  resolveTelegramCredentials,
+} from "../data/social-admin";
 import { logAITask, logSocialDispatch } from "./logger";
-import { FailureReasonCode } from "@/types/database";
+import { FailureReasonCode, SocialSettings } from "@/types/database";
 
 // ============================================================================
 // TIPAGEM & INTERFACES
@@ -68,6 +72,144 @@ export function escapeTelegramHtml(text: string): string {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
+}
+
+/**
+ * Calcula o comprimento visível de uma mensagem HTML do Telegram após remoção de tags e decodificação de entidades.
+ */
+export function getTelegramVisibleLength(html: string): number {
+  const withoutTags = html.replace(/<[^>]+>/g, "");
+  return withoutTags.replace(/&(amp|lt|gt|quot|#39);/gi, "x").length;
+}
+
+/**
+ * Trunca uma string HTML do Telegram preservando integridade das tags abertas e respeitando o limite visível.
+ */
+export function truncateTelegramCaption(html: string, maxVisibleChars = 1024): string {
+  if (!html || getTelegramVisibleLength(html) <= maxVisibleChars) {
+    return html;
+  }
+
+  const targetChars = Math.max(0, maxVisibleChars - 3);
+  const tokens = html.match(/<[^>]+>|&(amp|lt|gt|quot|#39);|./gis) || [];
+  const openTags: string[] = [];
+  let visibleCount = 0;
+  let result = "";
+  let truncated = false;
+
+  for (const token of tokens) {
+    if (token.startsWith("<") && token.endsWith(">")) {
+      const closingMatch = token.match(/^<\/([a-z0-9]+)/i);
+      const openingMatch = token.match(/^<([a-z0-9]+)(?:\s|>)/i);
+      if (closingMatch) {
+        const tag = closingMatch[1].toLowerCase();
+        const idx = openTags.lastIndexOf(tag);
+        if (idx !== -1) openTags.splice(idx, 1);
+      } else if (openingMatch && !token.endsWith("/>")) {
+        openTags.push(openingMatch[1].toLowerCase());
+      }
+      result += token;
+      continue;
+    }
+
+    if (visibleCount + 1 > targetChars) {
+      truncated = true;
+      break;
+    }
+
+    result += token;
+    visibleCount += 1;
+  }
+
+  if (truncated) {
+    result = result.trimEnd() + "...";
+  }
+
+  for (let i = openTags.length - 1; i >= 0; i--) {
+    result += `</${openTags[i]}>`;
+  }
+
+  return result;
+}
+
+interface TelegramCopyInput {
+  title: string;
+  bullets: string[];
+  url: string;
+  hashtagsLine: string;
+  isRumor?: boolean;
+  maxVisibleChars?: number;
+}
+
+/**
+ * Constrói a copy HTML do Telegram respeitando o limite de 1024 caracteres visíveis do sendPhoto
+ * antes de envolver textos em tags HTML.
+ */
+export function buildTelegramCopy(input: TelegramCopyInput): string {
+  const { title, bullets, url, hashtagsLine, isRumor = false, maxVisibleChars = 1024 } = input;
+  const cleanTitle = title.trim();
+  const safeDisplayUrl = escapeTelegramHtml(url.replace(/^https?:\/\//, ""));
+  const safeHref = escapeTelegramHtml(url);
+  const safeLinkLine = `🔗 <a href="${safeHref}">${safeDisplayUrl}</a>`;
+  const safeHashtagsLine = hashtagsLine.trim() ? escapeTelegramHtml(hashtagsLine.trim()) : "";
+
+  const formatMessage = (titleText: string, bulletList: string[]): string => {
+    const safeHook = isRumor
+      ? `🚨 <b>[RUMOR] ${escapeTelegramHtml(titleText)}</b>`
+      : `🎮 <b>${escapeTelegramHtml(titleText)}</b>`;
+    const safeBullets = bulletList
+      .filter(Boolean)
+      .map((b) => `▪️ ${escapeTelegramHtml(b)}`)
+      .join("\n");
+
+    return [safeHook, safeBullets, safeLinkLine, safeHashtagsLine].filter(Boolean).join("\n\n");
+  };
+
+  // Tentativa 1: Título completo + todos os bullets
+  let candidate = formatMessage(cleanTitle, bullets);
+  if (getTelegramVisibleLength(candidate) <= maxVisibleChars) {
+    return candidate;
+  }
+
+  // Tentativa 2: Encurtar bullets progressivamente
+  if (bullets.length > 0) {
+    const shortenedBullets = bullets.map((b) =>
+      b.length > 140 ? `${b.slice(0, 137).trim()}...` : b
+    );
+    candidate = formatMessage(cleanTitle, shortenedBullets);
+    if (getTelegramVisibleLength(candidate) <= maxVisibleChars) {
+      return candidate;
+    }
+
+    // Tentativa 3: Manter apenas 1 bullet curto
+    const singleBullet =
+      bullets[0].length > 160 ? `${bullets[0].slice(0, 157).trim()}...` : bullets[0];
+    candidate = formatMessage(cleanTitle, [singleBullet]);
+    if (getTelegramVisibleLength(candidate) <= maxVisibleChars) {
+      return candidate;
+    }
+  }
+
+  // Tentativa 4: Sem bullets (Hook + Link + Hashtags)
+  candidate = formatMessage(cleanTitle, []);
+  if (getTelegramVisibleLength(candidate) <= maxVisibleChars) {
+    return candidate;
+  }
+
+  // Tentativa 5: Truncar o título cru antes do escaping/tags para preservar link e hashtags
+  const baseOverhead = getTelegramVisibleLength(formatMessage("", []));
+  const availableForTitle = Math.max(20, maxVisibleChars - baseOverhead - 3);
+  const truncatedTitle =
+    cleanTitle.length > availableForTitle
+      ? `${cleanTitle.slice(0, availableForTitle).trim()}...`
+      : cleanTitle;
+  candidate = formatMessage(truncatedTitle, []);
+
+  if (getTelegramVisibleLength(candidate) <= maxVisibleChars) {
+    return candidate;
+  }
+
+  return truncateTelegramCaption(candidate, maxVisibleChars);
 }
 
 /**
@@ -143,25 +285,13 @@ export function generateSocialCopy(payload: SocialArticlePayload): SocialCopy {
   // --------------------------------------------------------------------------
   // A. Formatação para Telegram (HTML rica, limite de 1024 caracteres na legenda)
   // --------------------------------------------------------------------------
-  const safeHook = isRumor
-    ? `🚨 <b>[RUMOR] ${escapeTelegramHtml(title.trim())}</b>`
-    : `🎮 <b>${escapeTelegramHtml(title.trim())}</b>`;
-
-  const safeBulletsTelegram = rawBullets
-    .map((b) => `▪️ ${escapeTelegramHtml(b)}`)
-    .join("\n");
-
-  const telegramCopy = [
-    safeHook,
-    "",
-    safeBulletsTelegram,
-    "",
-    `🔗 <a href="${url}">${url.replace(/^https?:\/\//, "")}</a>`,
-    "",
+  const telegramCopy = buildTelegramCopy({
+    title,
+    bullets: rawBullets,
+    url,
     hashtagsLine,
-  ]
-    .filter((line) => line !== undefined)
-    .join("\n");
+    isRumor,
+  });
 
   // --------------------------------------------------------------------------
   // B. Formatação para X (Twitter) — Limite Estrito de 280 Caracteres
@@ -307,9 +437,10 @@ function parseTelegramFailure(errMsg: string): { reasonCode: FailureReasonCode; 
  */
 export async function sendToTelegram(
   payload: SocialArticlePayload,
-  copy: string
+  copy: string,
+  preloadedSettings?: SocialSettings
 ): Promise<ChannelPublishResult> {
-  const settings = await getSocialSettingsAdmin();
+  const settings = preloadedSettings ?? (await getSocialSettingsAdmin());
   if (!settings.is_telegram_enabled) {
     const reason = settings.telegram_disabled_reason || "Envio para o Telegram pausado pelo administrador no painel /admin/redes";
     console.log(`  ℹ️ [SocialPublisher:Telegram] ${reason}. Disparo pulado.`);
@@ -318,16 +449,17 @@ export async function sendToTelegram(
     return { success: false, skipped: true, error: reason };
   }
 
-  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
-  const chatId = process.env.TELEGRAM_CHAT_ID?.trim() || process.env.TELEGRAM_CHANNEL_ID?.trim();
+  const { botToken: token, chatId, missingFields } = resolveTelegramCredentials();
 
   if (!token || !chatId) {
-    const reason = "Credenciais do Telegram não configuradas (TELEGRAM_BOT_TOKEN ou TELEGRAM_CHAT_ID/TELEGRAM_CHANNEL_ID ausentes). Disparo pulado.";
+    const reason = `Credenciais do Telegram não configuradas (${missingFields.join(" e ")} ausentes). Disparo pulado.`;
     console.warn(`  ℹ️ [SocialPublisher:Telegram] ${reason}`);
     await recordSocialDispatchTelemetry("telegram", "skipped", "Credenciais do Telegram ausentes");
-    await logSocialDispatch("telegram", "skipped", reason, { missing_credentials: true }, undefined, "TELEGRAM_NOT_CONFIGURED");
+    await logSocialDispatch("telegram", "skipped", reason, { missing_credentials: true, missing_fields: missingFields }, undefined, "TELEGRAM_NOT_CONFIGURED");
     return { success: false, skipped: true, error: "Credenciais do Telegram ausentes" };
   }
+
+  const safePhotoCaption = truncateTelegramCaption(copy, 1024);
 
   const replyMarkup = {
     inline_keyboard: [
@@ -352,7 +484,7 @@ export async function sendToTelegram(
         body: JSON.stringify({
           chat_id: chatId,
           photo: payload.coverImageUrl,
-          caption: copy,
+          caption: safePhotoCaption,
           parse_mode: "HTML",
           reply_markup: replyMarkup,
         }),
@@ -463,9 +595,10 @@ export async function sendToTelegram(
  */
 export async function sendToTwitter(
   payload: SocialArticlePayload,
-  copy: string
+  copy: string,
+  preloadedSettings?: SocialSettings
 ): Promise<ChannelPublishResult> {
-  const settings = await getSocialSettingsAdmin();
+  const settings = preloadedSettings ?? (await getSocialSettingsAdmin());
   if (!settings.is_twitter_enabled) {
     const reason = settings.twitter_disabled_reason || "Envio para o X/Twitter pausado pelo administrador no painel /admin/redes";
     console.log(`  ℹ️ [SocialPublisher:Twitter] ${reason}. Disparo pulado.`);
@@ -707,11 +840,12 @@ export async function publishToSocialNetworks(
 
   // Gera as copies adaptadas para cada canal
   const copy = generateSocialCopy(payload);
+  const settings = await getSocialSettingsAdmin();
 
   // Executa o disparo para todos os canais de forma paralela e resiliente
   const [telegramOutcome, twitterOutcome, instagramOutcome] = await Promise.allSettled([
-    sendToTelegram(payload, copy.telegram),
-    sendToTwitter(payload, copy.twitter),
+    sendToTelegram(payload, copy.telegram, settings),
+    sendToTwitter(payload, copy.twitter, settings),
     sendToInstagram(payload, copy.instagram),
   ]);
 

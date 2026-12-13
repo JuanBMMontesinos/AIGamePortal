@@ -32,8 +32,11 @@ import {
   formatDealPrice,
   formatExpiryDate,
 } from "../lib/services/discord-notifier";
-import { logAITask, logAISuccess, logAIFailure } from "../lib/services/logger";
-import { resolveDiscordWebhookUrl } from "../lib/data/discord-admin";
+import { logAITask, logAISuccess, logAIFailure, logSocialDispatch } from "../lib/services/logger";
+import {
+  resolveDiscordWebhookWithSource,
+  recordDiscordDealsDispatchTelemetry,
+} from "../lib/data/discord-admin";
 
 // ==============================================================================
 // CONFIGURAÇÕES & VARIÁVEIS DE AMBIENTE
@@ -183,14 +186,14 @@ async function checkDealsEnabled(): Promise<{
   webhookUrl: string | null;
   webhookSource: "database" | "env" | "none";
 }> {
-  const envFallbackUrl = resolveDiscordWebhookUrl(null, ENV_DISCORD_WEBHOOK_URL);
+  const envFallback = resolveDiscordWebhookWithSource(null, ENV_DISCORD_WEBHOOK_URL);
 
   if (!supabase) {
     return {
       isEnabled: false,
       reason: "Supabase não conectado (padrão de segurança: desabilitado).",
-      webhookUrl: envFallbackUrl,
-      webhookSource: envFallbackUrl ? "env" : "none",
+      webhookUrl: envFallback.url,
+      webhookSource: envFallback.source,
     };
   }
 
@@ -205,49 +208,30 @@ async function checkDealsEnabled(): Promise<{
       return {
         isEnabled: false,
         reason: "Configuração discord_settings não encontrada (padrão de segurança: desabilitado).",
-        webhookUrl: envFallbackUrl,
-        webhookSource: envFallbackUrl ? "env" : "none",
+        webhookUrl: envFallback.url,
+        webhookSource: envFallback.source,
       };
     }
 
     const row = data as any;
-    const dbWebhook = resolveDiscordWebhookUrl(row.deals_webhook_url, null);
-    const activeWebhookUrl = resolveDiscordWebhookUrl(row.deals_webhook_url, ENV_DISCORD_WEBHOOK_URL);
+    const activeResolution = resolveDiscordWebhookWithSource(
+      row.deals_webhook_url,
+      ENV_DISCORD_WEBHOOK_URL
+    );
 
     return {
       isEnabled: row.is_deals_enabled === true,
       reason: row.deals_disabled_reason || "Envios de jogos grátis desabilitados no painel /admin/discord",
-      webhookUrl: activeWebhookUrl,
-      webhookSource: dbWebhook ? "database" : activeWebhookUrl ? "env" : "none",
+      webhookUrl: activeResolution.url,
+      webhookSource: activeResolution.source,
     };
   } catch (err: any) {
     return {
       isEnabled: false,
       reason: err?.message || "Erro ao consultar configurações do Discord.",
-      webhookUrl: envFallbackUrl,
-      webhookSource: envFallbackUrl ? "env" : "none",
+      webhookUrl: envFallback.url,
+      webhookSource: envFallback.source,
     };
-  }
-}
-
-/**
- * Atualiza o status e log da execução na tabela discord_settings
- */
-async function updateDispatchStatus(
-  status: "idle" | "success" | "failed" | "skipped",
-  log: string
-): Promise<void> {
-  if (!supabase) return;
-  try {
-    await (supabase.from("discord_settings") as any).upsert({
-      id: "default",
-      last_deals_dispatched_at: new Date().toISOString(),
-      last_deals_dispatch_status: status,
-      last_deals_dispatch_log: log.slice(0, 1000),
-      updated_at: new Date().toISOString(),
-    });
-  } catch (err: any) {
-    console.warn(`  ⚠️ Falha ao atualizar telemetria em discord_settings: ${err?.message || err}`);
   }
 }
 
@@ -360,7 +344,11 @@ async function runDiscordDealsBot() {
       console.log("🛑 [BLOQUEIO DE SEGURANÇA] O envio de alertas para o Discord está DESABILITADO.");
       console.log(`📌 Motivo da pausa: "${reason}"`);
       console.log("💡 Para reativar, acesse o painel administrativo: /admin/discord");
-      await updateDispatchStatus("skipped", `Envio pausado via painel admin. Motivo: ${reason}`);
+      await recordDiscordDealsDispatchTelemetry(
+        "skipped",
+        `Envio pausado via painel admin. Motivo: ${reason}`,
+        supabase
+      );
       return;
     }
   }
@@ -372,6 +360,13 @@ async function runDiscordDealsBot() {
     console.log(`📦 [GamerPower] Total de ofertas encontradas na API: ${deals.length}`);
   } catch (err: any) {
     console.error(`❌ [GamerPower] Erro fatal ao buscar ofertas: ${err?.message || err}`);
+    if (!isDryRun) {
+      await recordDiscordDealsDispatchTelemetry(
+        "failed",
+        `Falha ao consultar API GamerPower: ${err?.message || err}`,
+        supabase
+      );
+    }
     process.exit(1);
   }
 
@@ -387,6 +382,7 @@ async function runDiscordDealsBot() {
   let totalPosted = 0;
   let totalSkipped = 0;
   let totalErrors = 0;
+  let missingWebhookSkipped = false;
 
   for (const deal of candidateDeals) {
     if (totalPosted >= maxDealsPerRun) {
@@ -419,9 +415,20 @@ async function runDiscordDealsBot() {
 
     // 3. Envio real para o Webhook do Discord
     if (!activeWebhookUrl) {
-      console.warn(`   ⚠️ Webhook de jogos grátis não configurado (nem em discord_settings.deals_webhook_url nem em DISCORD_WEBHOOK_FREE_GAMES). Impossível enviar.`);
-      totalErrors++;
-      continue;
+      const skipMsg =
+        "Webhook de jogos grátis não configurado (nem em discord_settings.deals_webhook_url nem em DISCORD_WEBHOOK_FREE_GAMES). Ciclo de envios ignorado.";
+      console.warn(`   ⚠️ ${skipMsg}`);
+      await logSocialDispatch(
+        "discord",
+        "skipped",
+        skipMsg,
+        { missing_credentials: true, candidate_deals: candidateDeals.length },
+        undefined,
+        { action: "free_game_alert" }
+      );
+      await recordDiscordDealsDispatchTelemetry("skipped", skipMsg, supabase);
+      missingWebhookSkipped = true;
+      break;
     }
 
     try {
@@ -456,22 +463,25 @@ async function runDiscordDealsBot() {
   console.log(`⚠️ Erros encontrados: ${totalErrors}`);
   console.log("====================================================================\n");
 
-  if (!isDryRun) {
+  if (!isDryRun && !missingWebhookSkipped) {
     if (totalErrors > 0 && totalPosted === 0) {
-      await updateDispatchStatus(
+      await recordDiscordDealsDispatchTelemetry(
         "failed",
-        `Execução falhou com ${totalErrors} erros. Nenhuma oferta enviada.`
+        `Execução falhou com ${totalErrors} erros. Nenhuma oferta enviada.`,
+        supabase
       );
       await logAIFailure("social_discord", "deals_dispatch_cycle", `Ciclo de jogos grátis falhou com ${totalErrors} erros. Nenhuma oferta enviada.`, {
         failureReasonCode: "DISCORD_WEBHOOK_ERROR",
         metadata: { totalErrors, totalSkipped, durationSec },
       });
     } else {
-      await updateDispatchStatus(
-        "success",
-        `Executado com sucesso. ${totalPosted} novas ofertas enviadas ao Discord, ${totalSkipped} já existentes puladas.`
-      );
-      await logAISuccess("social_discord", "deals_dispatch_cycle", `Ciclo de jogos grátis concluído: ${totalPosted} novos alertas enviados, ${totalSkipped} pulados.`, {
+      const summaryLog =
+        totalErrors > 0
+          ? `Executado com sucesso parcial. ${totalPosted} nova(s) oferta(s) enviada(s) ao Discord, ${totalSkipped} já existente(s) pulada(s), ${totalErrors} erro(s).`
+          : `Executado com sucesso. ${totalPosted} novas ofertas enviadas ao Discord, ${totalSkipped} já existentes puladas.`;
+
+      await recordDiscordDealsDispatchTelemetry("success", summaryLog, supabase);
+      await logAISuccess("social_discord", "deals_dispatch_cycle", `Ciclo de jogos grátis concluído: ${totalPosted} novos alertas enviados, ${totalSkipped} pulados, ${totalErrors} erro(s).`, {
         totalPosted,
         totalSkipped,
         totalErrors,

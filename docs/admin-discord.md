@@ -58,20 +58,20 @@ O painel oferece controle granular e desacoplado para as duas frentes de automa�
 
 - **Campo de Motivo/Justificativa**: Permite registrar o motivo da pausa (ex: *"Pausado temporariamente para manutenção no servidor do Discord"*), que é gravado em banco e exibido nos logs do sistema.
 
-### 3.2 Diagnóstico e Disparo de Testes Controlados
+### 3.2 Diagnóstico, Overrides e Disparo de Testes Controlados
 
-Permite homologar os canais do Discord em tempo real sem depender de novas notícias ou promoções externas:
-- **Exibição Protegida e Precedência de Webhooks**: As URLs de webhook são resolvidas pela precedência **Opção A (Override do Banco > Variável de Ambiente)** — `discord_settings.deals_webhook_url || DISCORD_WEBHOOK_FREE_GAMES` e `discord_settings.news_webhook_url || DISCORD_WEBHOOK_NEWS` — e exibidas com mascaramento seguro de tokens (ex: `https://discord.com/api/webhooks/1234.../ab***yz`).
-- **Validação em `PATCH /api/admin/discord`**: Overrides de webhook gravados em `discord_settings` passam por `isValidDiscordWebhookUrl()`, rejeitando URLs inválidas ou strings mascaradas.
-- **Botão "Disparar Alerta de Teste (Deals)"**: Envia um Rich Embed esmeralda formatado com capa promocional e botões de resgate usando o webhook resolvido (corpo da requisição > banco > `.env`) para certificar a entrega no canal de promoções.
+Permite gerenciar overrides e homologar os canais do Discord em tempo real sem depender de novas notícias ou promoções externas:
+- **Exibição Protegida e Precedência de Webhooks**: As URLs de webhook são resolvidas pela precedência **Opção A (Override do Banco > Variável de Ambiente)** — `discord_settings.deals_webhook_url || DISCORD_WEBHOOK_FREE_GAMES` e `discord_settings.news_webhook_url || DISCORD_WEBHOOK_NEWS` — validando estritamente cada candidato (`discord.com`, `discordapp.com`, `ptb.discord.com`, `canary.discord.com`, incluindo query `?thread_id=...`). Caso o banco possua uma URL corrompida ou mascarada, o sistema cai automaticamente para a variável de ambiente válida e exibe o token mascarado com badge indicando a origem ativa (`Override no Banco (Supabase)` vs `Variável de Ambiente (.env)`).
+- **Edição e Remoção de Overrides na UI**: O painel permite cadastrar/sobrescrever `deals_webhook_url` e `news_webhook_url` diretamente em `/admin/discord` (validados via `isValidDiscordWebhookUrl()` no `PATCH /api/admin/discord`) ou remover o override salvo (`null` ou string vazia) para voltar a utilizar a variável de ambiente correspondente.
+- **Botão "Disparar Alerta de Teste (Deals)"**: Envia um Rich Embed esmeralda formatado com capa promocional e botões de resgate usando o webhook resolvido (corpo da requisição > banco > `.env`) e registra a telemetria do disparo (`last_deals_*`) em `discord_settings`.
 - **Botão "Disparar Alerta de Teste (News)"**: Envia um Rich Embed vermelho de Breaking News urgente usando o webhook resolvido (corpo da requisição > banco > `.env`) e registra a telemetria do disparo (`last_news_*`) em `discord_settings`.
 
 ### 3.3 Cards de Indicadores (KPIs)
 
 - **Total de Ofertas Notificadas**: Contagem exata de registros na tabela `free_games_history`.
-- **Último Ciclo de Jogos Grátis**: Data/hora formatada em PT-BR, status (`idle`, `success`, `failed` ou `skipped`) e resumo da última execução.
+- **Último Ciclo de Jogos Grátis**: Data/hora formatada em PT-BR, status (`idle`, `success`, `failed` ou `skipped`) e resumo da última execução (alimentado por `scripts/discord-bot.ts` e testes do painel).
 - **Último Disparo de Breaking News**: Data/hora formatada em PT-BR, status (`idle`, `success`, `failed` ou `skipped`) e log do último alerta urgente (alimentado por `scripts/sync-news.ts` e testes do painel).
-- **Frequência do Cron**: Indicação da rotina no GitHub Actions (a cada 2 horas).
+- **Frequência dos Crons**: Indicação das rotinas no GitHub Actions (`Deals: 2h • News: 4h`).
 
 ### 3.4 Histórico e Auditoria de Ofertas
 

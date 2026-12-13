@@ -1,14 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import {
   getSocialSettingsAdmin,
   updateSocialSettingsAdmin,
   getSocialKPIsAdmin,
   recordSocialDispatchTelemetry,
+  resolveTelegramCredentials,
 } from "@/lib/data/social-admin";
 import { TwitterApi } from "twitter-api-v2";
 import { rateLimit, createRateLimitResponse } from "@/lib/utils/rate-limit";
 import { isServerAdminAuthenticated } from "@/lib/utils/admin-auth";
+import { getSiteUrl } from "@/lib/utils";
+import { logSocialDispatch } from "@/lib/services/logger";
 
 /**
  * GET /api/admin/social
@@ -175,53 +177,81 @@ export async function POST(request: NextRequest) {
 
     // 2. Teste de envio de Mensagem para o Telegram
     if (action === "test_telegram") {
-      const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
-      const chatId = process.env.TELEGRAM_CHAT_ID?.trim() || process.env.TELEGRAM_CHANNEL_ID?.trim();
+      const telegram = resolveTelegramCredentials();
 
-      if (!token || !chatId) {
+      if (!telegram.isConfigured || !telegram.botToken || !telegram.chatId) {
         return NextResponse.json(
-          { error: "Credenciais do Telegram não configuradas no servidor." },
+          {
+            error: `Credenciais do Telegram não configuradas no servidor (${telegram.missingFields.join(", ")}).`,
+          },
           { status: 400 }
         );
       }
 
-      const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.vercel.app").replace(/\/+$/, "");
+      const siteUrl = getSiteUrl();
       const testText = `🎮 <b>Made By AI Games • Teste Administrativo</b>\n\nDisparo de teste homologado com sucesso a partir do Painel de Redes Sociais (<code>/admin/redes</code>).\n\n🕒 ${new Date().toLocaleString("pt-BR")}`;
 
-      const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: chatId,
-          text: testText,
-          parse_mode: "HTML",
-          reply_markup: {
-            inline_keyboard: [[{ text: "Acessar Portal 🎮", url: siteUrl }]],
-          },
-        }),
-      });
+      try {
+        const res = await fetch(`https://api.telegram.org/bot${telegram.botToken}/sendMessage`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chat_id: telegram.chatId,
+            text: testText,
+            parse_mode: "HTML",
+            reply_markup: {
+              inline_keyboard: [[{ text: "Acessar Portal 🎮", url: siteUrl }]],
+            },
+          }),
+          signal: AbortSignal.timeout(10000),
+        });
 
-      const data = await res.json().catch(() => ({}));
+        const data = await res.json().catch(() => ({}));
 
-      if (res.ok && data.ok) {
-        const msgId = data.result?.message_id;
-        await recordSocialDispatchTelemetry(
+        if (res.ok && data.ok) {
+          const msgId = data.result?.message_id;
+          const successMsg = `Mensagem de teste enviada com sucesso via Painel Admin (ID: ${msgId})`;
+          await recordSocialDispatchTelemetry("telegram", "success", successMsg);
+          await logSocialDispatch("telegram", "success", successMsg, {
+            message_id: msgId,
+            chat_id: telegram.chatId,
+            chat_id_source: telegram.chatIdSource,
+            test: true,
+          });
+
+          return NextResponse.json({
+            success: true,
+            message: "Mensagem de teste enviada com sucesso para o Telegram!",
+            messageId: msgId,
+          });
+        } else {
+          const errMsg = data.description || `HTTP ${res.status}`;
+          await recordSocialDispatchTelemetry("telegram", "failed", errMsg);
+          await logSocialDispatch(
+            "telegram",
+            "failed",
+            `Falha no envio de teste ao Telegram: ${errMsg}`,
+            { chat_id: telegram.chatId, chat_id_source: telegram.chatIdSource, test: true }
+          );
+
+          return NextResponse.json(
+            { error: `Falha no envio ao Telegram: ${errMsg}`, details: data },
+            { status: 502 }
+          );
+        }
+      } catch (tgErr: any) {
+        const errMsg = tgErr?.message || String(tgErr);
+        await recordSocialDispatchTelemetry("telegram", "failed", errMsg);
+        await logSocialDispatch(
           "telegram",
-          "success",
-          `Mensagem de teste enviada com sucesso via Painel Admin (ID: ${msgId})`
+          "failed",
+          `Exceção no teste do Telegram: ${errMsg}`,
+          { chat_id: telegram.chatId, chat_id_source: telegram.chatIdSource, test: true },
+          tgErr
         );
 
-        return NextResponse.json({
-          success: true,
-          message: "Mensagem de teste enviada com sucesso para o Telegram!",
-          messageId: msgId,
-        });
-      } else {
-        const errMsg = data.description || `HTTP ${res.status}`;
-        await recordSocialDispatchTelemetry("telegram", "failed", errMsg);
-
         return NextResponse.json(
-          { error: `Falha no envio ao Telegram: ${errMsg}`, details: data },
+          { error: `Falha de rede/timeout ao enviar para o Telegram: ${errMsg}` },
           { status: 502 }
         );
       }

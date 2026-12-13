@@ -69,7 +69,7 @@ O alerta enviado ao Discord é formatado visualmente no mais alto padrão de des
 - **Preço Original Cortado**: Ex: `De ~~$24.99~~ por **GRÁTIS!** 🏷️` ou `🔥 **100% GRÁTIS!**`.
 - **Plataformas Identificadas**: Ex: `PC, Epic Games Store`, `PC, Steam`, etc.
 - **Validade do Resgate**: Data formatada em PT-BR (ex: `📅 Até 23/09/2026 às 23:59`) ou aviso de tempo limitado.
-- **Capa Promocional em HD**: Renderizada diretamente no corpo do embed (`image.url`).
+- **Capa Promocional em HD**: Renderizada diretamente no corpo do embed (`image.url`), com os domínios `gamerpower.com` e `*.gamerpower.com` autorizados explicitamente em `ALLOWED_IMAGE_HOST_PATTERNS` (`lib/utils.ts`) além do `next.config.ts`.
 - **Botões Interativos (ActionRow Link Buttons)**:
   1. `Resgatar na Loja 🎁` -> Redireciona diretamente para a página de resgate oficial.
   2. `Ver no AIGamePortal 🌐` -> Abre a seção de jogos e ofertas do portal.
@@ -96,7 +96,7 @@ Integrado diretamente ao pipeline de notícias (`scripts/sync-news.ts`), a funç
 
 ## 5. Como Configurar os Webhooks no Discord
 
-> **Precedência de Webhooks (Opção A):** O sistema resolve os webhooks na ordem **`discord_settings` (override no Supabase) > Variável de Ambiente** tanto nos crons (`scripts/discord-bot.ts` e `scripts/sync-news.ts`) quanto nos KPIs e testes de `/admin/discord`.
+> **Precedência de Webhooks (Opção A):** O sistema resolve os webhooks na ordem **`discord_settings` (override no Supabase) > Variável de Ambiente** tanto nos crons (`scripts/discord-bot.ts` e `scripts/sync-news.ts`) quanto nos KPIs e testes de `/admin/discord`, validando estritamente cada URL (`discord.com`, `discordapp.com`, `ptb.discord.com`, `canary.discord.com`, com suporte a `?thread_id=...`). Se o override do banco estiver inválido/mascarado ou a variável de ambiente contiver um placeholder (`example_webhook_url`), o sistema faz fallback seguro ou ignora o envio como `skipped` sem executar `POST` inválido.
 
 1. No seu servidor do Discord, acesse as **Configurações do Servidor** (ícone da engrenagem).
 2. Vá até a aba **Integrações** > **Webhooks** e clique em **Novo Webhook**.
@@ -151,12 +151,14 @@ npm run deals:discord
 ## 8. Agendamento no GitHub Actions
 
 - **Jogos Grátis (`.github/workflows/cron-discord-deals.yml`)**:
+  - **Environment & Secrets**: Executa no `environment: Production`, recebendo `DISCORD_WEBHOOK_FREE_GAMES`, `SUPABASE_SERVICE_ROLE_KEY` de `secrets.*` e `SUPABASE_URL` / `NEXT_PUBLIC_SITE_URL` com fallback `secrets.* || vars.*`.
   - **Frequência**: A cada 2 horas (`0 */2 * * *`).
   - **Disparo Manual**: Suporte ao botão `Run workflow` na interface do GitHub Actions (`workflow_dispatch`).
   - **Prevenção de Colisão**: Concorrência configurada para impedir duas execuções simultâneas.
 - **Breaking News (`.github/workflows/cron-sync-news.yml`)**:
+  - **Environment & Secrets**: Executa no `environment: Production`, recebendo `DISCORD_WEBHOOK_NEWS` (fallback caso `discord_settings.news_webhook_url` não esteja definido no banco) e `TELEGRAM_*` com fallback `secrets.* || vars.*`.
   - **Frequência**: A cada 4 horas (`0 */4 * * *`), integrado ao pipeline `scripts/sync-news.ts`.
-  - **Secret & Telemetria**: Recebe `DISCORD_WEBHOOK_NEWS` (usado como fallback caso `discord_settings.news_webhook_url` não esteja definido no banco) e atualiza `last_news_dispatched_at`, `last_news_dispatch_status` e `last_news_dispatch_log` em `public.discord_settings`.
+  - **Telemetria**: Atualiza `last_news_dispatched_at`, `last_news_dispatch_status` e `last_news_dispatch_log` em `public.discord_settings` e registra eventos em `ai_system_logs`.
 
 ---
 

@@ -12,6 +12,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServerClient, createAdminClient } from "@/lib/supabase/server";
 import { DiscordSettings, FreeGameHistory } from "@/types/database";
 
+export type DiscordWebhookSource = "database" | "env" | "none";
+
 export interface DiscordAdminKPIs {
   isDealsEnabled: boolean;
   isNewsEnabled: boolean;
@@ -21,6 +23,10 @@ export interface DiscordAdminKPIs {
   isNewsWebhookConfigured: boolean;
   dealsWebhookMasked: string | null;
   newsWebhookMasked: string | null;
+  dealsWebhookSource: DiscordWebhookSource;
+  newsWebhookSource: DiscordWebhookSource;
+  hasDealsDbOverride: boolean;
+  hasNewsDbOverride: boolean;
   totalFreeGamesPosted: number;
   lastDealsDispatchedAt: string | null;
   lastDealsDispatchStatus: string;
@@ -49,7 +55,12 @@ export const DEFAULT_DISCORD_SETTINGS: DiscordSettings = {
 };
 
 const DISCORD_WEBHOOK_REGEX =
-  /^https:\/\/discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+(?:\?.*)?$/i;
+  /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+(?:\?.*)?$/i;
+
+function hasConfiguredSupabaseUrl(): boolean {
+  const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "").trim();
+  return Boolean(url && !url.includes("your-project") && url.startsWith("http"));
+}
 
 /**
  * Valida se uma URL de Webhook do Discord é autêntica e não é placeholder/mascarada.
@@ -69,28 +80,38 @@ export function isValidDiscordWebhookUrl(url?: string | null): boolean {
 }
 
 /**
+ * Resolve o webhook ativo e sua origem seguindo a precedência Opção A (Banco > Variável de Ambiente),
+ * validando estritamente cada candidato para que uma URL corrompida no banco não bloqueie o fallback de ENV.
+ */
+export function resolveDiscordWebhookWithSource(
+  dbUrl?: string | null,
+  envUrl?: string | null
+): { url: string | null; source: DiscordWebhookSource } {
+  if (isValidDiscordWebhookUrl(dbUrl)) {
+    return { url: dbUrl!.trim(), source: "database" };
+  }
+
+  if (isValidDiscordWebhookUrl(envUrl)) {
+    return { url: envUrl!.trim(), source: "env" };
+  }
+
+  return { url: null, source: "none" };
+}
+
+/**
  * Resolve o webhook ativo seguindo a precedência Opção A (Banco > Variável de Ambiente).
- * Ignora valores vazios ou placeholders de exemplo.
+ * Ignora valores vazios, placeholders de exemplo ou URLs inválidas/mascaradas.
  */
 export function resolveDiscordWebhookUrl(
   dbUrl?: string | null,
   envUrl?: string | null
 ): string | null {
-  const cleanDb = typeof dbUrl === "string" ? dbUrl.trim() : "";
-  if (cleanDb && !cleanDb.includes("example_webhook_url")) {
-    return cleanDb;
-  }
-
-  const cleanEnv = typeof envUrl === "string" ? envUrl.trim() : "";
-  if (cleanEnv && !cleanEnv.includes("example_webhook_url")) {
-    return cleanEnv;
-  }
-
-  return null;
+  return resolveDiscordWebhookWithSource(dbUrl, envUrl).url;
 }
 
 /**
- * Mascara uma URL de Webhook do Discord para exibição segura na interface
+ * Mascara uma URL de Webhook do Discord para exibição segura na interface,
+ * preservando eventuais query strings (como ?thread_id=...) sem expor o token.
  */
 export function maskDiscordWebhookUrl(url?: string | null): string | null {
   if (!url || typeof url !== "string") return null;
@@ -100,11 +121,16 @@ export function maskDiscordWebhookUrl(url?: string | null): string | null {
   try {
     const parts = trimmed.split("/api/webhooks/");
     if (parts.length === 2) {
-      const [id, token] = parts[1].split("/");
+      const originPrefix = parts[0];
+      const rest = parts[1];
+      const queryIndex = rest.indexOf("?");
+      const basePath = queryIndex >= 0 ? rest.slice(0, queryIndex) : rest;
+      const querySuffix = queryIndex >= 0 ? rest.slice(queryIndex) : "";
+      const [id, token] = basePath.split("/");
       if (token && token.length > 8) {
-        return `https://discord.com/api/webhooks/${id}/${token.slice(0, 4)}...${token.slice(-4)}`;
+        return `${originPrefix}/api/webhooks/${id}/${token.slice(0, 4)}...${token.slice(-4)}${querySuffix}`;
       }
-      return `https://discord.com/api/webhooks/${id}/***`;
+      return `${originPrefix}/api/webhooks/${id}/***${querySuffix}`;
     }
   } catch {
     // Fallback básico
@@ -117,12 +143,20 @@ export function maskDiscordWebhookUrl(url?: string | null): string | null {
 }
 
 /**
- * Carrega as configurações globais do Discord (sempre garantindo false caso não haja registro)
+ * Carrega as configurações globais do Discord (sempre garantindo false caso não haja registro).
+ * Exige service_role por conta das políticas RLS de discord_settings.
  */
 export async function getDiscordSettingsAdmin(): Promise<DiscordSettings> {
   try {
-    const supabase = createAdminClient() || createServerClient();
-    if (!supabase) return { ...DEFAULT_DISCORD_SETTINGS };
+    const supabase = createAdminClient();
+    if (!supabase) {
+      if (hasConfiguredSupabaseUrl()) {
+        console.warn(
+          "[Discord Admin] SUPABASE_SERVICE_ROLE_KEY ausente; usando configuração padrão desabilitada (fail-closed)."
+        );
+      }
+      return { ...DEFAULT_DISCORD_SETTINGS };
+    }
 
     const { data, error } = await supabase
       .from("discord_settings")
@@ -131,6 +165,9 @@ export async function getDiscordSettingsAdmin(): Promise<DiscordSettings> {
       .maybeSingle();
 
     if (error || !data) {
+      if (error) {
+        console.warn("[Discord Admin] Erro ao carregar discord_settings:", error.message);
+      }
       return { ...DEFAULT_DISCORD_SETTINGS };
     }
 
@@ -148,15 +185,11 @@ export async function updateDiscordSettingsAdmin(
   payload: Partial<DiscordSettings>
 ): Promise<{ success: boolean; settings?: DiscordSettings; error?: string }> {
   try {
-    const supabase = createAdminClient() || createServerClient();
+    const supabase = createAdminClient();
     if (!supabase) {
       return {
-        success: true,
-        settings: {
-          ...DEFAULT_DISCORD_SETTINGS,
-          ...payload,
-          updated_at: new Date().toISOString(),
-        },
+        success: false,
+        error: "SUPABASE_SERVICE_ROLE_KEY não configurada no servidor. Não é possível salvar configurações do Discord.",
       };
     }
 
@@ -181,6 +214,48 @@ export async function updateDiscordSettingsAdmin(
   }
 }
 
+async function upsertDiscordDispatchTelemetry(
+  fields: Record<string, any>,
+  channelLabel: string,
+  clientOverride?: SupabaseClient<any> | null
+): Promise<void> {
+  try {
+    const supabase = clientOverride || createAdminClient();
+    if (!supabase) return;
+
+    const { error } = await (supabase.from("discord_settings") as any).upsert({
+      id: "default",
+      ...fields,
+      updated_at: new Date().toISOString(),
+    });
+
+    if (error) {
+      console.warn(`[Discord Admin] Falha ao persistir telemetria de ${channelLabel}: ${error.message}`);
+    }
+  } catch (err: any) {
+    console.warn(`[Discord Admin] Exceção ao atualizar telemetria de ${channelLabel}: ${err?.message || err}`);
+  }
+}
+
+/**
+ * Registra telemetria de disparo de Jogos Grátis (Deals) na tabela public.discord_settings
+ */
+export async function recordDiscordDealsDispatchTelemetry(
+  status: "idle" | "success" | "failed" | "skipped",
+  log: string,
+  clientOverride?: SupabaseClient<any> | null
+): Promise<void> {
+  await upsertDiscordDispatchTelemetry(
+    {
+      last_deals_dispatched_at: new Date().toISOString(),
+      last_deals_dispatch_status: status,
+      last_deals_dispatch_log: log.slice(0, 1000),
+    },
+    "Jogos Grátis",
+    clientOverride
+  );
+}
+
 /**
  * Registra telemetria de disparo de Breaking News na tabela public.discord_settings
  */
@@ -189,20 +264,15 @@ export async function recordDiscordNewsDispatchTelemetry(
   log: string,
   clientOverride?: SupabaseClient<any> | null
 ): Promise<void> {
-  try {
-    const supabase = clientOverride || createAdminClient() || createServerClient();
-    if (!supabase) return;
-
-    await (supabase.from("discord_settings") as any).upsert({
-      id: "default",
+  await upsertDiscordDispatchTelemetry(
+    {
       last_news_dispatched_at: new Date().toISOString(),
       last_news_dispatch_status: status,
       last_news_dispatch_log: log.slice(0, 1000),
-      updated_at: new Date().toISOString(),
-    });
-  } catch (err: any) {
-    console.warn(`[Discord Admin] Falha ao atualizar telemetria de Breaking News: ${err?.message || err}`);
-  }
+    },
+    "Breaking News",
+    clientOverride
+  );
 }
 
 /**
@@ -212,17 +282,19 @@ export async function getDiscordKPIsAdmin(): Promise<DiscordAdminKPIs> {
   const settings = await getDiscordSettingsAdmin();
 
   // Precedência Opção A: Override no banco (discord_settings) tem prioridade sobre .env
-  const activeDealsUrl = resolveDiscordWebhookUrl(
+  const dealsResolution = resolveDiscordWebhookWithSource(
     settings.deals_webhook_url,
     process.env.DISCORD_WEBHOOK_FREE_GAMES
   );
-  const activeNewsUrl = resolveDiscordWebhookUrl(
+  const newsResolution = resolveDiscordWebhookWithSource(
     settings.news_webhook_url,
     process.env.DISCORD_WEBHOOK_NEWS
   );
 
-  const isDealsWebhookConfigured = isValidDiscordWebhookUrl(activeDealsUrl);
-  const isNewsWebhookConfigured = isValidDiscordWebhookUrl(activeNewsUrl);
+  const isDealsWebhookConfigured = Boolean(dealsResolution.url);
+  const isNewsWebhookConfigured = Boolean(newsResolution.url);
+  const hasDealsDbOverride = Boolean(settings.deals_webhook_url && settings.deals_webhook_url.trim());
+  const hasNewsDbOverride = Boolean(settings.news_webhook_url && settings.news_webhook_url.trim());
 
   let totalFreeGamesPosted = 0;
 
@@ -248,8 +320,12 @@ export async function getDiscordKPIsAdmin(): Promise<DiscordAdminKPIs> {
     newsDisabledReason: settings.news_disabled_reason,
     isDealsWebhookConfigured,
     isNewsWebhookConfigured,
-    dealsWebhookMasked: maskDiscordWebhookUrl(activeDealsUrl),
-    newsWebhookMasked: maskDiscordWebhookUrl(activeNewsUrl),
+    dealsWebhookMasked: maskDiscordWebhookUrl(dealsResolution.url),
+    newsWebhookMasked: maskDiscordWebhookUrl(newsResolution.url),
+    dealsWebhookSource: dealsResolution.source,
+    newsWebhookSource: newsResolution.source,
+    hasDealsDbOverride,
+    hasNewsDbOverride,
     totalFreeGamesPosted,
     lastDealsDispatchedAt: settings.last_deals_dispatched_at,
     lastDealsDispatchStatus: settings.last_deals_dispatch_status,

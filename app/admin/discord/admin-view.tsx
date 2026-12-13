@@ -28,9 +28,11 @@ import {
   Share2,
   Terminal,
   Cpu,
+  Link2,
+  Trash2,
 } from "lucide-react";
 import { DiscordSettings, FreeGameHistory } from "@/types/database";
-import { DiscordAdminKPIs } from "@/lib/data/discord-admin";
+import type { DiscordAdminKPIs, DiscordWebhookSource } from "@/lib/data/discord-admin";
 
 interface AdminDiscordViewProps {
   initialSettings: DiscordSettings;
@@ -60,9 +62,13 @@ export function AdminDiscordView({
   const [isNewsEnabled, setIsNewsEnabled] = useState(initialSettings.is_news_enabled);
   const [dealsReason, setDealsReason] = useState(initialSettings.deals_disabled_reason || "");
   const [newsReason, setNewsReason] = useState(initialSettings.news_disabled_reason || "");
+  const [dealsWebhookInput, setDealsWebhookInput] = useState("");
+  const [newsWebhookInput, setNewsWebhookInput] = useState("");
 
   // Estados de carregamento e feedback
   const [savingSettings, setSavingSettings] = useState(false);
+  const [savingDealsWebhook, setSavingDealsWebhook] = useState(false);
+  const [savingNewsWebhook, setSavingNewsWebhook] = useState(false);
   const [testingDeals, setTestingDeals] = useState(false);
   const [testingNews, setTestingNews] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -96,6 +102,26 @@ export function AdminDiscordView({
         return "bg-amber-500/15 text-amber-300 border border-amber-500/30";
       default:
         return "bg-zinc-800 text-zinc-400 border border-zinc-700";
+    }
+  };
+
+  const getWebhookSourceBadge = (source?: DiscordWebhookSource) => {
+    switch (source) {
+      case "database":
+        return {
+          label: "Override no Banco (Supabase)",
+          classes: "bg-indigo-500/15 text-indigo-300 border border-indigo-500/30",
+        };
+      case "env":
+        return {
+          label: "Variável de Ambiente (.env)",
+          classes: "bg-sky-500/15 text-sky-300 border border-sky-500/30",
+        };
+      default:
+        return {
+          label: "Não configurado",
+          classes: "bg-amber-500/10 text-amber-400 border border-amber-500/30",
+        };
     }
   };
 
@@ -232,6 +258,112 @@ export function AdminDiscordView({
     } finally {
       setTestingNews(false);
       await refreshDashboardData();
+    }
+  };
+
+  // Salvar override de Webhook no banco (Opção A: Banco > ENV)
+  const handleSaveWebhookOverride = async (channel: "deals" | "news") => {
+    const rawValue = (channel === "deals" ? dealsWebhookInput : newsWebhookInput).trim();
+    if (!rawValue) {
+      setFeedback({
+        type: "error",
+        text: "Informe a URL completa do Webhook do Discord antes de salvar o override.",
+      });
+      return;
+    }
+
+    const setLoading = channel === "deals" ? setSavingDealsWebhook : setSavingNewsWebhook;
+    setLoading(true);
+    setFeedback(null);
+
+    try {
+      const bodyPayload =
+        channel === "deals"
+          ? { deals_webhook_url: rawValue }
+          : { news_webhook_url: rawValue };
+
+      const res = await fetch("/api/admin/discord", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(bodyPayload),
+      });
+
+      const data = await res.json();
+
+      if (res.ok && data.success) {
+        if (channel === "deals") {
+          setDealsWebhookInput("");
+        } else {
+          setNewsWebhookInput("");
+        }
+        setFeedback({
+          type: "success",
+          text:
+            channel === "deals"
+              ? "Override de Webhook (Jogos Grátis) salvo no banco com sucesso!"
+              : "Override de Webhook (Breaking News) salvo no banco com sucesso!",
+        });
+        await refreshDashboardData();
+        router.refresh();
+      } else {
+        setFeedback({
+          type: "error",
+          text: data.error || "Erro ao salvar override de webhook.",
+        });
+      }
+    } catch (err: any) {
+      setFeedback({
+        type: "error",
+        text: err?.message || "Erro de rede ao salvar override de webhook.",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Remover override do banco para voltar a usar variável de ambiente (.env)
+  const handleClearWebhookOverride = async (channel: "deals" | "news") => {
+    const setLoading = channel === "deals" ? setSavingDealsWebhook : setSavingNewsWebhook;
+    setLoading(true);
+    setFeedback(null);
+
+    try {
+      const bodyPayload =
+        channel === "deals"
+          ? { deals_webhook_url: null }
+          : { news_webhook_url: null };
+
+      const res = await fetch("/api/admin/discord", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(bodyPayload),
+      });
+
+      const data = await res.json();
+
+      if (res.ok && data.success) {
+        setFeedback({
+          type: "success",
+          text:
+            channel === "deals"
+              ? "Override de Jogos Grátis removido. O canal agora usa DISCORD_WEBHOOK_FREE_GAMES (.env) se configurado."
+              : "Override de Breaking News removido. O canal agora usa DISCORD_WEBHOOK_NEWS (.env) se configurado.",
+        });
+        await refreshDashboardData();
+        router.refresh();
+      } else {
+        setFeedback({
+          type: "error",
+          text: data.error || "Erro ao remover override de webhook.",
+        });
+      }
+    } catch (err: any) {
+      setFeedback({
+        type: "error",
+        text: err?.message || "Erro de rede ao remover override de webhook.",
+      });
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -573,27 +705,67 @@ export function AdminDiscordView({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {/* Diagnóstico Deals */}
             <div className="p-5 rounded-2xl bg-zinc-950/80 border border-zinc-800/80 space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Gift className="w-4 h-4 text-emerald-400" />
                   <span className="text-xs font-bold text-white">Canal de Jogos Grátis</span>
                 </div>
-                {kpis.isDealsWebhookConfigured ? (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-                    Conectado
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      getWebhookSourceBadge(kpis.dealsWebhookSource).classes
+                    }`}
+                  >
+                    {getWebhookSourceBadge(kpis.dealsWebhookSource).label}
                   </span>
-                ) : (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30">
-                    Não configurado
-                  </span>
-                )}
+                  {kpis.isDealsWebhookConfigured && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                      Conectado
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="space-y-1">
-                <span className="text-[11px] text-zinc-400">Webhook URL:</span>
+                <span className="text-[11px] text-zinc-400">Webhook Ativo (Precedência: Banco &gt; .env):</span>
                 <p className="text-xs font-mono bg-zinc-900 px-3 py-2 rounded-xl text-zinc-300 border border-zinc-800 truncate">
                   {kpis.dealsWebhookMasked || "Não configurado (discord_settings ou DISCORD_WEBHOOK_FREE_GAMES)"}
                 </p>
+              </div>
+
+              <div className="space-y-2 pt-1 border-t border-zinc-800/70">
+                <label className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1.5">
+                  <Link2 className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Override no Banco (deals_webhook_url)</span>
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="url"
+                    value={dealsWebhookInput}
+                    onChange={(e) => setDealsWebhookInput(e.target.value)}
+                    placeholder="https://discord.com/api/webhooks/..."
+                    className="flex-1 bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-white placeholder-zinc-600 focus:outline-none focus:border-emerald-500 transition-colors"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleSaveWebhookOverride("deals")}
+                    disabled={savingDealsWebhook || !dealsWebhookInput.trim()}
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700 transition-colors disabled:opacity-40 cursor-pointer shrink-0"
+                  >
+                    {savingDealsWebhook ? "Salvando..." : "Salvar Override"}
+                  </button>
+                </div>
+                {kpis.hasDealsDbOverride && (
+                  <button
+                    type="button"
+                    onClick={() => handleClearWebhookOverride("deals")}
+                    disabled={savingDealsWebhook}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-300 hover:text-amber-200 transition-colors disabled:opacity-40 cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>Remover override do banco (voltar para DISCORD_WEBHOOK_FREE_GAMES)</span>
+                  </button>
+                )}
               </div>
 
               <button
@@ -608,27 +780,67 @@ export function AdminDiscordView({
 
             {/* Diagnóstico News */}
             <div className="p-5 rounded-2xl bg-zinc-950/80 border border-zinc-800/80 space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Flame className="w-4 h-4 text-red-400" />
                   <span className="text-xs font-bold text-white">Canal de Breaking News</span>
                 </div>
-                {kpis.isNewsWebhookConfigured ? (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-                    Conectado
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      getWebhookSourceBadge(kpis.newsWebhookSource).classes
+                    }`}
+                  >
+                    {getWebhookSourceBadge(kpis.newsWebhookSource).label}
                   </span>
-                ) : (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30">
-                    Não configurado
-                  </span>
-                )}
+                  {kpis.isNewsWebhookConfigured && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                      Conectado
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="space-y-1">
-                <span className="text-[11px] text-zinc-400">Webhook URL:</span>
+                <span className="text-[11px] text-zinc-400">Webhook Ativo (Precedência: Banco &gt; .env):</span>
                 <p className="text-xs font-mono bg-zinc-900 px-3 py-2 rounded-xl text-zinc-300 border border-zinc-800 truncate">
                   {kpis.newsWebhookMasked || "Não configurado (discord_settings ou DISCORD_WEBHOOK_NEWS)"}
                 </p>
+              </div>
+
+              <div className="space-y-2 pt-1 border-t border-zinc-800/70">
+                <label className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1.5">
+                  <Link2 className="w-3.5 h-3.5 text-red-400" />
+                  <span>Override no Banco (news_webhook_url)</span>
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="url"
+                    value={newsWebhookInput}
+                    onChange={(e) => setNewsWebhookInput(e.target.value)}
+                    placeholder="https://discord.com/api/webhooks/..."
+                    className="flex-1 bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-white placeholder-zinc-600 focus:outline-none focus:border-red-500 transition-colors"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleSaveWebhookOverride("news")}
+                    disabled={savingNewsWebhook || !newsWebhookInput.trim()}
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700 transition-colors disabled:opacity-40 cursor-pointer shrink-0"
+                  >
+                    {savingNewsWebhook ? "Salvando..." : "Salvar Override"}
+                  </button>
+                </div>
+                {kpis.hasNewsDbOverride && (
+                  <button
+                    type="button"
+                    onClick={() => handleClearWebhookOverride("news")}
+                    disabled={savingNewsWebhook}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-300 hover:text-amber-200 transition-colors disabled:opacity-40 cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>Remover override do banco (voltar para DISCORD_WEBHOOK_NEWS)</span>
+                  </button>
+                )}
               </div>
 
               <button
@@ -714,11 +926,11 @@ export function AdminDiscordView({
 
           <div className="bg-zinc-900/60 border border-zinc-800 rounded-3xl p-5 space-y-2">
             <div className="flex items-center justify-between text-zinc-400">
-              <span className="text-xs font-medium">Frequência do Cron</span>
+              <span className="text-xs font-medium">Frequência dos Crons</span>
               <Activity className="w-4 h-4 text-indigo-400" />
             </div>
-            <p className="text-sm font-bold text-white">A cada 2 horas</p>
-            <p className="text-[11px] text-zinc-500">GitHub Actions (Ubuntu Serverless)</p>
+            <p className="text-sm font-bold text-white">Deals: 2h • News: 4h</p>
+            <p className="text-[11px] text-zinc-500">GitHub Actions (cron-discord-deals / cron-sync-news)</p>
           </div>
         </div>
 
