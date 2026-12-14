@@ -1,30 +1,19 @@
-import dotenv from "dotenv";
-dotenv.config({ path: ".env.local" });
-dotenv.config();
-
-import { TwitterApi } from "twitter-api-v2";
 import { createClient } from "@supabase/supabase-js";
+import type { SocialArticlePayload } from "../lib/services/social-publisher";
+import type { Database } from "../types/database";
+import { ensureIsolatedTestEnv } from "./lib/test-env-guard";
+
+ensureIsolatedTestEnv("test-social-publisher.ts", {
+  allowCliLiveFlags: ["--live", "--find-id", "--telegram"],
+});
+
 import {
   generateSocialCopy,
   publishToSocialNetworks,
   sendToInstagram,
   sendToTelegram,
-  sendToTwitter,
-  SocialArticlePayload,
 } from "../lib/services/social-publisher";
-import {
-  sendDiscordFreeGameAlert,
-  sendDiscordNewsAlert,
-  executeDiscordWebhook,
-} from "../lib/services/discord-notifier";
-import {
-  logAITask,
-  logAISuccess,
-  logAIFailure,
-  logSocialDispatch,
-  resetLoggerDeduplicationCache,
-} from "../lib/services/logger";
-import { Database, FailureReasonCode } from "../types/database";
+import { logAITask, resetLoggerDeduplicationCache } from "../lib/services/logger";
 
 const isTelegramOnly = process.argv.includes("--telegram");
 const isFindId = process.argv.includes("--find-id");

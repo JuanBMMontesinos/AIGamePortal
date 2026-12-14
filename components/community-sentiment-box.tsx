@@ -41,7 +41,7 @@ export function CommunitySentimentBox({ sentimentText }: CommunitySentimentBoxPr
         </div>
 
         <blockquote className="text-sm sm:text-base text-zinc-700 dark:text-zinc-300 leading-relaxed italic">
-          "{sentimentText}"
+          &ldquo;{sentimentText}&rdquo;
         </blockquote>
       </div>
     </section>

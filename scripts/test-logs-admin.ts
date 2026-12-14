@@ -1,18 +1,19 @@
-import dotenv from "dotenv";
-dotenv.config({ path: ".env.local" });
-
 import assert from "assert";
 import { NextRequest } from "next/server";
-import {
-  getSystemLogsAdmin,
-  getSystemLogsKPIsAdmin,
-  resolveLogAdmin,
-  purgeOldLogsAdmin,
-} from "@/lib/data/logs-admin";
-import { GET, PATCH, DELETE } from "@/app/api/admin/logs/route";
-import { logAITask } from "@/lib/services/logger";
+import { ensureIsolatedTestEnv } from "./lib/test-env-guard";
 
 async function runLogsAdminTestSuite() {
+  ensureIsolatedTestEnv("test-logs-admin.ts", { requireLiveDb: true });
+
+  const {
+    getSystemLogsAdmin,
+    getSystemLogsKPIsAdmin,
+    resolveLogAdmin,
+    purgeOldLogsAdmin,
+  } = await import("@/lib/data/logs-admin");
+  const { GET, PATCH, DELETE } = await import("@/app/api/admin/logs/route");
+  const { logAITask } = await import("@/lib/services/logger");
+
   console.log("==============================================================================");
   console.log("SUÍTE DE TESTES: FASE 4 - CAMADA DE DADOS E ENDPOINT /api/admin/logs");
   console.log("==============================================================================\n");

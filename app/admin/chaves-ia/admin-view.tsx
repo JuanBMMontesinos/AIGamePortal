@@ -531,7 +531,7 @@ export function AdminGeminiKeysView({
               <div className="text-xs text-zinc-700 dark:text-zinc-300">
                 <strong className="text-indigo-700 dark:text-indigo-300">Dica DevSecOps:</strong> Atualmente as chaves estão sendo lidas
                 das variáveis de ambiente (<code className="text-zinc-900 dark:text-white bg-white dark:bg-zinc-900 px-1.5 py-0.5 rounded border border-zinc-200 dark:border-zinc-800">GEMINI_API_KEYS</code>).
-                Clique em <strong className="text-zinc-900 dark:text-white">"Adicionar Chave"</strong> para salvá-las no Supabase e gerenciar contas sem precisar fazer novo deploy!
+                Clique em <strong className="text-zinc-900 dark:text-white">&ldquo;Adicionar Chave&rdquo;</strong> para salvá-las no Supabase e gerenciar contas sem precisar fazer novo deploy!
               </div>
             </div>
             <button

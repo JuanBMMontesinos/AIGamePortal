@@ -1,25 +1,19 @@
-import dotenv from "dotenv";
-dotenv.config({ path: ".env.local" });
-dotenv.config();
-
-if (process.env.TEST_ISOLATED === "true") {
-  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
-  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
-  delete process.env.SUPABASE_URL;
-}
-
-import {
-  logAITask,
-  logAISuccess,
-  logAIFailure,
-  logSocialDispatch,
-  sanitizeLogPayload,
-  sanitizeSingleLine,
-  sanitizeErrorDetails,
-  resetLoggerDeduplicationCache,
-} from "../lib/services/logger";
+import { ensureIsolatedTestEnv } from "./lib/test-env-guard";
 
 async function runTests() {
+  ensureIsolatedTestEnv("test-logger.ts");
+
+  const {
+    logAITask,
+    logAISuccess,
+    logAIFailure,
+    logSocialDispatch,
+    sanitizeLogPayload,
+    sanitizeSingleLine,
+    sanitizeErrorDetails,
+    resetLoggerDeduplicationCache,
+  } = await import("../lib/services/logger");
+
   console.log("=== INICIANDO SUÍTE DE TESTES AUTOMATIZADOS - FASE 1 ===");
   console.log("Foco: Sistema Centralizado de Logs & Auditoria IA (Sanitização CWE-532, CWE-117 e De-duplicação)\n");
 

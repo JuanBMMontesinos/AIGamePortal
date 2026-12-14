@@ -1,13 +1,17 @@
 import { NextRequest } from "next/server";
-import dotenv from "dotenv";
-import { GET as getSummaryRoute } from "@/app/api/metrics/summary/route";
-import { GET as getPublicRoute } from "@/app/api/metrics/public/route";
-import { createAdminSessionToken, ADMIN_COOKIE_NAME } from "@/lib/utils/admin-auth";
-import { getPublicMetricsSummary } from "@/lib/data/metrics-summary";
-
-dotenv.config({ path: ".env.local" });
+import {
+  ensureIsolatedTestEnv,
+  shouldSkipLocalHttpProbe,
+} from "./lib/test-env-guard";
 
 async function runTests() {
+  ensureIsolatedTestEnv("test-phase7.ts");
+
+  const { GET: getSummaryRoute } = await import("@/app/api/metrics/summary/route");
+  const { GET: getPublicRoute } = await import("@/app/api/metrics/public/route");
+  const { createAdminSessionToken, ADMIN_COOKIE_NAME } = await import("@/lib/utils/admin-auth");
+  const { getPublicMetricsSummary } = await import("@/lib/data/metrics-summary");
+
   console.log("=== INICIANDO SUÍTE DE TESTES AUTOMATIZADOS - FASE 7 ===");
   console.log("Foco: Hardening de Telemetria, Autenticação de Métricas B2B & Mitigação de DoS\n");
 
@@ -246,11 +250,13 @@ async function runTests() {
   console.log("\n[TESTE 6] Validação em Servidor HTTP Real (Porta 3000):");
 
   let serverReachable = false;
-  try {
-    const probe = await fetch("http://localhost:3000/api/metrics/public");
-    if (probe.status === 200) serverReachable = true;
-  } catch {
-    serverReachable = false;
+  if (!shouldSkipLocalHttpProbe()) {
+    try {
+      const probe = await fetch("http://localhost:3000/api/metrics/public");
+      if (probe.status === 200) serverReachable = true;
+    } catch {
+      serverReachable = false;
+    }
   }
 
   if (serverReachable) {

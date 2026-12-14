@@ -248,22 +248,25 @@ A prática recomendada pelo GitHub Security Lab consiste em **nunca interpolar v
 
 ---
 
-### 2.3 Auditoria dos Demais Workflows
+### 2.3 Auditoria dos Workflows de Automação e CI
 
-Auditoria completa realizada em todos os 4 workflows em `.github/workflows/`:
+Auditoria completa realizada em todos os 5 workflows em `.github/workflows/`:
 
 | Workflow | Arquivo | Inputs Externos | Interpolação no `run:` | Gatilhos & Permissões | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **CI de Qualidade** | `ci.yml` | Não (zero segredos de produção) | Nenhuma | `push` (`main`) + `pull_request` (`main`), `contents: read` | 🟢 **ISOLADO** (`typecheck`, `lint`, `test`, `test:scripts`, `build`) |
 | **Weekly Newsletter** | `cron-weekly-newsletter.yml` | Sim (`dry_run`, `test_email`) | ❌ Eliminada (Mapeado em `env:` com regex) | `schedule` + `workflow_dispatch`, `contents: read` | 🟢 **BLINDADO** (`environment: Production`) |
 | **Sync News (Cron)** | `cron-sync-news.yml` | Não (Apenas cron, secrets e vars) | Nenhuma | `schedule` + `workflow_dispatch`, `contents: read` | 🟢 **CONFORME** (`environment: Production`) |
 | **Discord Deals (Cron)** | `cron-discord-deals.yml` | Sim (`dry_run`, padrão `false`) | ❌ Eliminada (Mapeado em `env: INPUT_DRY_RUN`) | `schedule` + `workflow_dispatch`, `contents: read` | 🟢 **BLINDADO** (`environment: Production`) |
 | **Sync Affiliates (Cron)** | `cron-sync-affiliates.yml` | Não (Apenas cron, secrets e vars) | Nenhuma | `schedule` + `workflow_dispatch`, `contents: read` | 🟢 **CONFORME** (`environment: Production`) |
 
-### 2.4 Hardening de Gatilhos (Remoção de `on: push`) e Least-Privilege
+### 2.4 Hardening de Gatilhos (Remoção de `on: push` nos crons), Least-Privilege e Isolamento de Testes
 
 - **Remoção de `on: push` em produção**: Nenhum dos 4 workflows de automação (`cron-*.yml`) possui gatilho `push` ou `pull_request`. Isso impede que commits administrativos, merges ou ajustes de código na `main` disparem e-mails, alertas no Discord/Telegram, publicação de notícias ou auditorias de afiliados fora da janela de agendamento.
-- **Execução exclusiva**: Os 4 pipelines rodam estritamente nos horários programados (`schedule`) ou quando acionados manualmente (`workflow_dispatch`, com opção `dry_run` tanto na newsletter quanto no rastreador de jogos grátis do Discord).
-- **Menor Privilégio e Isolamento**: Todos os 4 workflows declaram explicitamente `permissions: contents: read` no nível raiz e `environment: Production` no job.
+- **Execução exclusiva dos crons**: Os 4 pipelines rodam estritamente nos horários programados (`schedule`) ou quando acionados manualmente (`workflow_dispatch`, com opção `dry_run` tanto na newsletter quanto no rastreador de jogos grátis do Discord).
+- **CI de Qualidade Sem Segredos**: O workflow `.github/workflows/ci.yml` executa `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:scripts` e `npm run build` em `push` / `pull_request` para `main` sem acesso a `environment: Production` nem segredos sensíveis.
+- **Guardrails de Isolamento em Testes**: Tanto `tests/setup-isolation.ts` (Vitest) quanto `scripts/lib/test-env-guard.ts` (scripts em `scripts/test-*.ts`) removem credenciais de Supabase, Upstash, Resend, Telegram, Discord, X e Gemini por padrão — scripts que gravam em banco real exigem explicitamente `ALLOW_LIVE_DB_TESTS=true`.
+- **Menor Privilégio e Isolamento**: Todos os 5 workflows declaram explicitamente `permissions: contents: read` no nível raiz, e os 4 crons isolam credenciais em `environment: Production` no job.
 
 ---
 

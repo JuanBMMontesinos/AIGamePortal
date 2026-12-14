@@ -1,10 +1,12 @@
 import { NextRequest } from "next/server";
 import { getClientIp } from "@/lib/utils/rate-limit";
-import dotenv from "dotenv";
-
-dotenv.config({ path: ".env.local" });
+import {
+  ensureIsolatedTestEnv,
+  shouldSkipLocalHttpProbe,
+} from "./lib/test-env-guard";
 
 async function runTests() {
+  ensureIsolatedTestEnv("test-phase5.ts");
   console.log("=== INICIANDO SUÍTE DE TESTES AUTOMATIZADOS - FASE 5 ===");
 
   // -------------------------------------------------------------
@@ -162,11 +164,13 @@ async function runTests() {
     "aigameportal_super_secret_token_2026";
 
   let serverReachable = false;
-  try {
-    const probe = await fetch("http://localhost:3000/api/metrics/summary");
-    if (probe.status !== 0) serverReachable = true;
-  } catch {
-    serverReachable = false;
+  if (!shouldSkipLocalHttpProbe()) {
+    try {
+      const probe = await fetch("http://localhost:3000/api/metrics/summary");
+      if (probe.status !== 0) serverReachable = true;
+    } catch {
+      serverReachable = false;
+    }
   }
 
   if (serverReachable) {

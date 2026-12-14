@@ -1,11 +1,13 @@
 import { NextRequest } from "next/server";
 import crypto from "crypto";
-import dotenv from "dotenv";
 import { generateUnsubscribeToken, verifyUnsubscribeToken } from "@/lib/utils/security";
-
-dotenv.config({ path: ".env.local" });
+import {
+  ensureIsolatedTestEnv,
+  shouldSkipLocalHttpProbe,
+} from "./lib/test-env-guard";
 
 async function runTests() {
+  ensureIsolatedTestEnv("test-phase6.ts");
   console.log("=== INICIANDO SUÍTE DE TESTES AUTOMATIZADOS - FASE 6 ===");
 
   // -------------------------------------------------------------
@@ -95,7 +97,7 @@ async function runTests() {
   const testIpAffiliate = "198.51.100.77";
 
   let hit429 = false;
-  let responsesStatus: number[] = [];
+  const responsesStatus: number[] = [];
 
   for (let i = 1; i <= 32; i++) {
     const req = new NextRequest(`http://localhost:3000/api/out/test-product-id`, {
@@ -207,11 +209,13 @@ async function runTests() {
   console.log("\n[TESTE 5] Verificação de Headers RFC 6585 via HTTP:");
 
   let serverReachable = false;
-  try {
-    const probe = await fetch("http://localhost:3000/api/metrics/summary");
-    if (probe.status !== 0) serverReachable = true;
-  } catch {
-    serverReachable = false;
+  if (!shouldSkipLocalHttpProbe()) {
+    try {
+      const probe = await fetch("http://localhost:3000/api/metrics/summary");
+      if (probe.status !== 0) serverReachable = true;
+    } catch {
+      serverReachable = false;
+    }
   }
 
   if (serverReachable) {

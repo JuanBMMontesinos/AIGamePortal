@@ -1,18 +1,16 @@
-import dotenv from "dotenv";
-dotenv.config({ path: ".env.local" });
-dotenv.config();
-
-import {
-  logAITask,
-  logAISuccess,
-  logAIFailure,
-  resetLoggerDeduplicationCache,
-} from "../lib/services/logger";
-import { FailureReasonCode, LogService } from "../types/database";
-import { suggestGameHubWithGemini, matchOrSuggestGameHub } from "../lib/services/hub-matcher";
-import { enrichGameMetadata } from "../lib/services/game-enricher";
+import { ensureIsolatedTestEnv } from "./lib/test-env-guard";
 
 async function runPhase2Tests() {
+  ensureIsolatedTestEnv("test-phase2-logging.ts");
+
+  const {
+    logAITask,
+    logAISuccess,
+    resetLoggerDeduplicationCache,
+  } = await import("../lib/services/logger");
+  const { matchOrSuggestGameHub } = await import("../lib/services/hub-matcher");
+  const { enrichGameMetadata } = await import("../lib/services/game-enricher");
+
   console.log("====================================================================");
   console.log("🧪 [FASE 2] SUÍTE DE TESTES AUTOMATIZADOS: LOGS DO PIPELINE DE IA");
   console.log("Foco: Instrumentação de Falhas, Códigos Padronizados e Tarefas Incompletas");

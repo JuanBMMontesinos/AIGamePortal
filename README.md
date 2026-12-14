@@ -229,6 +229,20 @@ Para transformar o portal em uma **MediaTech atrativa para marcas e patrocinador
 
 ---
 
+## 🧪 Qualidade, Testes Automatizados & CI
+
+O repositório conta com pipeline formal de qualidade estática, suítes unitárias com isolamento de banco e integração contínua via GitHub Actions:
+
+- **Typecheck**: `npm run typecheck` (`tsc --noEmit`).
+- **Lint (ESLint 9 Flat Config)**: `npm run lint` (`eslint .` com `eslint.config.mjs`, compatível com Next.js 15/16).
+- **Testes Unitários (Vitest)**: `npm test` (`vitest run`) e `npm run test:watch` cobrindo segurança/HMAC, parser Markdown GFM, Pulso da Comunidade qualitativo, Upstash REST / Rate Limit, fail-closed do Supabase e validação dos workflows.
+- **Suítes de Regressão Isoladas**: `npm run test:scripts` executa as 14 suítes em `scripts/test-*.ts` com `scripts/lib/test-env-guard.ts` e `tests/setup-isolation.ts` garantindo zero chamadas ou gravações acidentais no Supabase, Upstash, Resend, Telegram ou Discord de produção.
+- **Pipeline Completo Local**: `npm run test:ci` executa `typecheck`, `lint`, `test` e `test:scripts` em sequência.
+- **Testes que Exigem Banco Dedicado**: Scripts destrutivos/E2E de banco (como `scripts/test-logs-admin.ts`) são ignorados com segurança por padrão e só carregam `.env.local` quando executados explicitamente com `ALLOW_LIVE_DB_TESTS=true`.
+- **GitHub Actions CI (`.github/workflows/ci.yml`)**: Executado em `push` e `pull_request` para `main` (`permissions: contents: read`, Node.js 22 e zero segredos de produção), rodando `typecheck`, `lint`, `test`, `test:scripts` e `build`.
+
+---
+
 ## 📚 Documentação Técnica Completa
 Consulte a pasta [docs/](file:///d:/IAProjects/AIGamePortal/docs):
 - [docs/security/hardening-phase8-logging.md](file:///d:/IAProjects/AIGamePortal/docs/security/hardening-phase8-logging.md): Hardening de Segurança (Fase 8) — Telemetria Segura, Mitigação de Log Injection (CWE-117), Sanitização Universal de Segredos (CWE-532) e RLS.

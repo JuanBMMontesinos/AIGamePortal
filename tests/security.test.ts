@@ -1,0 +1,111 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  generateSubscribeConfirmToken,
+  generateUnsubscribeToken,
+  isAllowedSameSiteOrigin,
+  isBlockedTestEmail,
+  maskEmailForLog,
+  safeConstantTimeCompare,
+  verifySubscribeConfirmToken,
+  verifyUnsubscribeToken,
+} from "@/lib/utils/security";
+import { isValidImageUrl } from "@/lib/utils";
+import {
+  createAdminSessionToken,
+  verifyAdminSessionToken,
+} from "@/lib/utils/admin-auth";
+
+describe("Security & Allowlists", () => {
+  const originalUnsubSecret = process.env.NEWSLETTER_UNSUBSCRIBE_SECRET;
+  const originalAdminSecret = process.env.ADMIN_SECRET_KEY;
+
+  beforeEach(() => {
+    process.env.NEWSLETTER_UNSUBSCRIBE_SECRET = "vitest_unsubscribe_secret_key_2026";
+    process.env.ADMIN_SECRET_KEY = "vitest_admin_secret_key_2026_123456";
+  });
+
+  afterEach(() => {
+    if (originalUnsubSecret !== undefined) {
+      process.env.NEWSLETTER_UNSUBSCRIBE_SECRET = originalUnsubSecret;
+    } else {
+      delete process.env.NEWSLETTER_UNSUBSCRIBE_SECRET;
+    }
+    if (originalAdminSecret !== undefined) {
+      process.env.ADMIN_SECRET_KEY = originalAdminSecret;
+    } else {
+      delete process.env.ADMIN_SECRET_KEY;
+    }
+  });
+
+  it("validates constant-time comparison across mismatched lengths", () => {
+    expect(safeConstantTimeCompare("abc123", "abc123")).toBe(true);
+    expect(safeConstantTimeCompare("abc123", "abc124")).toBe(false);
+    expect(safeConstantTimeCompare("abc", "abcdef")).toBe(false);
+    expect(safeConstantTimeCompare(null, "abc")).toBe(false);
+  });
+
+  it("enforces fail-closed HMAC tokens for newsletter unsubscribe & double opt-in", () => {
+    const email = "gamer@gmail.com";
+    const unsubToken = generateUnsubscribeToken(email);
+    expect(unsubToken).toHaveLength(64);
+    expect(verifyUnsubscribeToken(email, unsubToken)).toBe(true);
+    expect(verifyUnsubscribeToken("other@gmail.com", unsubToken)).toBe(false);
+
+    const confirm = generateSubscribeConfirmToken(email, 60_000);
+    expect(confirm).not.toBeNull();
+    expect(
+      verifySubscribeConfirmToken(email, confirm!.token, confirm!.expiresAt)
+    ).toEqual({ valid: true, expired: false });
+
+    // Isolamento cruzado entre tokens de unsubscribe e confirm
+    expect(
+      verifySubscribeConfirmToken(email, unsubToken, confirm!.expiresAt).valid
+    ).toBe(false);
+
+    // Token expirado
+    const expired = generateSubscribeConfirmToken(email, -5_000);
+    expect(
+      verifySubscribeConfirmToken(email, expired!.token, expired!.expiresAt)
+    ).toEqual({ valid: false, expired: true });
+
+    // Sem segredo configurado -> fail-closed
+    delete process.env.NEWSLETTER_UNSUBSCRIBE_SECRET;
+    delete process.env.ADMIN_SECRET_KEY;
+    expect(generateUnsubscribeToken(email)).toBe("");
+    expect(verifyUnsubscribeToken(email, unsubToken)).toBe(false);
+  });
+
+  it("enforces same-site CSRF origin rules without substring spoof", () => {
+    const siteUrl = "https://madebyai.work";
+    expect(isAllowedSameSiteOrigin("https://madebyai.work", null, siteUrl)).toBe(true);
+    expect(isAllowedSameSiteOrigin("https://www.madebyai.work", null, siteUrl)).toBe(true);
+    expect(isAllowedSameSiteOrigin(null, null, siteUrl)).toBe(true);
+    expect(isAllowedSameSiteOrigin("https://evil.com", "https://madebyai.work", siteUrl)).toBe(false);
+    expect(isAllowedSameSiteOrigin("https://localhost.attacker.com", null, siteUrl)).toBe(false);
+  });
+
+  it("blocks reserved test email domains and masks emails for logs", () => {
+    expect(isBlockedTestEmail("user@example.com")).toBe(true);
+    expect(isBlockedTestEmail("bot@madebyai.games")).toBe(true);
+    expect(isBlockedTestEmail("player@gmail.com")).toBe(false);
+    expect(maskEmailForLog("leonardo@gmail.com")).toMatch(/^le\*+@gmail\.com$/);
+  });
+
+  it("validates allowed image CDNs including GamerPower and blocks SSRF/unsafe assets", () => {
+    expect(isValidImageUrl("https://www.gamerpower.com/offers/1b/6728c.jpg")).toBe(true);
+    expect(isValidImageUrl("https://shared.fastly.steamstatic.com/store_item/header.jpg")).toBe(true);
+    expect(isValidImageUrl("http://169.254.169.254/latest/meta-data/")).toBe(false);
+    expect(isValidImageUrl("http://127.0.0.1:8080/logo.png")).toBe(false);
+    expect(isValidImageUrl("https://example.com/pixel.svg")).toBe(false);
+  });
+
+  it("issues and verifies HMAC-SHA256 admin session tokens", () => {
+    const token = createAdminSessionToken();
+    expect(token).toContain(".");
+    expect(verifyAdminSessionToken(token)).toBe(true);
+    expect(verifyAdminSessionToken(`${token.slice(0, -1)}x`)).toBe(false);
+
+    delete process.env.ADMIN_SECRET_KEY;
+    expect(verifyAdminSessionToken(token)).toBe(false);
+  });
+});

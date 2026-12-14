@@ -354,7 +354,7 @@ export function buildTwitterCopy(input: TwitterCopyInput): string {
   }
 
   // Tentativa 1: Hook completo + 2 bullets compactos + URL + Hashtags
-  let formattedBullets = bullets.map((b) => `▪️ ${b}`).join("\n");
+  const formattedBullets = bullets.map((b) => `▪️ ${b}`).join("\n");
   let candidate = `${hook}\n\n${formattedBullets}\n\n👉 ${url}\n\n${hashtagsLine}`.trim();
 
   if (calculateTwitterLength(candidate) <= MAX_LIMIT) {
