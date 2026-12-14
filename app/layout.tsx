@@ -5,6 +5,7 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
+import { CookieConsentBanner } from "@/components/cookie-consent-banner";
 import { getCategories } from "@/lib/data/api";
 import { getSiteUrl } from "@/lib/utils";
 
@@ -131,6 +132,7 @@ export default async function RootLayout({
               {children}
             </main>
             <Footer />
+            <CookieConsentBanner />
           </div>
         </ThemeProvider>
       </body>

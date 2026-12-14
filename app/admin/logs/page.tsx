@@ -1,7 +1,7 @@
 import { Metadata } from "next";
 import { getSystemLogsAdmin, getSystemLogsKPIsAdmin } from "@/lib/data/logs-admin";
 import { AdminLogsView } from "./admin-view";
-import { AdminLogsLoginForm } from "./login-form";
+import { AdminLoginGate } from "@/components/admin/admin-login-card";
 import { isServerAdminAuthenticated } from "@/lib/utils/admin-auth";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +19,7 @@ export default async function AdminLogsPage() {
   const isAuthenticated = await isServerAdminAuthenticated();
 
   if (!isAuthenticated) {
-    return <AdminLogsLoginForm />;
+    return <AdminLoginGate panel="logs" />;
   }
 
   // Carrega lista inicial de logs paginada e KPIs consolidados no servidor

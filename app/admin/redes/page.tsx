@@ -4,7 +4,7 @@ import {
   getSocialKPIsAdmin,
 } from "@/lib/data/social-admin";
 import { AdminSocialView } from "./admin-view";
-import { AdminSocialLoginForm } from "./login-form";
+import { AdminLoginGate } from "@/components/admin/admin-login-card";
 import { isServerAdminAuthenticated } from "@/lib/utils/admin-auth";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +22,7 @@ export default async function AdminSocialPage() {
 
   // Se não estiver autenticado, exibe formulário de acesso padrão
   if (!isAuthenticated) {
-    return <AdminSocialLoginForm />;
+    return <AdminLoginGate panel="redes" />;
   }
 
   // Carrega configurações e KPIs no servidor

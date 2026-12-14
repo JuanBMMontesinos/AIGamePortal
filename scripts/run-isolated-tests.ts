@@ -13,6 +13,8 @@ const ISOLATED_SUITES = [
   "scripts/test-metrics-and-pulse.ts",
   "scripts/test-newsletter-audit.ts",
   "scripts/test-phase2-logging.ts",
+  "scripts/test-phase3-security.ts",
+  "scripts/test-phase4-security.ts",
   "scripts/test-phase5.ts",
   "scripts/test-phase6.ts",
   "scripts/test-phase7.ts",

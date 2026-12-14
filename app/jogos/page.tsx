@@ -2,7 +2,7 @@ import { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
 import { Gamepad2, Sparkles, Calendar, Layers, ShieldCheck, ChevronRight, Award } from "lucide-react";
-import { getGameHubs, getLatestPosts } from "@/lib/data/api";
+import { getGameHubs, getGameHubPostCounts } from "@/lib/data/api";
 import { getSiteUrl, isValidImageUrl, sanitizeMetadataText, sanitizePlatformTags } from "@/lib/utils";
 import { serializeJsonLd } from "@/lib/seo/structured-data";
 
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
 
 export default async function JogosPage() {
   const hubs = await getGameHubs();
-  const allPosts = await getLatestPosts(50);
+  const hubPostCounts = await getGameHubPostCounts(hubs);
   const siteUrl = getSiteUrl();
 
   // Schema.org BreadcrumbList
@@ -122,17 +122,7 @@ export default async function JogosPage() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-6 lg:gap-8">
           {hubs.map((hub) => {
-            // Contar notícias vinculadas a este hub
-            const hubPosts = allPosts.filter((p) => {
-              if (p.game_hub_id === hub.id) return true;
-              const gName = p.game_metadata?.game_name?.toLowerCase() || "";
-              const title = p.title?.toLowerCase() || "";
-              return (
-                gName.includes(hub.name.toLowerCase()) ||
-                title.includes(hub.name.toLowerCase()) ||
-                (hub.aliases && hub.aliases.some((a) => title.includes(a.toLowerCase())))
-              );
-            });
+            const postCount = hubPostCounts[hub.id] || 0;
 
             const hasValidBanner = isValidImageUrl(hub.banner_image_url);
             const hasValidCover = isValidImageUrl(hub.cover_image_url);
@@ -255,8 +245,8 @@ export default async function JogosPage() {
                     <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 font-medium">
                       <Layers className="w-3.5 h-3.5 text-brand-cyan" />
                       <span>
-                        {hubPosts.length}{" "}
-                        {hubPosts.length === 1 ? "matéria apurada" : "matérias apuradas"}
+                        {postCount}{" "}
+                        {postCount === 1 ? "matéria apurada" : "matérias apuradas"}
                       </span>
                     </div>
 

@@ -160,8 +160,8 @@ export function AdBanner({
           </div>
         </div>
 
-        {/* 1. SLOT DO GOOGLE ADSENSE (Ativo no DOM para medição do Google, visível apenas quando 'filled') */}
-        {adsenseClientId && adState !== "fallback" && (
+        {/* 1. SLOT DO GOOGLE ADSENSE (Mantido montado no DOM para permitir preenchimento tardio em redes lentas) */}
+        {adsenseClientId && (
           <div
             className={`${adSlotClassesByFormat[format]} ${
               adState === "loaded"

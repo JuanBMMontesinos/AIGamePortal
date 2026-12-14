@@ -150,4 +150,4 @@ Mesmo para administradores autenticados, as APIs não devem retornar Webhook URL
 - [x] Remoção da autenticação por query string `?key=` em `/admin/metricas`.
 - [x] Criação da migration RLS revogando `SELECT` para `anon` em tabelas de settings.
 - [x] Mascaramento de Webhook URLs do Discord nas respostas JSON das rotas administrativas.
-- [x] Validação com testes automatizados (`scratch/test-phase4-security.ts`) e build limpo (`npm run build`).
+- [x] Validação com testes automatizados (`scripts/test-phase4-security.ts`) e build limpo (`npm run build`).

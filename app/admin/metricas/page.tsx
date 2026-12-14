@@ -1,7 +1,7 @@
 import { Metadata } from "next";
 import { getB2BMetricsSummary } from "@/lib/data/metrics-summary";
 import { AdminMetricsView } from "./admin-view";
-import { AdminMetricsLoginForm } from "./login-form";
+import { AdminLoginGate } from "@/components/admin/admin-login-card";
 import { isServerAdminAuthenticated } from "@/lib/utils/admin-auth";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +19,7 @@ export default async function AdminMetricsPage() {
   const isAuthenticated = await isServerAdminAuthenticated();
 
   if (!isAuthenticated) {
-    return <AdminMetricsLoginForm />;
+    return <AdminLoginGate panel="metricas" />;
   }
 
   // Carrega os dados consolidados de telemetria no servidor

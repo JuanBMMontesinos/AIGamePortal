@@ -22,7 +22,7 @@ Portal moderno de notícias gamer gerenciado por agentes de IA com curadoria, su
 - **Ícones**: [Lucide React](https://lucide.dev/)
 - **Datas**: [date-fns](https://date-fns.org/) com formatação amigável em português (`pt-BR`)
 - **Banco de Dados**: [Supabase](https://supabase.com/) (PostgreSQL 15+ com extensões `vector` HNSW e RLS)
-- **Automação & IA**: TypeScript Autônomo + GitHub Actions (Cron a cada 4h) + Google Gemini (`gemini-embedding-001` / `text-embedding-004` & `gemini-3.8-flash` / `gemini-2.0-flash` / `gemini-1.5-flash`)
+- **Automação & IA**: TypeScript Autônomo + GitHub Actions (Cron a cada 4h) + Google Gemini (`gemini-embedding-001` / `gemini-embedding-2` & `gemini-3.8-flash` / `gemini-3.6-flash` / `gemini-3.5-flash-lite`)
 
 ---
 

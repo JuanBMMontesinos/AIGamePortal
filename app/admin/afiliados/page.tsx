@@ -4,7 +4,7 @@ import {
   getAffiliateKPIs,
 } from "@/lib/data/affiliates";
 import { AdminAffiliatesView } from "./admin-view";
-import { AdminLoginForm } from "./login-form";
+import { AdminLoginGate } from "@/components/admin/admin-login-card";
 import { isServerAdminAuthenticated } from "@/lib/utils/admin-auth";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +22,7 @@ export default async function AdminAffiliatesPage() {
 
   // Se não estiver autenticado, exibe tela de login
   if (!isAuthenticated) {
-    return <AdminLoginForm />;
+    return <AdminLoginGate panel="afiliados" />;
   }
 
   // Carrega produtos e métricas no servidor

@@ -167,7 +167,7 @@ Caso um novo feed RSS editorial ou loja parceira seja integrado ao portal:
 3. **Atualizar `lib/utils.ts`**:
    - Incluir `*.nova-fonte.com` e `nova-fonte.com` na constante `ALLOWED_IMAGE_HOST_PATTERNS`.
 4. **Validar**:
-   - Rodar `npx tsx scratch/test-phase3-security.ts`.
+   - Rodar `npx tsx scripts/test-phase3-security.ts` (ou `npm run test:scripts`).
    - Rodar `npm run build`.
 
 ---
@@ -272,7 +272,7 @@ Auditoria completa realizada em todos os 5 workflows em `.github/workflows/`:
 
 ## 3. Matriz de Testes Automatizados da Fase 3
 
-A suíte em [`scratch/test-phase3-security.ts`](../../scratch/test-phase3-security.ts) executa 115 verificações de segurança automatizadas:
+A suíte em [`scripts/test-phase3-security.ts`](../../scripts/test-phase3-security.ts) executa 115 verificações de segurança automatizadas:
 
 ```text
 ====================================================================

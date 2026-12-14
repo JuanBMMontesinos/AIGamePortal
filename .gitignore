@@ -42,3 +42,6 @@ Thumbs.db
 
 # Supabase Local Cache
 supabase/.temp/
+
+# Scratch / temporary previews
+/scratch/

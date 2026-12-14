@@ -10,8 +10,8 @@ import {
   Menu,
   X,
   ShieldCheck,
-  Flame,
   Radio,
+  Search,
 } from "lucide-react";
 import { Category } from "@/types/database";
 import { SocialLinks } from "./social-links";
@@ -43,7 +43,7 @@ export function Header({ categories }: HeaderProps) {
           </span>
           <span className="text-zinc-300 dark:text-zinc-700">•</span>
           <span className="flex items-center gap-1">
-            <Radio className="w-3 h-3 text-brand-cyan" /> 6 Feeds Oficiais Monitorados em Tempo Real
+            <Radio className="w-3 h-3 text-brand-cyan" /> 15 Feeds Oficiais Monitorados em Tempo Real
           </span>
         </div>
         <div className="flex items-center gap-3">
@@ -123,8 +123,22 @@ export function Header({ categories }: HeaderProps) {
           })}
         </nav>
 
-        {/* Right actions: Theme Toggle + Transparência link on mobile + Menu button */}
-        <div className="flex items-center gap-3">
+        {/* Right actions: Search + Transparência + Theme Toggle + Menu button */}
+        <div className="flex items-center gap-2.5 sm:gap-3">
+          <Link
+            href="/busca"
+            aria-label="Buscar notícias"
+            title="Buscar notícias"
+            className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-lg border transition-all ${
+              pathname === "/busca"
+                ? "bg-brand-purple/15 text-brand-purple border-brand-purple/40"
+                : "bg-zinc-100 dark:bg-gamer-850 hover:bg-zinc-200 dark:hover:bg-gamer-700 text-zinc-700 dark:text-zinc-200 border-zinc-300/60 dark:border-gamer-700"
+            }`}
+          >
+            <Search className="w-3.5 h-3.5 text-brand-cyan" />
+            <span className="hidden md:inline">Buscar</span>
+          </Link>
+
           <Link
             href="/transparencia-editorial"
             className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-zinc-100 dark:bg-gamer-850 hover:bg-zinc-200 dark:hover:bg-gamer-700 text-zinc-700 dark:text-zinc-200 border border-zinc-300/60 dark:border-gamer-700 transition-all"
@@ -148,7 +162,26 @@ export function Header({ categories }: HeaderProps) {
 
       {/* Mobile Menu Dropdown */}
       {mobileMenuOpen && (
-        <div className="lg:hidden border-t border-zinc-200 dark:border-gamer-800 bg-white dark:bg-gamer-950 px-4 pt-3 pb-6 space-y-2 animate-in slide-in-from-top-2 duration-200">
+        <div className="lg:hidden border-t border-zinc-200 dark:border-gamer-800 bg-white dark:bg-gamer-950 px-4 pt-3 pb-6 space-y-3 animate-in slide-in-from-top-2 duration-200">
+          <form action="/busca" method="GET" className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                name="q"
+                placeholder="Buscar notícias, jogos..."
+                aria-label="Buscar notícias"
+                className="w-full bg-zinc-100 dark:bg-gamer-900 border border-zinc-200 dark:border-gamer-800 rounded-lg pl-8 pr-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-brand-purple"
+              />
+            </div>
+            <button
+              type="submit"
+              className="px-3 py-2 rounded-lg bg-brand-purple text-white text-xs font-bold"
+            >
+              Ir
+            </button>
+          </form>
+
           <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400 px-3 py-1">
             Categorias & Plataformas
           </div>

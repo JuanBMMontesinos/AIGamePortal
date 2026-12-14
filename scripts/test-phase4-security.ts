@@ -1,6 +1,8 @@
-import dotenv from "dotenv";
-dotenv.config({ path: ".env.local" });
-dotenv.config();
+import { ensureIsolatedTestEnv } from "./lib/test-env-guard";
+ensureIsolatedTestEnv("test-phase4-security");
+if (!process.env.ADMIN_SECRET_KEY) {
+  process.env.ADMIN_SECRET_KEY = "isolated-phase4-security-test-secret";
+}
 
 import crypto from "crypto";
 import fs from "fs";

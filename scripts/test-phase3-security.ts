@@ -1,6 +1,5 @@
-import dotenv from "dotenv";
-dotenv.config({ path: ".env.local" });
-dotenv.config();
+import { ensureIsolatedTestEnv } from "./lib/test-env-guard";
+ensureIsolatedTestEnv("test-phase3-security");
 
 import fs from "fs";
 import path from "path";
@@ -340,7 +339,7 @@ async function runPhase3Tests() {
       console.warn("  ⚠️ Não foi possível consultar o Supabase:", error.message);
     } else if (posts.length > 0) {
       let compatibleCount = 0;
-      let incompatibleUrls: string[] = [];
+      const incompatibleUrls: string[] = [];
 
       for (const p of posts) {
         if (!p.cover_image_url) continue;

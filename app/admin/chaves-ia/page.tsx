@@ -2,7 +2,7 @@ import { Metadata } from "next";
 import { isServerAdminAuthenticated } from "@/lib/utils/admin-auth";
 import { getGeminiKeysAdmin, calculateGeminiKeysKPIs } from "@/lib/data/gemini-keys-admin";
 import { AdminGeminiKeysView } from "./admin-view";
-import { AdminGeminiKeysLoginForm } from "./login-form";
+import { AdminLoginGate } from "@/components/admin/admin-login-card";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +18,7 @@ export default async function AdminGeminiKeysPage() {
   const isAuthenticated = await isServerAdminAuthenticated();
 
   if (!isAuthenticated) {
-    return <AdminGeminiKeysLoginForm />;
+    return <AdminLoginGate panel="chaves-ia" />;
   }
 
   const keys = await getGeminiKeysAdmin();

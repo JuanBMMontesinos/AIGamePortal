@@ -9,8 +9,9 @@ import {
   ShieldCheck,
   ChevronRight,
   Sparkles,
+  Gamepad2,
 } from "lucide-react";
-import { getPostBySlug, getAllPostSlugs, getLatestPosts } from "@/lib/data/api";
+import { getPostBySlug, getAllPostSlugs, getRelatedPosts } from "@/lib/data/api";
 import {
   calculateReadingTime,
   formatDate,
@@ -152,12 +153,11 @@ export default async function PostPage({ params }: PostPageProps) {
   const categoryName = post.categories?.name || "Geral";
   const categorySlug = post.categories?.slug || "geral";
 
-  // Fetch related posts & active affiliate products in parallel to reduce TTFB
-  const [allLatest, affiliateProducts] = await Promise.all([
-    getLatestPosts(4),
+  // Fetch contextual related posts & active affiliate products in parallel
+  const [relatedPosts, affiliateProducts] = await Promise.all([
+    getRelatedPosts(post, 3),
     getActiveAffiliateProducts(),
   ]);
-  const relatedPosts = allLatest.filter((p) => p.slug !== post.slug).slice(0, 3);
   const { processedContent, matchedProducts } = injectAffiliateLinks(
     post.content,
     affiliateProducts,
@@ -379,14 +379,54 @@ export default async function PostPage({ params }: PostPageProps) {
           </div>
         </article>
 
-        {/* SLOT 3: Barra Lateral de Leitura com Banner Fixo (sidebar-sticky: 300x600 Half-Page) */}
+        {/* SLOT 3: Barra Lateral de Leitura com Hub do Jogo, Relacionadas & Banner Fixo */}
         <aside className="lg:col-span-4 space-y-6">
+          {/* 0. Card de Acesso Rápido para o Game Hub associado */}
+          {post.game_hubs && (
+            <div className="rounded-2xl border border-brand-purple/30 bg-gradient-to-br from-brand-purple/10 via-white to-brand-cyan/10 dark:from-brand-purple/15 dark:via-gamer-900 dark:to-brand-cyan/10 p-5 shadow-sm space-y-3">
+              <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-wider text-brand-purple">
+                <Gamepad2 className="w-4 h-4" />
+                <span>Central do Jogo</span>
+              </div>
+              <div className="flex items-start gap-3">
+                {isValidImageUrl(post.game_hubs.cover_image_url) && (
+                  <div className="relative w-14 h-18 rounded-lg overflow-hidden shrink-0 border border-zinc-200 dark:border-gamer-700 bg-gamer-950">
+                    <Image
+                      src={post.game_hubs.cover_image_url}
+                      alt={post.game_hubs.name}
+                      width={56}
+                      height={72}
+                      className="object-cover w-full h-full"
+                    />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-base font-black text-zinc-900 dark:text-white leading-tight truncate">
+                    {post.game_hubs.name}
+                  </h3>
+                  {post.game_hubs.synopsis && (
+                    <p className="text-xs text-zinc-600 dark:text-zinc-300 line-clamp-2 mt-1">
+                      {post.game_hubs.synopsis}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <Link
+                href={`/jogos/${post.game_hubs.slug}`}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-purple hover:bg-brand-purple/90 text-white text-xs font-bold shadow-neon-purple transition-all"
+              >
+                <span>Acessar Central do Jogo</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          )}
+
           {/* 1. Bloco de Notícias Relacionadas em Alta para Retenção */}
           {relatedPosts.length > 0 && (
             <div className="rounded-2xl border border-zinc-200 dark:border-gamer-800 bg-white dark:bg-gamer-900 p-5 shadow-sm">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="font-bold text-xs uppercase tracking-wider text-brand-purple">
-                  Destaques do Portal
+                  Notícias Relacionadas
                 </h3>
                 <Link href="/" className="text-[10px] text-zinc-400 hover:text-brand-purple transition-colors">
                   Ver todos
@@ -428,7 +468,7 @@ export default async function PostPage({ params }: PostPageProps) {
         <section className="mt-16 pt-8 border-t border-zinc-200 dark:border-gamer-800">
           <div className="flex items-center justify-between mb-6">
             <h2 className="text-xl sm:text-2xl font-black text-zinc-900 dark:text-white tracking-tight">
-              Mais Notícias do Portal
+              Notícias Relacionadas
             </h2>
             <Link
               href="/"

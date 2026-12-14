@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Gamepad2, ShieldCheck, Sparkles, Cpu, ExternalLink, Rss } from "lucide-react";
 import { SocialLinks } from "@/components/social-links";
+import { CookieSettingsButton } from "@/components/cookie-settings-button";
 
 export function Footer() {
   return (
@@ -115,8 +116,23 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/busca" className="hover:text-brand-purple transition-colors">
+                  Buscar Notícias
+                </Link>
+              </li>
+              <li>
                 <Link href="/transparencia-editorial#anti-alucinacao" className="hover:text-brand-purple transition-colors">
                   Política Anti-Alucinação
+                </Link>
+              </li>
+              <li>
+                <Link href="/privacidade" className="hover:text-brand-purple transition-colors">
+                  Política de Privacidade (LGPD)
+                </Link>
+              </li>
+              <li>
+                <Link href="/termos" className="hover:text-brand-purple transition-colors">
+                  Termos de Uso
                 </Link>
               </li>
               <li>
@@ -183,9 +199,15 @@ export function Footer() {
           <div className="flex items-center flex-wrap gap-4">
             <SocialLinks variant="footer-bottom" />
             <span className="hidden sm:inline">•</span>
-            <Link href="/transparencia-editorial" className="hover:underline">
-              Termos de Uso & IA
+            <Link href="/termos" className="hover:underline">
+              Termos de Uso
             </Link>
+            <span>•</span>
+            <Link href="/privacidade" className="hover:underline">
+              Privacidade
+            </Link>
+            <span>•</span>
+            <CookieSettingsButton className="hover:underline cursor-pointer" />
             <span>•</span>
             <Link href="/transparencia-editorial#contato" className="hover:underline">
               Reportar Inconsistência

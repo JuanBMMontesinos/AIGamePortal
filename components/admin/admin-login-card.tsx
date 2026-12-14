@@ -3,9 +3,29 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, AlertCircle, Lock } from "lucide-react";
+import {
+  ArrowRight,
+  AlertCircle,
+  Lock,
+  ShieldCheck,
+  ShieldAlert,
+  Cpu,
+  MessageSquare,
+  Terminal,
+  BarChart3,
+  Mail,
+  Share2,
+} from "lucide-react";
 
 export type AdminLoginAccent = "purple" | "emerald" | "sky";
+export type AdminPanelKey =
+  | "afiliados"
+  | "chaves-ia"
+  | "discord"
+  | "logs"
+  | "metricas"
+  | "newsletter"
+  | "redes";
 
 export interface AdminLoginCardProps {
   icon: React.ReactNode;
@@ -215,4 +235,102 @@ export function AdminLoginCard({
       </div>
     </div>
   );
+}
+
+const ADMIN_PANEL_PRESETS: Record<AdminPanelKey, AdminLoginCardProps> = {
+  afiliados: {
+    icon: <Lock className="w-7 h-7" />,
+    badge: "Acesso Exclusivo",
+    badgeIcon: <ShieldCheck className="w-3.5 h-3.5" />,
+    title: "Portal Administrativo",
+    description: "Digite a Chave Mestra configurada no ambiente para gerenciar afiliados.",
+    label: "Chave Mestra de Administrador",
+    placeholder: "Digite sua ADMIN_SECRET_KEY...",
+    buttonLabel: "Entrar no Painel",
+    loadingLabel: "Validando Acesso...",
+    footerText: "Made By AI Games © 2026 • Painel de Controle Seguro",
+  },
+  "chaves-ia": {
+    icon: <Cpu className="w-7 h-7" />,
+    badge: "Área Restrita DevSecOps",
+    badgeIcon: <ShieldAlert className="w-3.5 h-3.5 text-brand-purple" />,
+    title: "Pool de Chaves Gemini API",
+    description:
+      "Informe a senha mestra para gerenciar contas, failover de cotas e telemetria de IA.",
+    label: "Senha Mestra Administrativa",
+    placeholder: "Digite a ADMIN_SECRET_KEY...",
+    buttonLabel: "Acessar Painel de Chaves",
+    loadingLabel: "Validando Acesso...",
+  },
+  discord: {
+    accent: "emerald",
+    icon: <MessageSquare className="w-7 h-7" />,
+    badge: "Gestão Discord & Webhooks",
+    badgeIcon: <ShieldCheck className="w-3.5 h-3.5" />,
+    title: "Painel do Discord",
+    description:
+      "Digite a Chave Mestra para controlar a habilitação dos envios de Jogos Grátis e Breaking News para o Discord.",
+    label: "Chave Mestra de Administrador",
+    placeholder: "Digite sua ADMIN_SECRET_KEY...",
+    buttonLabel: "Entrar no Painel do Discord",
+    loadingLabel: "Validando Acesso...",
+    showBackLink: true,
+  },
+  logs: {
+    icon: <Terminal className="w-7 h-7" />,
+    badge: "Área Restrita DevSecOps",
+    badgeIcon: <ShieldAlert className="w-3.5 h-3.5 text-brand-purple" />,
+    title: "Central de Logs & IA",
+    description:
+      "Digite a Chave Mestra configurada no ambiente para acessar o painel de auditoria e telemetria de IA.",
+    label: "Chave Secreta de Acesso",
+    placeholder: "Digite ADMIN_SECRET_KEY...",
+    buttonLabel: "Acessar Central de Logs",
+    loadingLabel: "Autenticando...",
+    footerText: "Made By AI Games • Módulo de Observabilidade & Auditoria de IA",
+  },
+  metricas: {
+    icon: <BarChart3 className="w-7 h-7" />,
+    badge: "Área Restrita B2B",
+    badgeIcon: <ShieldCheck className="w-3.5 h-3.5" />,
+    title: "Métricas & Patrocínio",
+    description:
+      "Digite a Chave Mestra configurada no ambiente para acessar o painel de métricas e patrocínio.",
+    label: "Chave Secreta de Acesso",
+    placeholder: "Digite ADMIN_SECRET_KEY...",
+    buttonLabel: "Acessar Métricas",
+    loadingLabel: "Autenticando...",
+    footerText: "Made By AI Games • Módulo de Telemetria e Patrocínio B2B",
+  },
+  newsletter: {
+    icon: <Mail className="w-7 h-7" />,
+    badge: "Gestão de Newsletter",
+    badgeIcon: <ShieldCheck className="w-3.5 h-3.5" />,
+    title: "Painel da Newsletter",
+    description:
+      "Digite a Chave Mestra para controlar a habilitação do envio semanal e gerenciar assinantes.",
+    label: "Chave Mestra de Administrador",
+    placeholder: "Digite sua ADMIN_SECRET_KEY...",
+    buttonLabel: "Entrar no Painel da Newsletter",
+    loadingLabel: "Validando Acesso...",
+    showBackLink: true,
+  },
+  redes: {
+    accent: "sky",
+    icon: <Share2 className="w-7 h-7" />,
+    badge: "Gestão X (Twitter), Telegram & Instagram",
+    badgeIcon: <ShieldCheck className="w-3.5 h-3.5" />,
+    title: "Painel de Redes Sociais",
+    description:
+      "Digite a Chave Mestra para controlar a habilitação e os envios automatizados para o X, Telegram e Instagram.",
+    label: "Chave Mestra de Administrador",
+    placeholder: "Digite sua ADMIN_SECRET_KEY...",
+    buttonLabel: "Entrar no Painel de Redes",
+    loadingLabel: "Validando Acesso...",
+    showBackLink: true,
+  },
+};
+
+export function AdminLoginGate({ panel }: { panel: AdminPanelKey }) {
+  return <AdminLoginCard {...ADMIN_PANEL_PRESETS[panel]} />;
 }

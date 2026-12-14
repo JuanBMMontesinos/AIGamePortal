@@ -1,87 +1,78 @@
 import fs from "node:fs";
 import path from "node:path";
-import zlib from "node:zlib";
-
-function createPng(width, height, r, g, b, a = 255) {
-  // Signature
-  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-
-  // IHDR
-  const ihdrData = Buffer.alloc(13);
-  ihdrData.writeUInt32BE(width, 0);
-  ihdrData.writeUInt32BE(height, 4);
-  ihdrData.writeUInt8(8, 8); // bit depth: 8
-  ihdrData.writeUInt8(6, 9); // color type: 6 (RGBA)
-  ihdrData.writeUInt8(0, 10); // compression
-  ihdrData.writeUInt8(0, 11); // filter
-  ihdrData.writeUInt8(0, 12); // interlace
-
-  const ihdrChunk = makeChunk("IHDR", ihdrData);
-
-  // Raw image data: height rows, each starting with filter byte 0
-  const rowSize = 1 + width * 4;
-  const rawData = Buffer.alloc(height * rowSize);
-
-  for (let y = 0; y < height; y++) {
-    const rowOffset = y * rowSize;
-    rawData[rowOffset] = 0; // filter type: none
-    for (let x = 0; x < width; x++) {
-      const pxOffset = rowOffset + 1 + x * 4;
-      rawData[pxOffset] = r;
-      rawData[pxOffset + 1] = g;
-      rawData[pxOffset + 2] = b;
-      rawData[pxOffset + 3] = a;
-    }
-  }
-
-  const compressedData = zlib.deflateSync(rawData);
-  const idatChunk = makeChunk("IDAT", compressedData);
-  const iendChunk = makeChunk("IEND", Buffer.alloc(0));
-
-  return Buffer.concat([signature, ihdrChunk, idatChunk, iendChunk]);
-}
-
-function makeChunk(type, data) {
-  const len = data.length;
-  const buf = Buffer.alloc(8 + len + 4);
-  buf.writeUInt32BE(len, 0);
-  buf.write(type, 4, 4, "ascii");
-  data.copy(buf, 8);
-
-  const crc = crc32(buf.subarray(4, 8 + len));
-  buf.writeUInt32BE(crc >>> 0, 8 + len);
-  return buf;
-}
-
-// Standard CRC32 calculation
-function crc32(buf) {
-  let crc = 0 ^ -1;
-  for (let i = 0; i < buf.length; i++) {
-    crc = (crc >>> 8) ^ table[(crc ^ buf[i]) & 0xff];
-  }
-  return (crc ^ -1) >>> 0;
-}
-
-const table = new Uint32Array(256);
-for (let i = 0; i < 256; i++) {
-  let c = i;
-  for (let k = 0; k < 8; k++) {
-    c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  }
-  table[i] = c >>> 0;
-}
+import sharp from "sharp";
 
 const publicDir = path.resolve("public");
-if (!fs.existsSync(publicDir)) {
-  fs.mkdirSync(publicDir, { recursive: true });
+const iconSrcPath = path.join(publicDir, "logo-icon.jpg");
+const bannerSrcPath = path.join(publicDir, "logo-banner.png");
+
+if (!fs.existsSync(iconSrcPath) || !fs.existsSync(bannerSrcPath)) {
+  throw new Error(
+    "Arquivos de origem public/logo-icon.jpg e public/logo-banner.png são obrigatórios para gerar os assets."
+  );
 }
 
-// 1. Logo (600x60) - Brand Purple (#8B5CF6 -> rgb 139, 92, 246)
-const logoPng = createPng(600, 60, 139, 92, 246);
-fs.writeFileSync(path.join(publicDir, "logo.png"), logoPng);
-console.log("Created public/logo.png (600x60)");
+async function generateAssets() {
+  // 1. Logo oficial quadrada (512x512 PNG para Schema Publisher Logo & Touch Icons)
+  const logoOutPath = path.join(publicDir, "logo.png");
+  await sharp(iconSrcPath)
+    .resize(512, 512, { fit: "cover", position: "centre" })
+    .png({ compressionLevel: 9 })
+    .toFile(logoOutPath);
 
-// 2. Default OG Image (1200x630) - Dark Gamer Background (#0B0F19 -> rgb 11, 15, 25)
-const ogPng = createPng(1200, 630, 11, 15, 25);
-fs.writeFileSync(path.join(publicDir, "og-image.png"), ogPng);
-console.log("Created public/og-image.png (1200x630)");
+  const logoMeta = await sharp(logoOutPath).metadata();
+  const logoSize = fs.statSync(logoOutPath).size;
+  console.log(`Created public/logo.png (${logoMeta.width}x${logoMeta.height}, ${logoSize} bytes)`);
+
+  // 2. OpenGraph Card oficial (1200x630 PNG com logo-banner centralizado sobre fundo #0a0a0f)
+  const ogWidth = 1200;
+  const ogHeight = 630;
+
+  const bannerBuffer = await sharp(bannerSrcPath)
+    .resize(1080, 344, { fit: "inside" })
+    .png()
+    .toBuffer();
+
+  const overlaySvg = Buffer.from(`
+    <svg width="${ogWidth}" height="${ogHeight}" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="glowLeft" cx="20%" cy="20%" r="55%">
+          <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.28"/>
+          <stop offset="100%" stop-color="#0a0a0f" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="glowRight" cx="85%" cy="85%" r="55%">
+          <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.22"/>
+          <stop offset="100%" stop-color="#0a0a0f" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#glowLeft)"/>
+      <rect width="100%" height="100%" fill="url(#glowRight)"/>
+      <rect x="24" y="24" width="${ogWidth - 48}" height="${ogHeight - 48}" rx="28" fill="none" stroke="#8b5cf6" stroke-opacity="0.35" stroke-width="2"/>
+    </svg>
+  `);
+
+  const ogOutPath = path.join(publicDir, "og-image.png");
+  await sharp({
+    create: {
+      width: ogWidth,
+      height: ogHeight,
+      channels: 4,
+      background: { r: 10, g: 10, b: 15, alpha: 1 },
+    },
+  })
+    .composite([
+      { input: overlaySvg, top: 0, left: 0 },
+      { input: bannerBuffer, gravity: "center" },
+    ])
+    .png({ compressionLevel: 9 })
+    .toFile(ogOutPath);
+
+  const ogMeta = await sharp(ogOutPath).metadata();
+  const ogSize = fs.statSync(ogOutPath).size;
+  console.log(`Created public/og-image.png (${ogMeta.width}x${ogMeta.height}, ${ogSize} bytes)`);
+}
+
+generateAssets().catch((err) => {
+  console.error("Erro ao gerar assets da marca:", err);
+  process.exit(1);
+});

@@ -61,7 +61,23 @@ export function formatIsoWithTimezoneOffset(
 
 export function formatDate(dateString: string): string {
   try {
-    const date = new Date(dateString);
+    const trimmed = (dateString || "").trim();
+    const pureDateMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const date = pureDateMatch
+      ? new Date(
+          Number(pureDateMatch[1]),
+          Number(pureDateMatch[2]) - 1,
+          Number(pureDateMatch[3]),
+          12,
+          0,
+          0
+        )
+      : new Date(trimmed);
+
+    if (Number.isNaN(date.getTime())) {
+      return dateString;
+    }
+
     return format(date, "d 'de' MMMM 'de' yyyy", { locale: ptBR });
   } catch {
     return dateString;

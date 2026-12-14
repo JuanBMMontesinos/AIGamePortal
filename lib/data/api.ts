@@ -600,3 +600,334 @@ export async function getPostsByGameHub(
     return filtered.slice(0, limit);
   }
 }
+
+export function sanitizeSearchQuery(rawQuery?: string | null): string {
+  if (!rawQuery || typeof rawQuery !== "string") return "";
+  return rawQuery
+    .replace(/[,()%*\\]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
+}
+
+function normalizeSearchText(value?: string | null): string {
+  return (value || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function searchMockPosts(
+  cleanQuery: string,
+  categorySlug?: string,
+  safePage: number = 1,
+  safeLimit: number = 12
+): PaginatedPosts {
+  const normQuery = normalizeSearchText(cleanQuery);
+  const terms = normQuery.split(/\s+/).filter(Boolean);
+
+  const filtered = MOCK_POSTS.filter((post) => {
+    if (categorySlug && categorySlug !== "all" && post.categories?.slug !== categorySlug) {
+      return false;
+    }
+    const haystack = normalizeSearchText(
+      [post.title, post.excerpt, post.content, post.categories?.name].filter(Boolean).join(" ")
+    );
+    return terms.every((term) => haystack.includes(term));
+  });
+
+  const total = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(total / safeLimit));
+  const offset = (safePage - 1) * safeLimit;
+  return {
+    posts: filtered.slice(offset, offset + safeLimit),
+    total,
+    totalPages,
+    currentPage: safePage,
+    limit: safeLimit,
+  };
+}
+
+/**
+ * Busca pública paginada de matérias por palavras-chave com filtro opcional por categoria.
+ */
+export async function searchPosts(
+  rawQuery: string,
+  options: { categorySlug?: string; page?: number; limit?: number } = {}
+): Promise<PaginatedPosts> {
+  const safePage = Math.max(1, Math.floor(options.page || 1));
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(options.limit || 12)));
+  const cleanQuery = sanitizeSearchQuery(rawQuery);
+  const cleanCategory =
+    options.categorySlug && options.categorySlug !== "all" ? options.categorySlug.trim() : undefined;
+
+  if (!cleanQuery) {
+    return {
+      posts: [],
+      total: 0,
+      totalPages: 1,
+      currentPage: safePage,
+      limit: safeLimit,
+    };
+  }
+
+  if (!isSupabaseConfigured) {
+    return searchMockPosts(cleanQuery, cleanCategory, safePage, safeLimit);
+  }
+
+  try {
+    const supabase = createServerClient();
+    if (!supabase) {
+      return searchMockPosts(cleanQuery, cleanCategory, safePage, safeLimit);
+    }
+
+    let categoryId: string | null = null;
+    if (cleanCategory) {
+      const cat = await getCategoryBySlug(cleanCategory);
+      if (!cat) {
+        return {
+          posts: [],
+          total: 0,
+          totalPages: 1,
+          currentPage: safePage,
+          limit: safeLimit,
+        };
+      }
+      categoryId = cat.id;
+    }
+
+    const offset = (safePage - 1) * safeLimit;
+    let query = supabase
+      .from("posts")
+      .select(
+        `
+        *,
+        categories (*),
+        sources (*),
+        game_hubs (*)
+      `,
+        { count: "exact" }
+      )
+      .eq("status", "published")
+      .or(`title.ilike.%${cleanQuery}%,excerpt.ilike.%${cleanQuery}%,content.ilike.%${cleanQuery}%`)
+      .order("published_at", { ascending: false })
+      .range(offset, offset + safeLimit - 1);
+
+    if (categoryId) {
+      query = query.eq("category_id", categoryId);
+    }
+
+    const { data, count, error } = await query;
+    if (error || !data) {
+      return searchMockPosts(cleanQuery, cleanCategory, safePage, safeLimit);
+    }
+
+    const total = count ?? data.length;
+    const totalPages = Math.max(1, Math.ceil(total / safeLimit));
+    return {
+      posts: data as Post[],
+      total,
+      totalPages,
+      currentPage: safePage,
+      limit: safeLimit,
+    };
+  } catch {
+    return searchMockPosts(cleanQuery, cleanCategory, safePage, safeLimit);
+  }
+}
+
+function selectRelatedFromList(
+  candidates: Post[],
+  currentPost: Pick<Post, "id" | "slug" | "category_id" | "game_hub_id">,
+  limit: number
+): Post[] {
+  const selected: Post[] = [];
+  const seenIds = new Set<string>([currentPost.id]);
+
+  const appendUnique = (items: Post[]) => {
+    for (const item of items) {
+      if (selected.length >= limit) break;
+      if (!item || seenIds.has(item.id) || item.slug === currentPost.slug) continue;
+      seenIds.add(item.id);
+      selected.push(item);
+    }
+  };
+
+  if (currentPost.game_hub_id) {
+    appendUnique(candidates.filter((p) => p.game_hub_id === currentPost.game_hub_id));
+  }
+  if (selected.length < limit && currentPost.category_id) {
+    appendUnique(candidates.filter((p) => p.category_id === currentPost.category_id));
+  }
+  if (selected.length < limit) {
+    appendUnique(candidates);
+  }
+
+  return selected.slice(0, limit);
+}
+
+/**
+ * Busca matérias relacionadas priorizando mesmo Game Hub, depois mesma Categoria e só então mais recentes.
+ */
+export async function getRelatedPosts(
+  post: Pick<Post, "id" | "slug" | "category_id" | "game_hub_id">,
+  limit: number = 3
+): Promise<Post[]> {
+  const safeLimit = Math.max(1, Math.min(12, Math.floor(limit) || 3));
+
+  if (!isSupabaseConfigured) {
+    return selectRelatedFromList(MOCK_POSTS, post, safeLimit);
+  }
+
+  try {
+    const supabase = createServerClient();
+    if (!supabase) {
+      return selectRelatedFromList(MOCK_POSTS, post, safeLimit);
+    }
+
+    const selected: Post[] = [];
+    const seenIds = new Set<string>([post.id]);
+    const pushUnique = (rows: Post[] | null | undefined) => {
+      if (!Array.isArray(rows)) return;
+      for (const row of rows) {
+        if (selected.length >= safeLimit) break;
+        if (!row || seenIds.has(row.id) || row.slug === post.slug) continue;
+        seenIds.add(row.id);
+        selected.push(row);
+      }
+    };
+
+    const selectFields = `
+      *,
+      categories (*),
+      sources (*),
+      game_hubs (*)
+    `;
+
+    if (post.game_hub_id) {
+      const { data: hubRows } = await supabase
+        .from("posts")
+        .select(selectFields)
+        .eq("status", "published")
+        .eq("game_hub_id", post.game_hub_id)
+        .neq("id", post.id)
+        .order("published_at", { ascending: false })
+        .limit(safeLimit);
+      pushUnique(hubRows as Post[] | null);
+    }
+
+    if (selected.length < safeLimit && post.category_id) {
+      const { data: catRows } = await supabase
+        .from("posts")
+        .select(selectFields)
+        .eq("status", "published")
+        .eq("category_id", post.category_id)
+        .neq("id", post.id)
+        .order("published_at", { ascending: false })
+        .limit(safeLimit + 2);
+      pushUnique(catRows as Post[] | null);
+    }
+
+    if (selected.length < safeLimit) {
+      const { data: latestRows } = await supabase
+        .from("posts")
+        .select(selectFields)
+        .eq("status", "published")
+        .neq("id", post.id)
+        .order("published_at", { ascending: false })
+        .limit(safeLimit + 3);
+      pushUnique(latestRows as Post[] | null);
+    }
+
+    if (selected.length > 0) {
+      return selected.slice(0, safeLimit);
+    }
+
+    return selectRelatedFromList(MOCK_POSTS, post, safeLimit);
+  } catch {
+    return selectRelatedFromList(MOCK_POSTS, post, safeLimit);
+  }
+}
+
+function countMockPostsByHub(hubs: GameHub[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const hub of hubs) {
+    counts[hub.id] = 0;
+  }
+
+  for (const post of MOCK_POSTS) {
+    if (post.game_hub_id && counts[post.game_hub_id] !== undefined) {
+      counts[post.game_hub_id]++;
+      continue;
+    }
+    const titleLower = post.title?.toLowerCase() || "";
+    const gameNameLower = post.game_metadata?.game_name?.toLowerCase() || "";
+    for (const hub of hubs) {
+      const matched =
+        gameNameLower.includes(hub.name.toLowerCase()) ||
+        titleLower.includes(hub.name.toLowerCase()) ||
+        (hub.aliases && hub.aliases.some((alias) => titleLower.includes(alias.toLowerCase())));
+      if (matched) {
+        counts[hub.id]++;
+        break;
+      }
+    }
+  }
+
+  return counts;
+}
+
+/**
+ * Conta o total real de matérias publicadas associadas a cada Game Hub (sem teto de 50 registros).
+ */
+export async function getGameHubPostCounts(hubs: GameHub[]): Promise<Record<string, number>> {
+  if (!isSupabaseConfigured) {
+    return countMockPostsByHub(hubs);
+  }
+
+  try {
+    const supabase = createServerClient();
+    if (!supabase) {
+      return countMockPostsByHub(hubs);
+    }
+
+    const counts: Record<string, number> = {};
+    const pageSize = 1000;
+    const maxPages = 50;
+    let from = 0;
+
+    for (let page = 0; page < maxPages; page++) {
+      const { data, error } = await supabase
+        .from("posts")
+        .select("game_hub_id")
+        .eq("status", "published")
+        .not("game_hub_id", "is", null)
+        .order("id", { ascending: true })
+        .range(from, from + pageSize - 1);
+
+      if (error) {
+        return countMockPostsByHub(hubs);
+      }
+
+      const rows = data as Array<{ game_hub_id?: string | null }> | null;
+      if (!Array.isArray(rows) || rows.length === 0) {
+        break;
+      }
+
+      for (const row of rows) {
+        if (row?.game_hub_id) {
+          counts[row.game_hub_id] = (counts[row.game_hub_id] || 0) + 1;
+        }
+      }
+
+      if (rows.length < pageSize) {
+        break;
+      }
+      from += pageSize;
+    }
+
+    return counts;
+  } catch {
+    return countMockPostsByHub(hubs);
+  }
+}
