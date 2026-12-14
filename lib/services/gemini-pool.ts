@@ -1,7 +1,13 @@
 import { GoogleGenAI } from "@google/genai";
 import { SupabaseClient } from "@supabase/supabase-js";
+import { decryptApiKeyFromStorage } from "../utils/key-crypto";
 
-export type GeminiKeyStatus = "healthy" | "cooling_down" | "exhausted_daily" | "disabled";
+export type GeminiKeyStatus =
+  | "healthy"
+  | "cooling_down"
+  | "exhausted_daily"
+  | "disabled"
+  | "invalid";
 
 export interface GeminiKeyInitOptions {
   key: string;
@@ -12,6 +18,7 @@ export interface GeminiKeyInitOptions {
   cooldownUntil?: number | null;
   totalSuccesses?: number;
   totalErrors?: number;
+  dailyRequestsCount?: number;
   lastUsedAt?: number | null;
   source?: "database" | "environment";
 }
@@ -29,6 +36,7 @@ export interface GeminiKeyEntry {
   cooldownUntil: number | null; // Timestamp em milissegundos
   totalSuccesses: number;
   totalErrors: number;
+  dailyRequestsCount: number;
   consecutiveErrors: number;
   lastUsedAt: number | null;
   lastErrorMessage?: string | null;
@@ -45,6 +53,7 @@ export interface GeminiKeyStatusSummary {
   cooldownRemainingSeconds: number | null;
   totalSuccesses: number;
   totalErrors: number;
+  dailyRequestsCount: number;
   lastUsedAt: string | null;
   lastErrorMessage?: string | null;
 }
@@ -55,6 +64,7 @@ export interface GeminiPoolStatus {
   coolingDownKeys: number;
   exhaustedDailyKeys: number;
   disabledKeys: number;
+  invalidKeys: number;
   keys: GeminiKeyStatusSummary[];
 }
 
@@ -115,19 +125,61 @@ function getMsUntilMidnightUtc(): number {
 }
 
 /**
- * Analisa se um erro retornado pelo Gemini é decorrente de quota excedida (HTTP 429 / RESOURCE_EXHAUSTED)
- * e classifica se é limitação de RPM (por minuto) ou RPD (cota diária de 1.500 requisições).
+ * Retorna a chave de dia UTC no formato YYYY-MM-DD.
+ */
+export function getUtcDayKey(timestampMs: number = Date.now()): string {
+  return new Date(timestampMs).toISOString().slice(0, 10);
+}
+
+/**
+ * Resolve o contador diário considerando rollover automático na virada do dia UTC.
+ */
+export function resolveDailyRequestsCount(
+  dailyRequestsCount: number | null | undefined,
+  lastUsedAt: string | number | null | undefined,
+  nowMs: number = Date.now()
+): number {
+  if (typeof dailyRequestsCount !== "number" || !Number.isFinite(dailyRequestsCount) || dailyRequestsCount <= 0) {
+    return 0;
+  }
+
+  if (!lastUsedAt) {
+    return 0;
+  }
+
+  const lastUsedMs = typeof lastUsedAt === "number" ? lastUsedAt : new Date(lastUsedAt).getTime();
+  if (!Number.isFinite(lastUsedMs) || getUtcDayKey(lastUsedMs) !== getUtcDayKey(nowMs)) {
+    return 0;
+  }
+
+  return dailyRequestsCount;
+}
+
+/**
+ * Analisa se um erro retornado pelo Gemini é decorrente de chave inválida/revogada (401/403/API_KEY_INVALID),
+ * quota excedida (HTTP 429 / RESOURCE_EXHAUSTED) ou erro transitório (503/UNAVAILABLE).
  */
 export function classifyGeminiError(error: any): {
   isQuota: boolean;
   isDaily: boolean;
   isSafety: boolean;
   isTransient: boolean;
+  isAuthInvalid: boolean;
   rawMessage: string;
 } {
   const rawMessage = String(error?.message || error?.statusText || error || "");
   const lowerMessage = rawMessage.toLowerCase();
   const status = error?.status || error?.statusCode;
+
+  const isAuthInvalid =
+    status === 401 ||
+    status === 403 ||
+    rawMessage.includes("API_KEY_INVALID") ||
+    rawMessage.includes("API_KEY_REVOKED") ||
+    lowerMessage.includes("api key not valid") ||
+    lowerMessage.includes("api key expired") ||
+    rawMessage.includes("PERMISSION_DENIED") ||
+    rawMessage.includes("UNAUTHENTICATED");
 
   const isSafety =
     lowerMessage.includes("safety") ||
@@ -135,12 +187,13 @@ export function classifyGeminiError(error: any): {
     lowerMessage.includes("finishreason: safety");
 
   const isQuota =
-    status === 429 ||
-    rawMessage.includes("429") ||
-    rawMessage.includes("RESOURCE_EXHAUSTED") ||
-    lowerMessage.includes("quota") ||
-    lowerMessage.includes("rate limit") ||
-    lowerMessage.includes("exceeded your current quota");
+    !isAuthInvalid &&
+    (status === 429 ||
+      rawMessage.includes("429") ||
+      rawMessage.includes("RESOURCE_EXHAUSTED") ||
+      lowerMessage.includes("quota") ||
+      lowerMessage.includes("rate limit") ||
+      lowerMessage.includes("exceeded your current quota"));
 
   // O Google AI Studio diferencia limites de minuto (RPM/TPM) e diários (RPD)
   const isDaily =
@@ -153,6 +206,7 @@ export function classifyGeminiError(error: any): {
 
   const isTransient =
     !isQuota &&
+    !isAuthInvalid &&
     (status === 503 ||
       status === 502 ||
       status === 504 ||
@@ -164,17 +218,17 @@ export function classifyGeminiError(error: any): {
       lowerMessage.includes("temporarily unavailable") ||
       rawMessage.includes("DEADLINE_EXCEEDED"));
 
-  return { isQuota, isDaily, isSafety, isTransient, rawMessage };
+  return { isQuota, isDaily, isSafety, isTransient, isAuthInvalid, rawMessage };
 }
 
 /**
  * Gerenciador resiliente de pool de chaves da Gemini API
- * Distribui requisições via Round-Robin, realiza failover automático em caso de 429
+ * Distribui requisições via Priority-Tiered Round-Robin, realiza failover automático
  * e sincroniza estado/telemetria com o banco de dados Supabase.
  */
 export class GeminiPool {
   private entries: GeminiKeyEntry[] = [];
-  private currentIndex: number = 0;
+  private tierIndices: Map<number, number> = new Map();
   private options: Required<Omit<GeminiPoolOptions, "supabaseClient">> & {
     supabaseClient?: SupabaseClient | null;
   };
@@ -218,40 +272,60 @@ export class GeminiPool {
           .order("created_at", { ascending: true });
 
         if (!error && data && data.length > 0) {
-          const keysToInit: GeminiKeyInitOptions[] = data.map((row: any) => {
-            const cooldownUntil = row.cooldown_until ? new Date(row.cooldown_until).getTime() : null;
-            let status: GeminiKeyStatus = "healthy";
-
-            if (row.status === "cooling_down" || row.status === "exhausted_daily") {
-              if (cooldownUntil && cooldownUntil > Date.now()) {
-                status = row.status;
+          const now = Date.now();
+          const keysToInit = data
+            .map((row: any): GeminiKeyInitOptions | null => {
+              const decrypted = decryptApiKeyFromStorage(row.api_key);
+              if (!decrypted.key) {
+                console.warn(
+                  `⚠️ [GeminiPool] Chave ${row.label || row.id} ignorada: falha ao descriptografar (${decrypted.error || "desconhecido"}).`
+                );
+                return null;
               }
-            } else if (row.status === "disabled") {
-              status = "disabled";
-            }
 
-            return {
-              key: row.api_key,
-              label: row.label,
-              dbId: row.id,
-              priority: typeof row.priority === "number" ? row.priority : 1,
-              status,
-              cooldownUntil,
-              totalSuccesses: row.total_successes || 0,
-              totalErrors: row.total_errors || 0,
-              lastUsedAt: row.last_used_at ? new Date(row.last_used_at).getTime() : null,
-              source: "database",
-            };
-          });
+              const cooldownUntil = row.cooldown_until ? new Date(row.cooldown_until).getTime() : null;
+              let status: GeminiKeyStatus = "healthy";
 
-          console.log(
-            `📦 [GeminiPool] Carregadas ${keysToInit.length} chave(s) ativa(s) do Supabase (tabela gemini_api_keys).`
+              if (row.status === "cooling_down" || row.status === "exhausted_daily") {
+                if (cooldownUntil && cooldownUntil > now) {
+                  status = row.status;
+                }
+              } else if (row.status === "disabled") {
+                status = "disabled";
+              } else if (row.status === "invalid") {
+                status = "invalid";
+              }
+
+              return {
+                key: decrypted.key,
+                label: row.label,
+                dbId: row.id,
+                priority: typeof row.priority === "number" ? row.priority : 1,
+                status,
+                cooldownUntil,
+                totalSuccesses: row.total_successes || 0,
+                totalErrors: row.total_errors || 0,
+                dailyRequestsCount: resolveDailyRequestsCount(row.daily_requests_count, row.last_used_at, now),
+                lastUsedAt: row.last_used_at ? new Date(row.last_used_at).getTime() : null,
+                source: "database",
+              };
+            })
+            .filter((item: GeminiKeyInitOptions | null): item is GeminiKeyInitOptions => item !== null);
+
+          if (keysToInit.length > 0) {
+            console.log(
+              `📦 [GeminiPool] Carregadas ${keysToInit.length} chave(s) ativa(s) do Supabase (tabela gemini_api_keys).`
+            );
+
+            return new GeminiPool(keysToInit, {
+              ...options,
+              supabaseClient: supabase,
+            });
+          }
+
+          console.warn(
+            `⚠️ [GeminiPool] Nenhuma chave do Supabase pôde ser inicializada após descriptografia. Aplicando fallback para variáveis de ambiente.`
           );
-
-          return new GeminiPool(keysToInit, {
-            ...options,
-            supabaseClient: supabase,
-          });
         }
 
         if (error) {
@@ -334,6 +408,10 @@ export class GeminiPool {
       const totalSuccesses = isObj && item.totalSuccesses ? item.totalSuccesses : 0;
       const totalErrors = isObj && item.totalErrors ? item.totalErrors : 0;
       const lastUsedAt = isObj && item.lastUsedAt ? item.lastUsedAt : null;
+      const dailyRequestsCount =
+        isObj && typeof item.dailyRequestsCount === "number"
+          ? resolveDailyRequestsCount(item.dailyRequestsCount, lastUsedAt)
+          : 0;
 
       const label =
         isObj && item.label
@@ -353,6 +431,7 @@ export class GeminiPool {
         cooldownUntil,
         totalSuccesses,
         totalErrors,
+        dailyRequestsCount,
         consecutiveErrors: 0,
         lastUsedAt,
       });
@@ -402,18 +481,20 @@ export class GeminiPool {
   }
 
   /**
-   * Retorna um cliente do GoogleGenAI diretamente (para retrocompatibilidade)
+   * Retorna um cliente do GoogleGenAI diretamente (priorizando o tier de menor prioridade numérica)
    */
   public getPrimaryClient(): GoogleGenAI {
     const healthy = this.getHealthyEntries();
     if (healthy.length > 0) {
-      return healthy[0].client;
+      const sorted = [...healthy].sort((a, b) => a.priority - b.priority);
+      return sorted[0].client;
     }
     return this.entries[0].client;
   }
 
   /**
-   * Seleciona a próxima chave saudável usando Round-Robin balanceado
+   * Seleciona a próxima chave saudável usando Priority-Tiered Round-Robin
+   * (consome chaves saudáveis da maior prioridade / menor número primeiro, alternando em Round-Robin no mesmo nível)
    */
   private getNextHealthyEntry(): GeminiKeyEntry | null {
     const healthy = this.getHealthyEntries();
@@ -421,8 +502,14 @@ export class GeminiPool {
       return null;
     }
 
-    const entry = healthy[this.currentIndex % healthy.length];
-    this.currentIndex = (this.currentIndex + 1) % healthy.length;
+    const bestPriority = healthy.reduce(
+      (min, entry) => (entry.priority < min ? entry.priority : min),
+      healthy[0].priority
+    );
+    const tierEntries = healthy.filter((entry) => entry.priority === bestPriority);
+    const currentIdx = this.tierIndices.get(bestPriority) ?? 0;
+    const entry = tierEntries[currentIdx % tierEntries.length];
+    this.tierIndices.set(bestPriority, (currentIdx + 1) % tierEntries.length);
     return entry;
   }
 
@@ -479,7 +566,10 @@ export class GeminiPool {
       }
 
       try {
-        targetEntry.lastUsedAt = Date.now();
+        const attemptNow = Date.now();
+        targetEntry.dailyRequestsCount =
+          resolveDailyRequestsCount(targetEntry.dailyRequestsCount, targetEntry.lastUsedAt, attemptNow) + 1;
+        targetEntry.lastUsedAt = attemptNow;
         const result = await operation(targetEntry.client, targetEntry);
 
         targetEntry.totalSuccesses++;
@@ -498,6 +588,43 @@ export class GeminiPool {
           error: classification.rawMessage,
           isQuota: classification.isQuota,
         });
+
+        // Chave inválida ou revogada (401/403/API_KEY_INVALID/PERMISSION_DENIED):
+        // Isola imediatamente como 'invalid' (não se auto-recupera em cooldown) e rotaciona
+        if (classification.isAuthInvalid) {
+          targetEntry.status = "invalid";
+          targetEntry.cooldownUntil = null;
+          console.error(
+            `🚫 [GeminiPool] ${context}${targetEntry.label} marcada como INVÁLIDA (401/403/API_KEY_INVALID). Isolada do pool até intervenção administrativa.`
+          );
+
+          if (targetEntry.dbId && this.options.supabaseClient) {
+            void Promise.resolve(
+              this.options.supabaseClient
+                .from("gemini_api_keys")
+                .update({
+                  status: "invalid",
+                  cooldown_until: null,
+                  last_error_message: targetEntry.lastErrorMessage,
+                  last_error_at: new Date().toISOString(),
+                  total_errors: targetEntry.totalErrors,
+                  daily_requests_count: targetEntry.dailyRequestsCount,
+                  last_used_at: targetEntry.lastUsedAt
+                    ? new Date(targetEntry.lastUsedAt).toISOString()
+                    : null,
+                })
+                .eq("id", targetEntry.dbId)
+            ).catch(() => {});
+          }
+
+          const remainingHealthy = this.getHealthyEntries().length;
+          if (remainingHealthy > 0) {
+            console.log(
+              `🔄 [GeminiPool] ${context}Alternando automaticamente para a próxima chave saudável do pool (${remainingHealthy} disponíveis)...`
+            );
+          }
+          continue;
+        }
 
         // Erro transitório do serviço Gemini (ex: HTTP 503 / high demand):
         // Faz backoff curto e rotaciona de chave sem penalizar a cota da chave atual
@@ -550,6 +677,10 @@ export class GeminiPool {
                 last_error_message: targetEntry.lastErrorMessage,
                 last_error_at: new Date().toISOString(),
                 total_errors: targetEntry.totalErrors,
+                daily_requests_count: targetEntry.dailyRequestsCount,
+                last_used_at: targetEntry.lastUsedAt
+                  ? new Date(targetEntry.lastUsedAt).toISOString()
+                  : null,
               })
               .eq("id", targetEntry.dbId)
           ).catch(() => {});
@@ -591,12 +722,14 @@ export class GeminiPool {
     try {
       await Promise.all(
         dbEntries.map(async (entry) => {
+          const resolvedDaily = resolveDailyRequestsCount(entry.dailyRequestsCount, entry.lastUsedAt);
           const updatePayload: Record<string, any> = {
             status: entry.status,
             cooldown_until: entry.cooldownUntil ? new Date(entry.cooldownUntil).toISOString() : null,
             total_successes: entry.totalSuccesses,
             total_errors: entry.totalErrors,
             total_requests: entry.totalSuccesses + entry.totalErrors,
+            daily_requests_count: resolvedDaily,
             last_used_at: entry.lastUsedAt ? new Date(entry.lastUsedAt).toISOString() : null,
             last_error_message: entry.lastErrorMessage || null,
           };
@@ -627,15 +760,18 @@ export class GeminiPool {
   }
 
   /**
-   * Reseta manualmente todos os cooldowns (útil para testes ou no painel admin)
+   * Reseta manualmente cooldowns temporários (preservando chaves desabilitadas ou inválidas)
    */
   public resetCooldowns(): void {
     for (const entry of this.entries) {
-      entry.status = "healthy";
-      entry.cooldownUntil = null;
-      entry.consecutiveErrors = 0;
+      if (entry.status === "cooling_down" || entry.status === "exhausted_daily") {
+        entry.status = "healthy";
+        entry.cooldownUntil = null;
+        entry.consecutiveErrors = 0;
+      }
     }
-    console.log(`🔄 [GeminiPool] Todos os cooldowns foram resetados.`);
+    this.tierIndices.clear();
+    console.log(`🔄 [GeminiPool] Cooldowns temporários resetados.`);
   }
 
   /**
@@ -658,6 +794,7 @@ export class GeminiPool {
         cooldownRemainingSeconds: remainingMs ? Math.ceil(remainingMs / 1000) : null,
         totalSuccesses: e.totalSuccesses,
         totalErrors: e.totalErrors,
+        dailyRequestsCount: resolveDailyRequestsCount(e.dailyRequestsCount, e.lastUsedAt, now),
         lastUsedAt: e.lastUsedAt ? new Date(e.lastUsedAt).toISOString() : null,
         lastErrorMessage: e.lastErrorMessage || null,
       };
@@ -669,6 +806,7 @@ export class GeminiPool {
       coolingDownKeys: keys.filter((k) => k.status === "cooling_down").length,
       exhaustedDailyKeys: keys.filter((k) => k.status === "exhausted_daily").length,
       disabledKeys: keys.filter((k) => k.status === "disabled").length,
+      invalidKeys: keys.filter((k) => k.status === "invalid").length,
       keys,
     };
   }

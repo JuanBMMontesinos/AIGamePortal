@@ -82,19 +82,22 @@ flowchart TD
 1. **Gestão Híbrida Inteligente (Supabase + ENV Fallback)**:
    - O pool tenta carregar as chaves ativas cadastradas no Supabase (`gemini_api_keys`).
    - Se a tabela estiver vazia ou o banco indisponível, faz fallback automático para `GEMINI_API_KEYS` ou `GEMINI_API_KEY`.
-2. **Round-Robin Ativo cobrindo Todo o Pool**: Em vez de esgotar a primeira chave até quebrar, as requisições alternam circularmente entre todas as chaves sadias. O limite padrão de tentativas escala automaticamente com o tamanho do pool (`Math.max(maxRetriesPerOperation, poolSize)`), garantindo que todas as chaves (ex: 10 chaves) sejam tentadas antes de esgotar.
-3. **Diferenciação Inteligente de Cotas vs Erros Transitórios (503)**:
+2. **Priority-Tiered Round-Robin cobrindo Todo o Pool**: O pool consome primeiro todas as chaves saudáveis do menor número de `priority` (ex: `priority: 1`) alternando em Round-Robin entre elas, e só recorre às prioridades secundárias (`priority: 2+`) quando o tier superior estiver esgotado ou em cooldown. O limite padrão de tentativas escala automaticamente com o tamanho do pool (`Math.max(maxRetriesPerOperation, poolSize)`).
+3. **Diferenciação Inteligente de Cotas, Chaves Inválidas vs Erros Transitórios (503)**:
    - **Limite de Minuto (RPM / 429)**: Chave suspensa por 65 segundos e reativada automaticamente na mesma rodada.
    - **Limite Diário (RPD / 429)**: Chave suspensa até o próximo reset de cota do Google AI Studio (00:00 UTC).
+   - **Chave Inválida ou Revogada (`401` / `403` / `API_KEY_INVALID` / `PERMISSION_DENIED`)**: Classificada como `isAuthInvalid`, a chave é imediatamente marcada como `invalid` no pool e no Supabase e **isolada permanentemente** (não retorna por expiração de cooldown nem via `resetAllCooldownsAdmin`, exigindo correção ou novo Ping válido). Erros `400` genéricos de parâmetro não acionam esse bloqueio.
    - **Alta Demanda / Sobrecarga (HTTP 503 UNAVAILABLE)**: Classificado como erro transitório (`isTransient`), aplica backoff curto (`maxTransientRetries: 2`, base `1500ms`) e alterna para outra chave **sem colocar a chave em cooldown de cota**.
-4. **Failover Imediato sem Perda de Matéria**: Se a requisição de redação falhar por cota, o gerenciador repete a chamada na próxima chave **sem descartar o artigo**.
+4. **Failover Imediato & Contador Diário UTC**: Se a requisição falhar por cota ou chave inválida, o gerenciador rotaciona sem descartar o artigo e mantém `daily_requests_count` com rollover automático na virada do dia UTC.
 5. **Sincronização em Tempo Real, Guarda de Tempo & Persistência**:
-   - Quando uma chave atinge cota 429, seu status no Supabase é atualizado de forma assíncrona não-bloqueante.
+   - Quando uma chave atinge cota 429 ou retorna `invalid`, seu status no Supabase é atualizado de forma assíncrona não-bloqueante.
    - O pipeline `scripts/sync-news.ts` possui guarda de tempo suave (`MAX_RUN_DURATION_MS`, padrão 18 min; 20 min no cron com `timeout-minutes: 25` e `MAX_ITEMS_PER_FEED: 2`), encerrando os loops graciosamente antes do timeout do GitHub Actions para que `persistTelemetryToSupabase` sempre grave o histórico acumulado.
-6. **Mascaramento Seguro de Chaves (`maskApiKey` & `logger.ts`)**:
-   - Chaves nunca são expostas integralmente no terminal, logs ou no frontend (`AIzaSyDu...1AAA`), e o sanitizador `lib/services/logger.ts` redige tanto tokens `AIza...` quanto credenciais `AQ....`.
-7. **Modelos Ativos Atualizados**:
-   - Os modelos descontinuados (`gemini-2.0-flash`, `gemini-1.5-flash`) foram removidos de `sync-news.ts`, `hub-matcher.ts` e `gemini-keys-admin.ts`, priorizando `gemini-3.8-flash`, `gemini-3.6-flash` e `gemini-flash-latest`. `sync-news.ts` também utiliza `maxOutputTokens: 8192` para evitar truncamento de JSON.
+6. **Mascaramento Seguro e Criptografia Opt-in em Repouso**:
+   - Chaves nunca são expostas integralmente no terminal, logs ou no frontend (`AIzaSyDu...1AAA`), e o sanitizador `lib/services/logger.ts` redige tokens `AIza...` e `AQ....`.
+   - Com `GEMINI_KEYS_ENCRYPTION_SECRET` definida (Vercel + GitHub Actions), [lib/utils/key-crypto.ts](file:///h:/IAProjects/AIGamePortal/lib/utils/key-crypto.ts) cifra novas chaves com AES-256-GCM (`enc:v1:...`) preservando leitura zero-downtime de chaves legadas em texto plano.
+7. **Catálogo Centralizado de Modelos Ativos ([lib/config/gemini-models.ts](file:///h:/IAProjects/AIGamePortal/lib/config/gemini-models.ts))**:
+   - Fonte única para geração (`gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3.5-flash-lite`, `gemini-flash-latest`), embeddings (`gemini-embedding-001`, `gemini-embedding-2` — sem o descontinuado `text-embedding-004`) e Ping de verificação (`gemini-3.5-flash-lite` primeiro).
+   - Parâmetros de amostragem legados (`temperature`, `topP`, `topK`), depreciados pela API oficial na família Gemini 3.6+, foram removidos das chamadas em `sync-news.ts` e `hub-matcher.ts`.
 
 ---
 
@@ -217,9 +220,9 @@ Durante a execução do pipeline ([scripts/sync-news.ts](file:///d:/IAProjects/A
 💾 [GeminiPool] Telemetria de 10 chave(s) sincronizada com sucesso no Supabase.
 ```
 
-### 7.1 Testes Automatizados (29 Testes Unitários e de Integração)
+### 7.1 Testes Automatizados (Vitest + Script Standalone)
 
-O script [scripts/test-gemini-pool.ts](file:///d:/IAProjects/AIGamePortal/scripts/test-gemini-pool.ts) valida:
+Além dos testes unitários em [tests/gemini-pool.test.ts](file:///h:/IAProjects/AIGamePortal/tests/gemini-pool.test.ts) (`npm test`), o script [scripts/test-gemini-pool.ts](file:///h:/IAProjects/AIGamePortal/scripts/test-gemini-pool.ts) valida:
 1. Mascaramento e segurança de chaves (`maskApiKey`).
 2. Classificação de erros 429 de minuto (RPM) vs diários (RPD).
 3. Diferenciação de erros de cota vs políticas de segurança (SAFETY).
@@ -243,7 +246,7 @@ node -r tsx scripts/test-gemini-pool.ts
 
 ### 8.1 Modelos Gemini Descontinuados (`HTTP 404 NOT_FOUND`) ou Sobrecarga (`HTTP 503`)
 - **Causa**: Modelos antigos (`gemini-2.0-flash`, `gemini-1.5-flash`, etc.) retornam `404` após descontinuação pelo Google AI Studio, e modelos recentes podem retornar `503 UNAVAILABLE` em picos de demanda.
-- **Solução**: A lista de modelos foi atualizada para `["gemini-3.8-flash", "gemini-3.6-flash", "gemini-flash-latest"]` em [scripts/sync-news.ts](file:///h:/IAProjects/AIGamePortal/scripts/sync-news.ts), [lib/services/hub-matcher.ts](file:///h:/IAProjects/AIGamePortal/lib/services/hub-matcher.ts) e [lib/data/gemini-keys-admin.ts](file:///h:/IAProjects/AIGamePortal/lib/data/gemini-keys-admin.ts), e o [lib/services/gemini-pool.ts](file:///h:/IAProjects/AIGamePortal/lib/services/gemini-pool.ts) realiza retry automático com backoff curto em `503` antes de alternar de modelo.
+- **Solução**: Os modelos agora são centralizados em [lib/config/gemini-models.ts](file:///h:/IAProjects/AIGamePortal/lib/config/gemini-models.ts) (`gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3.5-flash-lite`, `gemini-flash-latest`, além de `gemini-embedding-001` e `gemini-embedding-2` para vetores) e consumidos por [scripts/sync-news.ts](file:///h:/IAProjects/AIGamePortal/scripts/sync-news.ts), [lib/services/hub-matcher.ts](file:///h:/IAProjects/AIGamePortal/lib/services/hub-matcher.ts) e [lib/data/gemini-keys-admin.ts](file:///h:/IAProjects/AIGamePortal/lib/data/gemini-keys-admin.ts), enquanto o [lib/services/gemini-pool.ts](file:///h:/IAProjects/AIGamePortal/lib/services/gemini-pool.ts) realiza retry automático com backoff curto em `503` antes de alternar de modelo.
 
 ### 8.2 Todas as Chaves Entraram em Cooldown Simultaneamente
 - **Sintoma**: Erro `GeminiAllKeysExhaustedError: Todas as 10 chave(s) do pool do Gemini estão temporariamente indisponíveis`.

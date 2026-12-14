@@ -1,6 +1,16 @@
 import { createAdminClient } from "@/lib/supabase/server";
 import { GeminiApiKeyAdminView, GeminiApiKeyDbStatus } from "@/types/database";
-import { maskApiKey } from "@/lib/services/gemini-pool";
+import {
+  classifyGeminiError,
+  maskApiKey,
+  resolveDailyRequestsCount,
+} from "@/lib/services/gemini-pool";
+import { GEMINI_PING_MODELS } from "@/lib/config/gemini-models";
+import {
+  decryptApiKeyFromStorage,
+  encryptApiKeyForStorage,
+  isGeminiKeyEncryptionConfigured,
+} from "@/lib/utils/key-crypto";
 import { GoogleGenAI } from "@google/genai";
 
 export interface ExtendedGeminiApiKeyView extends GeminiApiKeyAdminView {
@@ -15,6 +25,8 @@ export interface GeminiKeysAdminKPIs {
   coolingDownKeys: number;
   exhaustedDailyKeys: number;
   disabledKeys: number;
+  invalidKeys: number;
+  isEncryptionConfigured: boolean;
   totalSuccesses: number;
   totalErrors: number;
   totalRequests: number;
@@ -44,6 +56,7 @@ export async function getGeminiKeysAdmin(): Promise<ExtendedGeminiApiKeyView[]> 
 
       if (!error && data && data.length > 0) {
         dbKeys = data.map((row: any) => {
+          const decrypted = decryptApiKeyFromStorage(row.api_key);
           const cooldownTime = row.cooldown_until ? new Date(row.cooldown_until).getTime() : null;
           const remainingSec =
             cooldownTime && cooldownTime > now ? Math.ceil((cooldownTime - now) / 1000) : null;
@@ -56,13 +69,19 @@ export async function getGeminiKeysAdmin(): Promise<ExtendedGeminiApiKeyView[]> 
           return {
             id: row.id,
             label: row.label,
-            masked_key: maskApiKey(row.api_key),
+            masked_key: decrypted.key
+              ? maskApiKey(decrypted.key)
+              : "[Criptografada — segredo ausente]",
             is_active: Boolean(row.is_active),
             priority: row.priority || 1,
             status,
             cooldown_until: row.cooldown_until,
             cooldown_remaining_seconds: remainingSec,
-            daily_requests_count: row.daily_requests_count || 0,
+            daily_requests_count: resolveDailyRequestsCount(
+              row.daily_requests_count,
+              row.last_used_at,
+              now
+            ),
             total_requests: row.total_requests || (row.total_successes || 0) + (row.total_errors || 0),
             total_successes: row.total_successes || 0,
             total_errors: row.total_errors || 0,
@@ -122,6 +141,7 @@ export function calculateGeminiKeysKPIs(keys: ExtendedGeminiApiKeyView[]): Gemin
   const healthyKeys = keys.filter((k) => k.is_active && k.status === "healthy").length;
   const coolingDownKeys = keys.filter((k) => k.is_active && k.status === "cooling_down").length;
   const exhaustedDailyKeys = keys.filter((k) => k.is_active && k.status === "exhausted_daily").length;
+  const invalidKeys = keys.filter((k) => k.is_active && k.status === "invalid").length;
   const disabledKeys = keys.filter((k) => !k.is_active || k.status === "disabled").length;
 
   const totalSuccesses = keys.reduce((acc, k) => acc + (k.total_successes || 0), 0);
@@ -141,6 +161,8 @@ export function calculateGeminiKeysKPIs(keys: ExtendedGeminiApiKeyView[]): Gemin
     coolingDownKeys,
     exhaustedDailyKeys,
     disabledKeys,
+    invalidKeys,
+    isEncryptionConfigured: isGeminiKeyEncryptionConfigured(),
     totalSuccesses,
     totalErrors,
     totalRequests,
@@ -179,10 +201,11 @@ export async function createGeminiKeyAdmin(data: {
   }
 
   try {
+    const storedApiKey = encryptApiKeyForStorage(cleanKey);
     const { data: inserted, error } = await (supabase.from("gemini_api_keys") as any)
       .insert({
         label: cleanLabel,
-        api_key: cleanKey,
+        api_key: storedApiKey,
         priority: data.priority || 1,
         is_active: true,
         status: "healthy",
@@ -287,11 +310,13 @@ export async function resetAllCooldownsAdmin(): Promise<{ success: boolean; erro
   }
 
   try {
-    const { error } = await (supabase.from("gemini_api_keys") as any).update({
-      status: "healthy",
-      cooldown_until: null,
-      last_error_message: null,
-    }).neq("status", "disabled");
+    const { error } = await (supabase.from("gemini_api_keys") as any)
+      .update({
+        status: "healthy",
+        cooldown_until: null,
+        last_error_message: null,
+      })
+      .in("status", ["cooling_down", "exhausted_daily"]);
 
     if (error) {
       return { success: false, error: error.message };
@@ -314,17 +339,27 @@ export async function testGeminiKeyPingAdmin(idOrKey: string): Promise<{
   message: string;
 }> {
   let targetKey = idOrKey.trim();
+  let dbRowId: string | null = null;
+  const supabase = createAdminClient();
 
-  // Se for um UUID, consulta a chave real no Supabase
+  // Se for um UUID, consulta e descriptografa a chave real no Supabase
   if (targetKey.includes("-") && targetKey.length === 36) {
-    const supabase = createAdminClient();
+    dbRowId = targetKey;
     if (supabase) {
       const { data } = await (supabase.from("gemini_api_keys") as any)
         .select("api_key")
         .eq("id", targetKey)
         .single();
       if (data?.api_key) {
-        targetKey = data.api_key;
+        const decrypted = decryptApiKeyFromStorage(data.api_key);
+        if (!decrypted.key) {
+          return {
+            success: false,
+            message:
+              "Não foi possível descriptografar esta chave com o GEMINI_KEYS_ENCRYPTION_SECRET atual.",
+          };
+        }
+        targetKey = decrypted.key;
       }
     }
   }
@@ -334,7 +369,7 @@ export async function testGeminiKeyPingAdmin(idOrKey: string): Promise<{
   }
 
   const client = new GoogleGenAI({ apiKey: targetKey });
-  const testModels = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-flash-latest"];
+  const testModels = [...GEMINI_PING_MODELS];
   const start = Date.now();
 
   for (const model of testModels) {
@@ -347,6 +382,17 @@ export async function testGeminiKeyPingAdmin(idOrKey: string): Promise<{
 
       const latencyMs = Date.now() - start;
       if (res.text !== undefined) {
+        if (dbRowId && supabase) {
+          await (supabase.from("gemini_api_keys") as any)
+            .update({
+              status: "healthy",
+              cooldown_until: null,
+              last_error_message: null,
+            })
+            .eq("id", dbRowId)
+            .neq("status", "disabled");
+        }
+
         return {
           success: true,
           latencyMs,
@@ -356,6 +402,26 @@ export async function testGeminiKeyPingAdmin(idOrKey: string): Promise<{
       }
     } catch (err: any) {
       const raw = String(err?.message || err);
+      const classification = classifyGeminiError(err);
+
+      if (classification.isAuthInvalid) {
+        if (dbRowId && supabase) {
+          await (supabase.from("gemini_api_keys") as any)
+            .update({
+              status: "invalid",
+              cooldown_until: null,
+              last_error_message: raw.slice(0, 500),
+              last_error_at: new Date().toISOString(),
+            })
+            .eq("id", dbRowId);
+        }
+        return {
+          success: false,
+          latencyMs: Date.now() - start,
+          message: `Chave inválida ou revogada: ${raw.slice(0, 180)}`,
+        };
+      }
+
       // Se for erro específico do modelo (404/not available), tenta o próximo modelo
       if (raw.includes("404") || raw.includes("not found") || raw.includes("no longer available")) {
         continue;

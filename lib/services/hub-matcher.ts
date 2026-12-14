@@ -4,6 +4,7 @@ import { GameHub } from "@/types/database";
 import { logAITask, logAISuccess } from "./logger";
 import { GeminiPool } from "./gemini-pool";
 import { isValidImageUrl } from "@/lib/utils";
+import { GEMINI_GENERATION_MODELS } from "../config/gemini-models";
 
 export interface HubMatchResult {
   matched: boolean;
@@ -168,7 +169,7 @@ export async function suggestGameHubWithGemini(
   content: string,
   gameMetadata?: Record<string, any>
 ): Promise<SuggestedHubOutput | null> {
-  const models = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-flash-latest"];
+  const models = [...GEMINI_GENERATION_MODELS];
 
   const prompt = `
 Você é o Arquiteto de Informação e Especialista em SEO de Games do Made By AI Games.
@@ -204,7 +205,6 @@ ${content.slice(0, 2000)}
         return await client.models.generateContent({
           model,
           config: {
-            temperature: 0.1,
             responseMimeType: "application/json",
             responseSchema: {
               type: Type.OBJECT,

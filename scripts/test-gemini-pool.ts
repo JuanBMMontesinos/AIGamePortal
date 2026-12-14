@@ -303,6 +303,45 @@ async function runGeminiPoolTests() {
   }
   assert(rethrewOriginal503 && !threwExhaustedOn503, "Relançou erro 503 original ao esgotar maxTransientRetries sem confundir com cota");
 
+  // ==========================================================================
+  // TESTE 11: Chaves Inválidas (401/403/API_KEY_INVALID), Priority Tiers & Daily Count
+  // ==========================================================================
+  console.log("\n📋 Teste 11: Auto-isolamento de chave inválida, prioridade por tier e contador diário...");
+  const authInvalidClass = classifyGeminiError({ status: 403, message: "API_KEY_INVALID" });
+  const generic400Class = classifyGeminiError({ status: 400, message: "INVALID_ARGUMENT: bad json" });
+  assert(authInvalidClass.isAuthInvalid && !authInvalidClass.isQuota, "Erro 403/API_KEY_INVALID classificado como isAuthInvalid");
+  assert(!generic400Class.isAuthInvalid, "Erro 400 genérico NÃO é classificado como chave inválida");
+
+  const priorityPool = new GeminiPool(
+    [
+      { key: "AIzaSyTier1BadKey1111111", label: "Tier1-Bad", priority: 1 },
+      { key: "AIzaSyTier1GoodKey222222", label: "Tier1-Good", priority: 1 },
+      { key: "AIzaSyTier2BackupKey3333", label: "Tier2-Backup", priority: 2 },
+    ],
+    { logKeyRotation: false }
+  );
+
+  const usedOnInvalid = await priorityPool.execute(async (_ai, entry) => {
+    if (entry.label === "Tier1-Bad") {
+      const err: any = new Error("API key not valid (API_KEY_INVALID)");
+      err.status = 401;
+      throw err;
+    }
+    return entry.label;
+  });
+  assert(usedOnInvalid === "Tier1-Good", "Chave inválida isolada e rotacionada para outra chave saudável do Tier 1");
+  assert(priorityPool.getStatus().invalidKeys === 1, "Status reporta 1 chave inválida");
+  assert(
+    priorityPool.getStatus().keys.find((k) => k.label === "Tier1-Good")?.dailyRequestsCount === 1,
+    "Contador diário UTC incrementado corretamente"
+  );
+
+  priorityPool.resetCooldowns();
+  assert(
+    priorityPool.getStatus().keys.find((k) => k.label === "Tier1-Bad")?.status === "invalid",
+    "resetCooldowns() preserva chave com status invalid"
+  );
+
   console.log("\n====================================================================");
   console.log(`📊 RESULTADO DOS TESTES: ${passedTests}/${totalTests} PASSARAM`);
   console.log("====================================================================");

@@ -21,6 +21,11 @@ import { extract } from "@extractus/article-extractor";
 import * as cheerio from "cheerio";
 import { GoogleGenAI, Type } from "@google/genai";
 import { GeminiPool } from "../lib/services/gemini-pool";
+import {
+  GEMINI_EMBEDDING_MODELS,
+  GEMINI_GENERATION_MODELS,
+  PRIMARY_EMBEDDING_MODEL,
+} from "../lib/config/gemini-models";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { Category, FailureReasonCode, GameMetadata, Post, Source } from "../types/database";
 import { publishToSocialNetworks } from "../lib/services/social-publisher";
@@ -554,9 +559,9 @@ async function scrapeArticle(item: Parser.Item, feedConfig: FeedConfig): Promise
 // OPERAÇÕES DE INTELIGÊNCIA ARTIFICIAL (GOOGLE GEMINI)
 // ============================================================================
 
-// Modelos candidatos ordenados por preferência e disponibilidade
-const EMBEDDING_MODELS = ["gemini-embedding-001", "text-embedding-004", "gemini-embedding-2"];
-const GENERATION_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-flash-latest"];
+// Modelos candidatos ordenados por preferência e disponibilidade (catálogo centralizado)
+const EMBEDDING_MODELS = [...GEMINI_EMBEDDING_MODELS];
+const GENERATION_MODELS = [...GEMINI_GENERATION_MODELS];
 const MAX_RUN_DURATION_MS = Number(process.env.MAX_RUN_DURATION_MS) || 18 * 60 * 1000;
 
 /**
@@ -640,9 +645,6 @@ ${scraped.cleanText}`;
         return await client.models.generateContent({
           model,
           config: {
-            temperature: 0.2,
-            topP: 0.85,
-            topK: 40,
             maxOutputTokens: 8192,
             responseMimeType: "application/json",
             systemInstruction: SYSTEM_INSTRUCTION,
@@ -1308,9 +1310,9 @@ export async function runNewsSync() {
       }
 
       // ----------------------------------------------------------------------
-      // PASSO C: Deduplicação Semântica via pgvector (text-embedding-004)
+      // PASSO C: Deduplicação Semântica via pgvector (${PRIMARY_EMBEDDING_MODEL})
       // ----------------------------------------------------------------------
-      console.log("     🧠 Gerando vetor de embedding (text-embedding-004)...");
+      console.log(`     🧠 Gerando vetor de embedding (${PRIMARY_EMBEDDING_MODEL})...`);
       const embeddingText = `${itemTitle}\n\n${scraped.cleanText.slice(0, 1200)}`;
       const embedding = await generateEmbedding(ai, embeddingText, { title: itemTitle, url: itemUrl });
 

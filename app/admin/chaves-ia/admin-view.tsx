@@ -287,6 +287,7 @@ export function AdminGeminiKeysView({
     } catch {
       notify("Erro de conexão ao testar chave no Google AI Studio.", "error");
     } finally {
+      await fetchKeys();
       setTestingKeyId(null);
     }
   };
@@ -352,6 +353,7 @@ export function AdminGeminiKeysView({
       (statusFilter === "healthy" && key.is_active && key.status === "healthy") ||
       (statusFilter === "cooling_down" && key.is_active && key.status === "cooling_down") ||
       (statusFilter === "exhausted_daily" && key.is_active && key.status === "exhausted_daily") ||
+      (statusFilter === "invalid" && key.is_active && key.status === "invalid") ||
       (statusFilter === "disabled" && !key.is_active);
 
     const matchesSource =
@@ -493,10 +495,11 @@ export function AdminGeminiKeysView({
             </div>
             <div className="flex items-baseline gap-2">
               <span className="text-3xl font-black text-amber-600 dark:text-amber-400">
-                {kpis.coolingDownKeys + kpis.exhaustedDailyKeys}
+                {kpis.coolingDownKeys + kpis.exhaustedDailyKeys + kpis.invalidKeys}
               </span>
               <span className="text-xs text-zinc-500">
-                ({kpis.coolingDownKeys} RPM / {kpis.exhaustedDailyKeys} RPD)
+                ({kpis.coolingDownKeys} RPM / {kpis.exhaustedDailyKeys} RPD
+                {kpis.invalidKeys > 0 ? ` / ${kpis.invalidKeys} inv.` : ""})
               </span>
             </div>
             <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-2">
@@ -571,6 +574,7 @@ export function AdminGeminiKeysView({
               <option value="healthy">Apenas Saudáveis</option>
               <option value="cooling_down">Em Cooldown (RPM)</option>
               <option value="exhausted_daily">Cota Diária Esgotada</option>
+              <option value="invalid">Inválidas / Revogadas</option>
               <option value="disabled">Desativadas</option>
             </select>
 
@@ -618,6 +622,8 @@ export function AdminGeminiKeysView({
                   className={`p-5 rounded-3xl border transition-all space-y-4 shadow-sm dark:shadow-none ${
                     !key.is_active
                       ? "bg-zinc-100/70 dark:bg-zinc-900/30 border-zinc-200 dark:border-zinc-800/50 opacity-70"
+                      : key.status === "invalid"
+                      ? "bg-red-50/70 dark:bg-red-500/[0.04] border-red-500/30 dark:shadow-lg dark:shadow-red-500/5"
                       : key.status === "cooling_down"
                       ? "bg-amber-50/70 dark:bg-amber-500/[0.04] border-amber-500/30 dark:shadow-lg dark:shadow-amber-500/5"
                       : key.status === "exhausted_daily"
@@ -674,13 +680,17 @@ export function AdminGeminiKeysView({
                       <span className="text-zinc-800 dark:text-zinc-200 font-bold tracking-wider">{key.masked_key}</span>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-zinc-200/60 dark:border-zinc-800/60 text-center">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-zinc-200/60 dark:border-zinc-800/60 text-center">
+                      <div>
+                        <span className="block text-[10px] text-zinc-500 uppercase font-bold">Hoje (UTC)</span>
+                        <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">{key.daily_requests_count}</span>
+                      </div>
                       <div>
                         <span className="block text-[10px] text-zinc-500 uppercase font-bold">Sucessos</span>
                         <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{key.total_successes}</span>
                       </div>
                       <div>
-                        <span className="block text-[10px] text-zinc-500 uppercase font-bold">Erros (429)</span>
+                        <span className="block text-[10px] text-zinc-500 uppercase font-bold">Erros</span>
                         <span className={`text-xs font-bold ${key.total_errors > 0 ? "text-amber-600 dark:text-amber-400" : "text-zinc-600 dark:text-zinc-400"}`}>
                           {key.total_errors}
                         </span>
