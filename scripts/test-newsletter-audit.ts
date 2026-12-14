@@ -23,6 +23,7 @@ delete process.env.NEXT_PUBLIC_SUPABASE_URL;
 delete process.env.SUPABASE_URL;
 delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+delete process.env.SUPABASE_SECRET_KEY;
 delete process.env.UPSTASH_REDIS_REST_URL;
 delete process.env.UPSTASH_REDIS_REST_TOKEN;
 delete process.env.UPSTASH_REDIS_REST_KV_REST_API_URL;
@@ -664,6 +665,7 @@ async function runTests() {
   const origUrlServer = envRef.SUPABASE_URL;
   const origAnon = envRef.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const origService = envRef.SUPABASE_SERVICE_ROLE_KEY;
+  const origSecret = envRef.SUPABASE_SECRET_KEY;
 
   try {
     // 10.1: SUPABASE_URL presente sem ANON_KEY e sem SERVICE_ROLE_KEY -> 503 (sem mock: true)
@@ -672,6 +674,7 @@ async function runTests() {
     delete envRef.SUPABASE_URL;
     delete envRef.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     delete envRef.SUPABASE_SERVICE_ROLE_KEY;
+    delete envRef.SUPABASE_SECRET_KEY;
 
     const urlOnlySubRes = await subscribeHandler(
       new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
@@ -723,6 +726,7 @@ async function runTests() {
     delete envRef.SUPABASE_URL;
     delete envRef.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     delete envRef.SUPABASE_SERVICE_ROLE_KEY;
+    delete envRef.SUPABASE_SECRET_KEY;
 
     const prodNoEnvSubRes = await subscribeHandler(
       new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
@@ -745,6 +749,7 @@ async function runTests() {
     envRef.NEXT_PUBLIC_SUPABASE_URL = "https://mock-test.supabase.co";
     envRef.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon_key_for_test_only";
     delete envRef.SUPABASE_SERVICE_ROLE_KEY;
+    delete envRef.SUPABASE_SECRET_KEY;
 
     const adminUpdateFail = await updateNewsletterSettingsAdmin({ is_enabled: true });
     const adminToggleFail = await toggleSubscriberActiveAdmin("sub-id-1", true);
@@ -787,6 +792,60 @@ async function runTests() {
         rlsMigrationSrc.includes("TO service_role"),
       "10.5: Migration 20261213000003 revoga INSERT anon/authenticated e define defaults seguros (is_active=false, status=pending)"
     );
+
+    // 10.6: getNewsletterKPIsAdmin() expõe serverConfigError e não mostra motivo enganoso do Resend
+    assert(
+      adminKpisFail.isServiceRoleConfigured === false &&
+        typeof adminKpisFail.serverConfigError === "string" &&
+        adminKpisFail.serverConfigError.includes("SUPABASE_SERVICE_ROLE_KEY") &&
+        adminKpisFail.disabledReason !== "Aguardando configuração e homologação do serviço Resend",
+      "10.6: getNewsletterKPIsAdmin() expõe serverConfigError explícito de service_role em vez de motivo falso do Resend"
+    );
+
+    // 10.7: createAdminClient() / hasSupabaseAdminConfig() aceita SUPABASE_SECRET_KEY como fallback, nunca ANON_KEY
+    const { hasSupabaseAdminConfig, createAdminClient } = await import("@/lib/supabase/server");
+    const anonOnlyOk = hasSupabaseAdminConfig();
+    const anonOnlyClient = createAdminClient();
+    envRef.SUPABASE_SECRET_KEY = "sb_secret_test_key_valid_length_2026_123456";
+    const secretFallbackOk = hasSupabaseAdminConfig();
+    const secretFallbackClient = createAdminClient();
+    delete envRef.SUPABASE_SECRET_KEY;
+    assert(
+      anonOnlyOk === false &&
+        anonOnlyClient === null &&
+        secretFallbackOk === true &&
+        secretFallbackClient !== null,
+      "10.7: hasSupabaseAdminConfig/createAdminClient aceita SUPABASE_SECRET_KEY como fallback e recusa apenas ANON_KEY"
+    );
+
+    // 10.8: Auditoria estática dos modais administrativos (erros inline sem loop oculto)
+    const newsletterViewSrc = fs.readFileSync(
+      path.resolve("app/admin/newsletter/admin-view.tsx"),
+      "utf8"
+    );
+    const affiliatesViewSrc = fs.readFileSync(
+      path.resolve("app/admin/afiliados/admin-view.tsx"),
+      "utf8"
+    );
+    const keysViewSrc = fs.readFileSync(
+      path.resolve("app/admin/chaves-ia/admin-view.tsx"),
+      "utf8"
+    );
+    const logsViewSrc = fs.readFileSync(
+      path.resolve("app/admin/logs/admin-view.tsx"),
+      "utf8"
+    );
+    assert(
+      newsletterViewSrc.includes("toggleError") &&
+        newsletterViewSrc.includes('role="alert"') &&
+        affiliatesViewSrc.includes("modalError") &&
+        affiliatesViewSrc.includes('role="alert"') &&
+        keysViewSrc.includes("addModalError") &&
+        keysViewSrc.includes('role="alert"') &&
+        logsViewSrc.includes("purgeErrorMessage") &&
+        logsViewSrc.includes('role="alert"'),
+      "10.8: Modais admin de Newsletter, Afiliados, Chaves IA e Logs exibem erros inline visíveis (role=alert)"
+    );
   } finally {
     envRef.NODE_ENV = origNodeEnv;
     if (origUrlPublic !== undefined) envRef.NEXT_PUBLIC_SUPABASE_URL = origUrlPublic;
@@ -797,6 +856,8 @@ async function runTests() {
     else delete envRef.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     if (origService !== undefined) envRef.SUPABASE_SERVICE_ROLE_KEY = origService;
     else delete envRef.SUPABASE_SERVICE_ROLE_KEY;
+    if (origSecret !== undefined) envRef.SUPABASE_SECRET_KEY = origSecret;
+    else delete envRef.SUPABASE_SECRET_KEY;
   }
 
   console.log(`\n🎉 AUDITORIA DE NEWSLETTER CONCLUÍDA: ${passed}/${total} TESTES PASSARAM!`);

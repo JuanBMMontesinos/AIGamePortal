@@ -74,6 +74,7 @@ export function AdminAffiliatesView({
   const [modalMode, setModalMode] = useState<"create" | "edit" | null>(null);
   const [formState, setFormState] = useState<ProductFormState>(EMPTY_FORM);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const notify = (msg: string) => {
@@ -156,6 +157,7 @@ export function AdminAffiliatesView({
 
   const openCreateModal = () => {
     setFormState(EMPTY_FORM);
+    setModalError(null);
     setModalMode("create");
   };
 
@@ -172,23 +174,27 @@ export function AdminAffiliatesView({
       image_url: product.image_url || "",
       is_active: product.is_active,
     });
+    setModalError(null);
     setModalMode("edit");
   };
 
   const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
+    setModalError(null);
 
     if (formState.store_name === "Amazon Brasil") {
       if (isAmazonSearchUrl(formState.affiliate_url)) {
-        notify(
-          "Erro: Links de busca (/s?k=...) são proibidos. Informe o ASIN (10 caracteres) ou URL /dp/<ASIN>."
-        );
+        const msg =
+          "Erro: Links de busca (/s?k=...) são proibidos. Informe o ASIN (10 caracteres) ou URL /dp/<ASIN>.";
+        setModalError(msg);
+        notify(msg);
         return;
       }
       if (!normalizeAmazonProductUrl(formState.affiliate_url, AMAZON_DEFAULT_TAG)) {
-        notify(
-          "Erro: Informe um ASIN válido da Amazon Brasil (ex: B0FPGF9J2J) ou URL direta /dp/<ASIN>."
-        );
+        const msg =
+          "Erro: Informe um ASIN válido da Amazon Brasil (ex: B0FPGF9J2J) ou URL direta /dp/<ASIN>.";
+        setModalError(msg);
+        notify(msg);
         return;
       }
     }
@@ -218,6 +224,7 @@ export function AdminAffiliatesView({
       });
 
       if (res.ok) {
+        setModalError(null);
         setModalMode(null);
         setFormState(EMPTY_FORM);
         notify(
@@ -228,10 +235,14 @@ export function AdminAffiliatesView({
         refreshData();
       } else {
         const err = await res.json().catch(() => ({}));
-        notify(`Erro: ${err.error || "Não foi possível salvar."}`);
+        const errMsg = `Erro: ${err?.error || `HTTP ${res.status} — não foi possível salvar.`}`;
+        setModalError(errMsg);
+        notify(errMsg);
       }
     } catch {
-      notify("Falha de comunicação com o servidor.");
+      const netMsg = "Falha de comunicação com o servidor.";
+      setModalError(netMsg);
+      notify(netMsg);
     } finally {
       setSubmitting(false);
     }
@@ -647,7 +658,10 @@ export function AdminAffiliatesView({
                     : "Cadastrar Produto Curado"}
                 </h3>
                 <button
-                  onClick={() => setModalMode(null)}
+                  onClick={() => {
+                    setModalError(null);
+                    setModalMode(null);
+                  }}
                   className="text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
                 >
                   ✕
@@ -812,10 +826,23 @@ export function AdminAffiliatesView({
                   </label>
                 </div>
 
+                {modalError && (
+                  <div
+                    role="alert"
+                    className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-700 dark:text-red-300 text-xs flex items-start gap-2"
+                  >
+                    <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+                    <span>{modalError}</span>
+                  </div>
+                )}
+
                 <div className="pt-3 flex items-center justify-end gap-2.5 border-t border-zinc-200 dark:border-zinc-800">
                   <button
                     type="button"
-                    onClick={() => setModalMode(null)}
+                    onClick={() => {
+                      setModalError(null);
+                      setModalMode(null);
+                    }}
                     className="px-4 py-2 rounded-xl text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
                   >
                     Cancelar

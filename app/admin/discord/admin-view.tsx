@@ -426,6 +426,29 @@ export function AdminDiscordView({
           </div>
         </header>
 
+        {/* Diagnóstico de Infraestrutura Supabase (service_role / RLS) */}
+        {(kpis.serverConfigError || kpis.isServiceRoleConfigured === false) && (
+          <div
+            role="alert"
+            className="p-4 rounded-2xl bg-red-500/10 border border-red-500/40 text-red-700 dark:text-red-300 text-xs sm:text-sm flex items-start gap-3"
+          >
+            <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="font-bold">
+                Falha de Conexão Administrativa com o Supabase (discord_settings)
+              </p>
+              <p className="text-xs opacity-90">
+                {kpis.serverConfigError ||
+                  "SUPABASE_SERVICE_ROLE_KEY não configurada no servidor (RLS exige service_role)."}
+              </p>
+              <p className="text-[11px] opacity-80">
+                Verifique <code className="font-mono font-bold">SUPABASE_SERVICE_ROLE_KEY</code> no ambiente{" "}
+                <strong>Production</strong> da Vercel e faça um <strong>Redeploy</strong>.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Banner de Feedback */}
         {feedback && (
           <div

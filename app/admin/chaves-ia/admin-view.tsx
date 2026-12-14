@@ -53,6 +53,7 @@ export function AdminGeminiKeysView({
   const [newApiKey, setNewApiKey] = useState("");
   const [newPriority, setNewPriority] = useState(1);
   const [submittingAdd, setSubmittingAdd] = useState(false);
+  const [addModalError, setAddModalError] = useState<string | null>(null);
 
   // Feedback e testes
   const [actionFeedback, setActionFeedback] = useState<{
@@ -96,8 +97,12 @@ export function AdminGeminiKeysView({
   // Cadastrar nova chave
   const handleAddKey = async (e: React.FormEvent) => {
     e.preventDefault();
+    setAddModalError(null);
+
     if (!newLabel.trim() || !newApiKey.trim()) {
-      notify("Preencha todos os campos obrigatórios.", "error");
+      const msg = "Preencha todos os campos obrigatórios.";
+      setAddModalError(msg);
+      notify(msg, "error");
       return;
     }
 
@@ -113,20 +118,25 @@ export function AdminGeminiKeysView({
         }),
       });
 
-      const data = await res.json();
-      if (res.ok && data.success) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
         notify(data.message || "Chave cadastrada com sucesso no Supabase!", "success");
         setNewLabel("");
         setNewApiKey("");
         setNewPriority(1);
+        setAddModalError(null);
         setShowAddModal(false);
         setKeys(data.keys);
         setKpis(data.kpis);
       } else {
-        notify(data.error || "Erro ao cadastrar chave.", "error");
+        const errMsg = data?.error || `Erro HTTP ${res.status} ao cadastrar chave.`;
+        setAddModalError(errMsg);
+        notify(errMsg, "error");
       }
     } catch {
-      notify("Erro de rede ao cadastrar chave.", "error");
+      const netMsg = "Erro de rede ao cadastrar chave.";
+      setAddModalError(netMsg);
+      notify(netMsg, "error");
     } finally {
       setSubmittingAdd(false);
     }
@@ -428,7 +438,10 @@ export function AdminGeminiKeysView({
             </button>
 
             <button
-              onClick={() => setShowAddModal(true)}
+              onClick={() => {
+                setAddModalError(null);
+                setShowAddModal(true);
+              }}
               className="px-4 py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-brand-purple to-indigo-600 hover:from-brand-purple/90 hover:to-indigo-500 text-white shadow-lg shadow-brand-purple/25 transition-all flex items-center gap-2 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
@@ -522,7 +535,10 @@ export function AdminGeminiKeysView({
               </div>
             </div>
             <button
-              onClick={() => setShowAddModal(true)}
+              onClick={() => {
+                setAddModalError(null);
+                setShowAddModal(true);
+              }}
               className="px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shrink-0 cursor-pointer"
             >
               Cadastrar no Banco
@@ -581,7 +597,10 @@ export function AdminGeminiKeysView({
               Nenhuma chave corresponde aos filtros atuais. Cadastre uma nova chave no Supabase para iniciar o pool.
             </p>
             <button
-              onClick={() => setShowAddModal(true)}
+              onClick={() => {
+                setAddModalError(null);
+                setShowAddModal(true);
+              }}
               className="mt-2 px-4 py-2 rounded-xl text-xs font-bold bg-brand-purple text-white hover:bg-brand-purple/90 transition-all cursor-pointer"
             >
               Adicionar Chave Agora
@@ -755,7 +774,10 @@ export function AdminGeminiKeysView({
                   </p>
                 </div>
                 <button
-                  onClick={() => setShowAddModal(false)}
+                  onClick={() => {
+                    setAddModalError(null);
+                    setShowAddModal(false);
+                  }}
                   className="p-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
                 >
                   <X className="w-4 h-4" />
@@ -817,10 +839,23 @@ export function AdminGeminiKeysView({
                   </select>
                 </div>
 
+                {addModalError && (
+                  <div
+                    role="alert"
+                    className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-700 dark:text-red-300 text-xs flex items-start gap-2"
+                  >
+                    <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+                    <span>{addModalError}</span>
+                  </div>
+                )}
+
                 <div className="flex items-center justify-end gap-2.5 pt-3">
                   <button
                     type="button"
-                    onClick={() => setShowAddModal(false)}
+                    onClick={() => {
+                      setAddModalError(null);
+                      setShowAddModal(false);
+                    }}
                     className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
                   >
                     Cancelar

@@ -10,7 +10,7 @@ function getSupabaseAnonKey(): string {
 }
 
 function getServiceRoleKey(): string {
-  return (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  return (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || "").trim();
 }
 
 function isValidSupabaseUrl(url: string): boolean {
@@ -18,7 +18,12 @@ function isValidSupabaseUrl(url: string): boolean {
 }
 
 function isValidServiceRoleKey(key: string): boolean {
-  return Boolean(key && !key.includes("your-service-role") && key.length > 20);
+  return Boolean(
+    key &&
+      !key.includes("your-service-role") &&
+      !key.includes("your-secret-key") &&
+      key.length > 20
+  );
 }
 
 /**

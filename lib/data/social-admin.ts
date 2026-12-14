@@ -8,7 +8,7 @@
  * Garante segurança com padrão desabilitado para o X e telemetria de disparos.
  */
 
-import { createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient, hasSupabaseAdminConfig } from "@/lib/supabase/server";
 import { SocialSettings } from "@/types/database";
 
 export type TelegramChatIdSource = "TELEGRAM_CHAT_ID" | "TELEGRAM_CHANNEL_ID" | "none";
@@ -39,6 +39,8 @@ export interface SocialAdminKPIs {
   lastTelegramDispatchedAt: string | null;
   lastTelegramDispatchStatus: string;
   lastTelegramDispatchLog: string | null;
+  isServiceRoleConfigured?: boolean;
+  serverConfigError?: string | null;
 }
 
 export const DEFAULT_SOCIAL_SETTINGS: SocialSettings = {
@@ -212,6 +214,19 @@ export async function getSocialKPIsAdmin(): Promise<SocialAdminKPIs> {
   );
 
   const telegram = resolveTelegramCredentials();
+  const hasUrl = hasConfiguredSupabaseUrl();
+  const serviceRoleOk = hasUrl ? hasSupabaseAdminConfig() : true;
+  const reason = settings.telegram_disabled_reason || "";
+  const isDbFailureReason =
+    reason.startsWith("SUPABASE_SERVICE_ROLE_KEY ausente") ||
+    reason.startsWith("Erro ao consultar social_settings") ||
+    reason.startsWith("Exceção ao carregar social_settings");
+
+  const serverConfigError = !serviceRoleOk
+    ? "SUPABASE_SERVICE_ROLE_KEY ausente no servidor — configurações de redes sociais bloqueadas por segurança (RLS)."
+    : isDbFailureReason
+    ? reason
+    : null;
 
   return {
     isTwitterEnabled: settings.is_twitter_enabled,
@@ -231,6 +246,8 @@ export async function getSocialKPIsAdmin(): Promise<SocialAdminKPIs> {
     lastTelegramDispatchedAt: settings.last_telegram_dispatched_at,
     lastTelegramDispatchStatus: settings.last_telegram_dispatch_status,
     lastTelegramDispatchLog: settings.last_telegram_dispatch_log,
+    isServiceRoleConfigured: serviceRoleOk,
+    serverConfigError,
   };
 }
 

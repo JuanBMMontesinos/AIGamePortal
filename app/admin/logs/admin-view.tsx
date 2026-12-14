@@ -70,6 +70,7 @@ export function AdminLogsView({
   const [showPurgeModal, setShowPurgeModal] = useState(false);
   const [purging, setPurging] = useState(false);
   const [purgeSuccessMessage, setPurgeSuccessMessage] = useState<string | null>(null);
+  const [purgeErrorMessage, setPurgeErrorMessage] = useState<string | null>(null);
 
   // Estados de cópia e notificação
   const [copiedTrace, setCopiedTrace] = useState(false);
@@ -262,6 +263,7 @@ export function AdminLogsView({
   const handlePurgeLogs = async () => {
     setPurging(true);
     setPurgeSuccessMessage(null);
+    setPurgeErrorMessage(null);
     try {
       const res = await fetch("/api/admin/logs", {
         method: "DELETE",
@@ -269,8 +271,8 @@ export function AdminLogsView({
         body: JSON.stringify({ daysToKeep: 30 }),
       });
 
-      const data = await res.json();
-      if (res.ok && data.success) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
         setPurgeSuccessMessage(
           `Sucesso! ${data.deletedCount} registros de logs anteriores a 30 dias foram expurgados permanentemente.`
         );
@@ -278,10 +280,15 @@ export function AdminLogsView({
         // Recarrega lista
         fetchLogs(1);
       } else {
-        notify(data.error || "Falha ao executar rotina de expurgo.", "error");
+        const errMsg =
+          data?.error || `Falha HTTP ${res.status} ao executar rotina de expurgo.`;
+        setPurgeErrorMessage(errMsg);
+        notify(errMsg, "error");
       }
     } catch {
-      notify("Erro de conexão ao executar expurgo de logs.", "error");
+      const netMsg = "Erro de conexão ao executar expurgo de logs.";
+      setPurgeErrorMessage(netMsg);
+      notify(netMsg, "error");
     } finally {
       setPurging(false);
     }
@@ -485,7 +492,11 @@ export function AdminLogsView({
 
             {/* Botão Expurgo de Logs */}
             <button
-              onClick={() => setShowPurgeModal(true)}
+              onClick={() => {
+                setPurgeSuccessMessage(null);
+                setPurgeErrorMessage(null);
+                setShowPurgeModal(true);
+              }}
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-rose-500/50 text-zinc-600 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer shadow-sm dark:shadow-none"
               title="Executar política de retenção (>30 dias)"
             >
@@ -1223,11 +1234,22 @@ export function AdminLogsView({
                 </div>
               )}
 
+              {purgeErrorMessage && (
+                <div
+                  role="alert"
+                  className="p-3.5 rounded-xl bg-red-500/15 border border-red-500/40 text-red-700 dark:text-red-300 text-xs flex items-start gap-2"
+                >
+                  <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+                  <span>{purgeErrorMessage}</span>
+                </div>
+              )}
+
               <div className="flex items-center justify-end gap-3 pt-2">
                 <button
                   onClick={() => {
                     setShowPurgeModal(false);
                     setPurgeSuccessMessage(null);
+                    setPurgeErrorMessage(null);
                   }}
                   disabled={purging}
                   className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"

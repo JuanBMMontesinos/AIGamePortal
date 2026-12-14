@@ -46,6 +46,9 @@ ON CONFLICT (id) DO NOTHING;
 - **Botão com Confirmação Modal**:
   - Ao pausar, solicita o preenchimento do motivo (ex: *"Aguardando validação do domínio no Resend"*).
   - Ao habilitar, exige confirmação explícita do administrador e limpa automaticamente o campo `disabled_reason` (`null`) no banco de dados.
+  - Caso a API retorne erro (`503`, `401`, etc.) ou falha de rede, o erro é exibido **inline dentro do próprio modal** (`role="alert"`) sem entrar em loop silencioso.
+- **Diagnóstico de `SUPABASE_SERVICE_ROLE_KEY`**:
+  - Se `SUPABASE_SERVICE_ROLE_KEY` (ou fallback `SUPABASE_SECRET_KEY`) estiver ausente/inválida no servidor ou houver erro de leitura no Supabase, o painel exibe imediatamente um alerta vermelho no topo identificando a causa real em `serverConfigError` (em vez de mostrar motivo padrão enganoso do Resend).
 
 ### 2.2 Diagnóstico de Conexão com o Resend
 - Verifica automaticamente se a variável `RESEND_API_KEY` está configurada no ambiente e se possui o formato oficial (`re_...`).

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   ShieldCheck,
   Mail,
@@ -35,6 +36,7 @@ export function AdminNewsletterView({
   initialKpis,
   initialSubscribers,
 }: AdminNewsletterViewProps) {
+  const router = useRouter();
   const [settings, setSettings] = useState<NewsletterSettings>(initialSettings);
   const [kpis, setKpis] = useState<NewsletterAdminKPIs>(initialKpis);
   const [subscribers, setSubscribers] = useState<NewsletterSubscriber[]>(initialSubscribers);
@@ -50,6 +52,7 @@ export function AdminNewsletterView({
     settings.disabled_reason || "Aguardando configuração e homologação do serviço Resend"
   );
   const [togglingStatus, setTogglingStatus] = useState(false);
+  const [toggleError, setToggleError] = useState<string | null>(null);
 
   // Teste de disparo
   const [testEmail, setTestEmail] = useState("");
@@ -84,6 +87,7 @@ export function AdminNewsletterView({
   const handleToggleGlobalNewsletter = async () => {
     const nextStatus = !settings.is_enabled;
     setTogglingStatus(true);
+    setToggleError(null);
 
     try {
       const res = await fetch("/api/admin/newsletter", {
@@ -95,26 +99,43 @@ export function AdminNewsletterView({
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
 
-      if (res.ok && data.success) {
+      if (res.status === 401) {
+        const msg =
+          "Sessão administrativa expirada. Recarregue a página para autenticar novamente.";
+        setToggleError(msg);
+        notify(msg);
+        return;
+      }
+
+      if (res.ok && data?.success && data?.settings) {
         setSettings(data.settings);
         setKpis((prev) => ({
           ...prev,
           isEnabled: nextStatus,
           disabledReason: nextStatus ? null : toggleReason,
+          serverConfigError: null,
         }));
+        setToggleError(null);
         setShowToggleModal(false);
         notify(
           nextStatus
             ? "✅ Disparo semanal HABILITADO com sucesso!"
             : "🛑 Disparo semanal DESABILITADO. Nenhum e-mail será enviado."
         );
+        router.refresh();
       } else {
-        notify(data.error || "Erro ao atualizar status de envio.");
+        const errMsg =
+          data?.error || `Erro HTTP ${res.status} ao atualizar status de envio.`;
+        setToggleError(errMsg);
+        notify(errMsg);
       }
     } catch {
-      notify("Falha de rede ao atualizar status.");
+      const netErr =
+        "Falha de rede ao atualizar status. Verifique sua conexão e tente novamente.";
+      setToggleError(netErr);
+      notify(netErr);
     } finally {
       setTogglingStatus(false);
     }
@@ -139,16 +160,21 @@ export function AdminNewsletterView({
         }),
       });
 
+      const data = await res.json().catch(() => null);
+
       if (!res.ok) {
         setSubscribers((prev) =>
           prev.map((s) => (s.id === id ? { ...s, is_active: currentStatus } : s))
         );
-        notify("Falha ao alterar status do assinante.");
+        notify(data?.error || "Falha ao alterar status do assinante.");
       } else {
         notify(`Assinante ${nextStatus ? "ativado" : "desativado"}.`);
         refreshData();
       }
     } catch {
+      setSubscribers((prev) =>
+        prev.map((s) => (s.id === id ? { ...s, is_active: currentStatus } : s))
+      );
       notify("Erro de conexão ao alterar assinante.");
     }
   };
@@ -162,12 +188,14 @@ export function AdminNewsletterView({
         method: "DELETE",
       });
 
+      const data = await res.json().catch(() => null);
+
       if (res.ok) {
         setSubscribers((prev) => prev.filter((s) => s.id !== id));
         notify(`Assinante "${email}" excluído.`);
         refreshData();
       } else {
-        notify("Falha ao excluir assinante.");
+        notify(data?.error || "Falha ao excluir assinante.");
       }
     } catch {
       notify("Erro de rede ao excluir.");
@@ -189,13 +217,13 @@ export function AdminNewsletterView({
         body: JSON.stringify({ email: testEmail }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
 
-      if (res.ok && data.success) {
+      if (res.ok && data?.success) {
         setTestResult(data.message);
         notify(data.message);
       } else {
-        setTestResult(`Erro: ${data.error || "Falha no envio de teste."}`);
+        setTestResult(`Erro: ${data?.error || `Falha HTTP ${res.status} no envio de teste.`}`);
       }
     } catch {
       setTestResult("Erro de conexão com o servidor.");
@@ -260,6 +288,30 @@ export function AdminNewsletterView({
           </div>
         )}
 
+        {/* Diagnóstico de Infraestrutura Supabase (service_role / RLS) */}
+        {(kpis.serverConfigError || kpis.isServiceRoleConfigured === false) && (
+          <div
+            role="alert"
+            className="p-4 rounded-2xl bg-red-500/10 border border-red-500/40 text-red-700 dark:text-red-300 text-xs sm:text-sm flex items-start gap-3"
+          >
+            <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="font-bold">
+                Falha de Conexão Administrativa com o Supabase (Leitura/Escrita Bloqueada)
+              </p>
+              <p className="text-xs opacity-90">
+                {kpis.serverConfigError ||
+                  "SUPABASE_SERVICE_ROLE_KEY não configurada ou inválida no servidor (RLS exige service_role)."}
+              </p>
+              <p className="text-[11px] opacity-80">
+                Verifique se <code className="font-mono font-bold">SUPABASE_SERVICE_ROLE_KEY</code>{" "}
+                está configurada no ambiente <strong>Production</strong> da Vercel e execute um{" "}
+                <strong>Redeploy</strong>. Os números exibidos abaixo refletem estado de fallback e não representam o banco real.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* 2. BANNER MESTRE: CONTROLE DE HABILITAÇÃO / DESABILITAÇÃO */}
         <section
           className={`p-6 sm:p-8 rounded-3xl border transition-all relative overflow-hidden ${
@@ -314,7 +366,10 @@ export function AdminNewsletterView({
 
             <div className="flex flex-col sm:flex-row items-center gap-3 shrink-0 w-full lg:w-auto">
               <button
-                onClick={() => setShowToggleModal(true)}
+                onClick={() => {
+                  setToggleError(null);
+                  setShowToggleModal(true);
+                }}
                 className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl font-black text-sm text-white transition-all shadow-xl cursor-pointer ${
                   settings.is_enabled
                     ? "bg-red-600 hover:bg-red-500 shadow-red-600/20 dark:shadow-red-900/30"
@@ -669,10 +724,23 @@ export function AdminNewsletterView({
               </div>
             )}
 
+            {toggleError && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-700 dark:text-red-300 text-xs flex items-start gap-2"
+              >
+                <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+                <span>{toggleError}</span>
+              </div>
+            )}
+
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => setShowToggleModal(false)}
+                onClick={() => {
+                  setToggleError(null);
+                  setShowToggleModal(false);
+                }}
                 className="px-4 py-2 rounded-xl text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
               >
                 Cancelar

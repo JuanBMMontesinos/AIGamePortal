@@ -23,6 +23,7 @@ import {
   Calendar,
   Layers,
   CheckCircle2,
+  AlertTriangle,
   X,
 } from "lucide-react";
 import { AdminNav } from "@/components/admin/admin-nav";
@@ -232,6 +233,24 @@ Painel de Telemetria: ${publicSiteUrl}/admin/metricas
             <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/30 shrink-0">
               Demo Local
             </span>
+          </div>
+        )}
+
+        {/* Diagnóstico quando Supabase está conectado sem SUPABASE_SERVICE_ROLE_KEY */}
+        {summary.serviceRoleMissing && (
+          <div
+            role="alert"
+            className="p-4 rounded-2xl bg-red-500/10 border border-red-500/40 text-red-700 dark:text-red-300 text-xs sm:text-sm flex items-start gap-3"
+          >
+            <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="font-bold">
+                SUPABASE_SERVICE_ROLE_KEY ausente no servidor (Leitura B2B Parcial)
+              </p>
+              <p className="text-xs opacity-90">
+                Cliques de afiliados (<code className="font-mono">affiliate_clicks</code>), assinantes da newsletter (<code className="font-mono">newsletter_subscribers</code>) e contagem de visualizações (<code className="font-mono">views_count</code>) exigem <code className="font-mono font-bold">SUPABASE_SERVICE_ROLE_KEY</code> no ambiente <strong>Production</strong> da Vercel com Redeploy após salvar.
+              </p>
+            </div>
           </div>
         )}
 

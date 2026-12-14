@@ -1,5 +1,6 @@
 import {
   createAdminClient,
+  hasSupabaseAdminConfig,
   hasSupabaseUrlConfig,
 } from "@/lib/supabase/server";
 import { NewsletterSettings, NewsletterSubscriber } from "@/types/database";
@@ -39,6 +40,8 @@ export interface NewsletterAdminKPIs {
   lastDispatchedAt: string | null;
   lastDispatchStatus: string;
   lastDispatchLog: string | null;
+  isServiceRoleConfigured: boolean;
+  serverConfigError: string | null;
 }
 
 export const DEFAULT_NEWSLETTER_SETTINGS: NewsletterSettings = {
@@ -55,17 +58,25 @@ export const DEFAULT_NEWSLETTER_SETTINGS: NewsletterSettings = {
   updated_at: new Date().toISOString(),
 };
 
-/**
- * Carrega as configurações globais da Newsletter (sempre garantindo is_enabled: false caso não haja registro)
- */
-export async function getNewsletterSettingsAdmin(): Promise<NewsletterSettings> {
+async function getNewsletterSettingsWithDiagnostic(): Promise<{
+  settings: NewsletterSettings;
+  serverConfigError: string | null;
+}> {
   if (shouldUseOfflineMock()) {
-    return { ...DEFAULT_NEWSLETTER_SETTINGS };
+    return { settings: { ...DEFAULT_NEWSLETTER_SETTINGS }, serverConfigError: null };
   }
 
   try {
     const supabase = getStrictAdminClient("getNewsletterSettingsAdmin");
-    if (!supabase) return { ...DEFAULT_NEWSLETTER_SETTINGS };
+    if (!supabase) {
+      return {
+        settings: {
+          ...DEFAULT_NEWSLETTER_SETTINGS,
+          disabled_reason: SERVICE_ROLE_MISSING_ERROR,
+        },
+        serverConfigError: SERVICE_ROLE_MISSING_ERROR,
+      };
+    }
 
     const { data, error } = await supabase
       .from("newsletter_settings")
@@ -73,15 +84,40 @@ export async function getNewsletterSettingsAdmin(): Promise<NewsletterSettings> 
       .eq("id", "default")
       .maybeSingle();
 
-    if (error || !data) {
-      return { ...DEFAULT_NEWSLETTER_SETTINGS };
+    if (error) {
+      console.error("[Newsletter Admin] Erro ao carregar newsletter_settings:", error);
+      return {
+        settings: {
+          ...DEFAULT_NEWSLETTER_SETTINGS,
+          disabled_reason: `Erro ao consultar newsletter_settings: ${error.message}`,
+        },
+        serverConfigError: `Falha ao consultar newsletter_settings no Supabase: ${error.message}`,
+      };
     }
 
-    return data as NewsletterSettings;
-  } catch (err) {
+    if (!data) {
+      return { settings: { ...DEFAULT_NEWSLETTER_SETTINGS }, serverConfigError: null };
+    }
+
+    return { settings: data as NewsletterSettings, serverConfigError: null };
+  } catch (err: any) {
     console.warn("[Newsletter Admin] Falha ao carregar settings do banco, usando default:", err);
-    return { ...DEFAULT_NEWSLETTER_SETTINGS };
+    return {
+      settings: {
+        ...DEFAULT_NEWSLETTER_SETTINGS,
+        disabled_reason: `Falha ao conectar ao Supabase: ${err?.message || "erro inesperado"}`,
+      },
+      serverConfigError: `Exceção ao carregar newsletter_settings: ${err?.message || "erro inesperado"}`,
+    };
   }
+}
+
+/**
+ * Carrega as configurações globais da Newsletter (sempre garantindo is_enabled: false caso não haja registro)
+ */
+export async function getNewsletterSettingsAdmin(): Promise<NewsletterSettings> {
+  const { settings } = await getNewsletterSettingsWithDiagnostic();
+  return settings;
 }
 
 /**
@@ -134,7 +170,9 @@ export async function updateNewsletterSettingsAdmin(
  * Calcula os KPIs do módulo de Newsletter
  */
 export async function getNewsletterKPIsAdmin(): Promise<NewsletterAdminKPIs> {
-  const settings = await getNewsletterSettingsAdmin();
+  const { settings, serverConfigError: settingsError } =
+    await getNewsletterSettingsWithDiagnostic();
+  const serviceRoleOk = hasSupabaseAdminConfig();
 
   const resendApiKey = process.env.RESEND_API_KEY || "";
   const isResendConfigured = Boolean(
@@ -165,6 +203,8 @@ export async function getNewsletterKPIsAdmin(): Promise<NewsletterAdminKPIs> {
       lastDispatchedAt: settings.last_dispatched_at,
       lastDispatchStatus: settings.last_dispatch_status,
       lastDispatchLog: settings.last_dispatch_log,
+      isServiceRoleConfigured: serviceRoleOk,
+      serverConfigError: null,
     };
   }
 
@@ -185,15 +225,17 @@ export async function getNewsletterKPIsAdmin(): Promise<NewsletterAdminKPIs> {
         lastDispatchedAt: settings.last_dispatched_at,
         lastDispatchStatus: settings.last_dispatch_status,
         lastDispatchLog: settings.last_dispatch_log,
+        isServiceRoleConfigured: false,
+        serverConfigError: settingsError || SERVICE_ROLE_MISSING_ERROR,
       };
     }
 
     // Consulta contagens separando Ativos (confirmados), Pendentes (aguardando Double Opt-In) e Descadastrados (opt-out)
     const [
-      { count: activeCount },
-      { count: pendingCount },
-      { count: inactiveCount },
-      { count: totalCount },
+      { count: activeCount, error: activeError },
+      { count: pendingCount, error: pendingError },
+      { count: inactiveCount, error: inactiveError },
+      { count: totalCount, error: totalError },
     ] = await Promise.all([
       supabase
         .from("newsletter_subscribers")
@@ -214,6 +256,11 @@ export async function getNewsletterKPIsAdmin(): Promise<NewsletterAdminKPIs> {
         .select("*", { count: "exact", head: true }),
     ]);
 
+    const firstQueryError = activeError || pendingError || inactiveError || totalError;
+    if (firstQueryError) {
+      console.error("[Newsletter Admin] Erro ao contar assinantes:", firstQueryError);
+    }
+
     const active = activeCount || 0;
     const pending = pendingCount || 0;
     const inactive = inactiveCount || 0;
@@ -223,6 +270,12 @@ export async function getNewsletterKPIsAdmin(): Promise<NewsletterAdminKPIs> {
       confirmedAndOptedOut > 0
         ? Number(((inactive / confirmedAndOptedOut) * 100).toFixed(2))
         : 0;
+
+    const serverConfigError =
+      settingsError ||
+      (firstQueryError
+        ? `Falha ao consultar newsletter_subscribers: ${firstQueryError.message}`
+        : null);
 
     return {
       isEnabled: settings.is_enabled,
@@ -238,8 +291,10 @@ export async function getNewsletterKPIsAdmin(): Promise<NewsletterAdminKPIs> {
       lastDispatchedAt: settings.last_dispatched_at,
       lastDispatchStatus: settings.last_dispatch_status,
       lastDispatchLog: settings.last_dispatch_log,
+      isServiceRoleConfigured: serviceRoleOk,
+      serverConfigError,
     };
-  } catch (err) {
+  } catch (err: any) {
     console.warn("[Newsletter Admin] Erro ao buscar contagens:", err);
     return {
       isEnabled: settings.is_enabled,
@@ -255,6 +310,9 @@ export async function getNewsletterKPIsAdmin(): Promise<NewsletterAdminKPIs> {
       lastDispatchedAt: settings.last_dispatched_at,
       lastDispatchStatus: settings.last_dispatch_status,
       lastDispatchLog: settings.last_dispatch_log,
+      isServiceRoleConfigured: serviceRoleOk,
+      serverConfigError:
+        settingsError || `Exceção ao consultar newsletter_subscribers: ${err?.message || "erro inesperado"}`,
     };
   }
 }

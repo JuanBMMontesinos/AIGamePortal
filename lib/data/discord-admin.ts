@@ -9,7 +9,11 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createServerClient, createAdminClient } from "@/lib/supabase/server";
+import {
+  createServerClient,
+  createAdminClient,
+  hasSupabaseAdminConfig,
+} from "@/lib/supabase/server";
 import { DiscordSettings, FreeGameHistory } from "@/types/database";
 
 export type DiscordWebhookSource = "database" | "env" | "none";
@@ -34,6 +38,8 @@ export interface DiscordAdminKPIs {
   lastNewsDispatchedAt: string | null;
   lastNewsDispatchStatus: string;
   lastNewsDispatchLog: string | null;
+  isServiceRoleConfigured?: boolean;
+  serverConfigError?: string | null;
 }
 
 export const DEFAULT_DISCORD_SETTINGS: DiscordSettings = {
@@ -142,20 +148,20 @@ export function maskDiscordWebhookUrl(url?: string | null): string | null {
   return trimmed;
 }
 
-/**
- * Carrega as configurações globais do Discord (sempre garantindo false caso não haja registro).
- * Exige service_role por conta das políticas RLS de discord_settings.
- */
-export async function getDiscordSettingsAdmin(): Promise<DiscordSettings> {
+async function getDiscordSettingsWithDiagnostic(): Promise<{
+  settings: DiscordSettings;
+  serverConfigError: string | null;
+}> {
   try {
     const supabase = createAdminClient();
     if (!supabase) {
       if (hasConfiguredSupabaseUrl()) {
-        console.warn(
-          "[Discord Admin] SUPABASE_SERVICE_ROLE_KEY ausente; usando configuração padrão desabilitada (fail-closed)."
-        );
+        const msg =
+          "SUPABASE_SERVICE_ROLE_KEY não configurada no servidor — configurações do Discord em modo somente fallback (RLS exige service_role).";
+        console.warn(`[Discord Admin] ${msg}`);
+        return { settings: { ...DEFAULT_DISCORD_SETTINGS }, serverConfigError: msg };
       }
-      return { ...DEFAULT_DISCORD_SETTINGS };
+      return { settings: { ...DEFAULT_DISCORD_SETTINGS }, serverConfigError: null };
     }
 
     const { data, error } = await supabase
@@ -164,18 +170,35 @@ export async function getDiscordSettingsAdmin(): Promise<DiscordSettings> {
       .eq("id", "default")
       .maybeSingle();
 
-    if (error || !data) {
-      if (error) {
-        console.warn("[Discord Admin] Erro ao carregar discord_settings:", error.message);
-      }
-      return { ...DEFAULT_DISCORD_SETTINGS };
+    if (error) {
+      console.warn("[Discord Admin] Erro ao carregar discord_settings:", error.message);
+      return {
+        settings: { ...DEFAULT_DISCORD_SETTINGS },
+        serverConfigError: `Falha ao consultar discord_settings no Supabase: ${error.message}`,
+      };
     }
 
-    return data as DiscordSettings;
-  } catch (err) {
+    if (!data) {
+      return { settings: { ...DEFAULT_DISCORD_SETTINGS }, serverConfigError: null };
+    }
+
+    return { settings: data as DiscordSettings, serverConfigError: null };
+  } catch (err: any) {
     console.warn("[Discord Admin] Falha ao carregar configurações do banco, usando default:", err);
-    return { ...DEFAULT_DISCORD_SETTINGS };
+    return {
+      settings: { ...DEFAULT_DISCORD_SETTINGS },
+      serverConfigError: `Exceção ao carregar discord_settings: ${err?.message || "erro inesperado"}`,
+    };
   }
+}
+
+/**
+ * Carrega as configurações globais do Discord (sempre garantindo false caso não haja registro).
+ * Exige service_role por conta das políticas RLS de discord_settings.
+ */
+export async function getDiscordSettingsAdmin(): Promise<DiscordSettings> {
+  const { settings } = await getDiscordSettingsWithDiagnostic();
+  return settings;
 }
 
 /**
@@ -279,7 +302,10 @@ export async function recordDiscordNewsDispatchTelemetry(
  * Consolida métricas, status de webhooks e indicadores de saúde para o dashboard
  */
 export async function getDiscordKPIsAdmin(): Promise<DiscordAdminKPIs> {
-  const settings = await getDiscordSettingsAdmin();
+  const { settings, serverConfigError: settingsError } =
+    await getDiscordSettingsWithDiagnostic();
+  const hasUrl = hasConfiguredSupabaseUrl();
+  const serviceRoleOk = hasUrl ? hasSupabaseAdminConfig() : true;
 
   // Precedência Opção A: Override no banco (discord_settings) tem prioridade sobre .env
   const dealsResolution = resolveDiscordWebhookWithSource(
@@ -333,6 +359,12 @@ export async function getDiscordKPIsAdmin(): Promise<DiscordAdminKPIs> {
     lastNewsDispatchedAt: settings.last_news_dispatched_at,
     lastNewsDispatchStatus: settings.last_news_dispatch_status,
     lastNewsDispatchLog: settings.last_news_dispatch_log,
+    isServiceRoleConfigured: serviceRoleOk,
+    serverConfigError:
+      settingsError ||
+      (hasUrl && !serviceRoleOk
+        ? "SUPABASE_SERVICE_ROLE_KEY não configurada no servidor — configurações do Discord em modo somente fallback (RLS exige service_role)."
+        : null),
   };
 }
 

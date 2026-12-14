@@ -11,7 +11,7 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 | `NEXT_PUBLIC_SUPABASE_URL` | Público (Browser & Server) | Sim | URL raiz da API REST/GraphQL do seu projeto no Supabase. | `https://sfqleufmlacmuilanpni.supabase.co` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY`| Público (Browser & Server) | Sim | Chave de API pública com permissões restritas controladas por Row Level Security (RLS). | `eyJhbGciOiJIUzI1NiIsIn...` |
 | `SUPABASE_URL` | Privado (GitHub Actions / Script) | Sim | URL do Supabase para execução do script `sync:news`. | `https://sfqleufmlacmuilanpni.supabase.co` |
-| `SUPABASE_SERVICE_ROLE_KEY` | **Privado** (GitHub Actions / Script) | Sim | Chave de serviço com permissão administrativa para inserção de posts e fontes (ignora RLS). | `eyJhbGciOiJIUzI1NiIsIn...` |
+| `SUPABASE_SERVICE_ROLE_KEY` | **Privado** (Vercel / Servidor & GitHub Actions) | Sim | Chave de serviço com permissão administrativa para rotas server-side (`/admin/*`, `/api/newsletter/*`, `/api/out/*`, `/api/posts/*/view`) e crons (ignora RLS; aceita `SUPABASE_SECRET_KEY` como fallback secundário). | `eyJhbGciOiJIUzI1NiIsIn...` |
 | `GEMINI_API_KEYS` | **Privado** (GitHub Actions / Vercel / Script) | Sim (Recomendado) | Lista de chaves de API do Google AI Studio separadas por vírgula para balanceamento Round-Robin e failover automático de cota (HTTP 429). | `AIzaSyA...,AIzaSyB...,AIzaSyC...` |
 | `GEMINI_API_KEY` | **Privado** (GitHub Actions / Script) | Sim (Fallback) | Chave de API única legada do Google AI Studio para geração de embeddings e redação. | `AIzaSyD...` |
 | `REVALIDATE_SECRET` | **Privado** (Servidor & GitHub Actions) | Sim | Token secreto utilizado pelo pipeline e Supabase Webhooks para autenticar requisições de revalidação ao `/api/revalidate` (aceita também `REVALIDATION_SECRET`). | `aigameportal_super_secret_token_2026` |
@@ -59,9 +59,9 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 
 ### 2.2 `NEXT_PUBLIC_SUPABASE_ANON_KEY` & `SUPABASE_SERVICE_ROLE_KEY`
 - **Regra Crítica de Segurança**:
-  - No frontend, deve ser utilizada **estritamente a chave `anon`** (`NEXT_PUBLIC_SUPABASE_ANON_KEY`).
-  - A chave `service_role` (`SUPABASE_SERVICE_ROLE_KEY`) **NUNCA** deve ser exposta com o prefixo `NEXT_PUBLIC_`, pois ela ignora completamente as políticas de RLS e concederia privilégios administrativos a qualquer usuário do navegador.
-  - A chave `service_role` deve residir unicamente nos **Secrets do GitHub Actions** e no `.env.local` para execução do script `sync:news`.
+  - No frontend, deve ser utilizada **estritamente a chave `anon`** (`NEXT_PUBLIC_SUPABASE_ANON_KEY`). **Nunca** coloque o JWT `service_role` dentro de `NEXT_PUBLIC_SUPABASE_ANON_KEY` (mesmo que o painel da Vercel exiba o alerta padrão para qualquer variável `NEXT_PUBLIC_*_KEY` — após conferir que contém a chave `anon`, basta clicar em *Mark as Safe*).
+  - A chave `service_role` (`SUPABASE_SERVICE_ROLE_KEY`, com fallback opcional `SUPABASE_SECRET_KEY`) **NUNCA** deve ser exposta com o prefixo `NEXT_PUBLIC_`, pois ela ignora completamente as políticas de RLS e concederia privilégios administrativos a qualquer usuário do navegador.
+  - A chave `service_role` deve estar configurada simultaneamente nas **Environment Variables da Vercel (escopo Production e Preview)** — para o funcionamento dos painéis `/admin/*`, APIs de newsletter, tracking de afiliados e views —, nos **Secrets do GitHub Actions** e no `.env.local`.
 
 ---
 

@@ -1,6 +1,7 @@
 import {
   createAdminClient,
   createServerClient,
+  hasSupabaseAdminConfig,
   hasSupabaseUrlConfig,
 } from "@/lib/supabase/server";
 import {
@@ -72,6 +73,7 @@ export interface SponsorshipPackageSlot {
 
 export interface B2BMetricsSummary {
   dataSource: "live" | "demo";
+  serviceRoleMissing?: boolean;
   generatedAt: string;
   cachedUntil: string;
   posts: {
@@ -500,6 +502,7 @@ async function computeB2BMetricsSummary(supabaseOverride?: any): Promise<B2BMetr
 
   const summary: B2BMetricsSummary = {
     dataSource,
+    serviceRoleMissing: dataSource === "live" && !supabaseOverride && !hasSupabaseAdminConfig(),
     generatedAt: new Date(now).toISOString(),
     cachedUntil: new Date(now + METRICS_SUMMARY_TTL_SECONDS * 1000).toISOString(),
     posts: {
