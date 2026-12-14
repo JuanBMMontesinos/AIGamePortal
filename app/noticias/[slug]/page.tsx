@@ -457,7 +457,7 @@ export default async function PostPage({ params }: PostPageProps) {
           <NewsletterBox variant="sidebar" />
 
           {/* 3. Banner Fixo Skyscraper (Doca suavemente no topo durante a rolagem do artigo) */}
-          <div className="sticky top-24 pt-2">
+          <div className="sticky top-28 pt-2">
             <AdBanner format="sidebar-sticky" fallbackProduct={secondaryDealProduct} postId={post.id} />
           </div>
         </aside>
