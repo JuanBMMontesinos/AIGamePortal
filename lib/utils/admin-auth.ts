@@ -1,7 +1,14 @@
 import crypto from "crypto";
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { safeConstantTimeCompare } from "@/lib/utils/security";
+import { rateLimit, createRateLimitResponse } from "@/lib/utils/rate-limit";
+
+export const ADMIN_SECURITY_HEADERS = {
+  "Cache-Control": "private, no-cache, no-store, must-revalidate",
+  Pragma: "no-cache",
+  Expires: "0",
+} as const;
 
 /**
  * Nome padrão do cookie de sessão administrativa
@@ -180,4 +187,52 @@ export async function isServerAdminAuthenticated(request?: NextRequest): Promise
   }
 
   return false;
+}
+
+export interface AdminApiGuardOptions {
+  rateLimit?: {
+    limit: number;
+    windowSeconds: number;
+    prefix: string;
+    errorMessage?: string;
+  };
+  unauthorizedMessage?: string;
+}
+
+/**
+ * Guard centralizado para endpoints /api/admin/* aplicando Rate Limiting por IP,
+ * autenticação estrita (x-admin-key ou cookie assinado HMAC-SHA256) e cabeçalhos no-store.
+ */
+export async function enforceAdminApiGuard(
+  request: NextRequest,
+  options?: AdminApiGuardOptions
+): Promise<NextResponse | null> {
+  if (options?.rateLimit) {
+    const rl = await rateLimit(request, {
+      limit: options.rateLimit.limit,
+      windowSeconds: options.rateLimit.windowSeconds,
+      prefix: options.rateLimit.prefix,
+    });
+
+    if (!rl.success) {
+      const res = createRateLimitResponse(
+        rl,
+        options.rateLimit.errorMessage ||
+          "Muitas requisições ao painel administrativo. Por favor, aguarde."
+      );
+      for (const [key, value] of Object.entries(ADMIN_SECURITY_HEADERS)) {
+        res.headers.set(key, value);
+      }
+      return res;
+    }
+  }
+
+  if (!(await isServerAdminAuthenticated(request))) {
+    return NextResponse.json(
+      { error: options?.unauthorizedMessage || "Acesso não autorizado." },
+      { status: 401, headers: ADMIN_SECURITY_HEADERS }
+    );
+  }
+
+  return null;
 }

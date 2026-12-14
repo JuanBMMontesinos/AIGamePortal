@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isServerAdminAuthenticated } from "@/lib/utils/admin-auth";
+import { ADMIN_SECURITY_HEADERS, enforceAdminApiGuard } from "@/lib/utils/admin-auth";
+import { rateLimit, createRateLimitResponse } from "@/lib/utils/rate-limit";
 import {
   getGeminiKeysAdmin,
   calculateGeminiKeysKPIs,
@@ -16,9 +17,10 @@ import {
  * Consulta lista de chaves cadastradas e KPIs consolidados do pool
  */
 export async function GET(request: NextRequest) {
-  if (!(await isServerAdminAuthenticated(request))) {
-    return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
-  }
+  const guardResponse = await enforceAdminApiGuard(request, {
+    rateLimit: { limit: 60, windowSeconds: 60, prefix: "admin_gemini_keys_read" },
+  });
+  if (guardResponse) return guardResponse;
 
   try {
     const keys = await getGeminiKeysAdmin();
@@ -39,15 +41,32 @@ export async function GET(request: NextRequest) {
  * - Reset geral de cooldowns (action: 'reset_all')
  */
 export async function POST(request: NextRequest) {
-  if (!(await isServerAdminAuthenticated(request))) {
-    return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
-  }
+  const guardResponse = await enforceAdminApiGuard(request, {
+    rateLimit: { limit: 30, windowSeconds: 60, prefix: "admin_gemini_keys_write" },
+  });
+  if (guardResponse) return guardResponse;
 
   try {
     const body = await request.json();
 
-    // Ação: Teste de conectividade (Ping)
+    // Ação: Teste de conectividade (Ping) — limite mais restritivo por acionar a Gemini API externa
     if (body.action === "ping") {
+      const pingRl = await rateLimit(request, {
+        limit: 10,
+        windowSeconds: 60,
+        prefix: "admin_gemini_keys_ping",
+      });
+      if (!pingRl.success) {
+        const res = createRateLimitResponse(
+          pingRl,
+          "Limite de testes de conectividade (ping) excedido (máximo 10 por minuto). Por favor, aguarde."
+        );
+        for (const [k, v] of Object.entries(ADMIN_SECURITY_HEADERS)) {
+          res.headers.set(k, v);
+        }
+        return res;
+      }
+
       const target = body.id || body.api_key;
       if (!target) {
         return NextResponse.json({ error: "Chave ou ID não informado para teste." }, { status: 400 });
@@ -98,9 +117,10 @@ export async function POST(request: NextRequest) {
  * - Atualização de campos (is_active, priority, label)
  */
 export async function PATCH(request: NextRequest) {
-  if (!(await isServerAdminAuthenticated(request))) {
-    return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
-  }
+  const guardResponse = await enforceAdminApiGuard(request, {
+    rateLimit: { limit: 30, windowSeconds: 60, prefix: "admin_gemini_keys_write" },
+  });
+  if (guardResponse) return guardResponse;
 
   try {
     const body = await request.json();
@@ -146,9 +166,10 @@ export async function PATCH(request: NextRequest) {
  * Exclui uma chave permanente do banco de dados
  */
 export async function DELETE(request: NextRequest) {
-  if (!(await isServerAdminAuthenticated(request))) {
-    return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
-  }
+  const guardResponse = await enforceAdminApiGuard(request, {
+    rateLimit: { limit: 30, windowSeconds: 60, prefix: "admin_gemini_keys_write" },
+  });
+  if (guardResponse) return guardResponse;
 
   try {
     const body = await request.json();

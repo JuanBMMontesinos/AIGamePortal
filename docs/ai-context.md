@@ -76,7 +76,7 @@ sequenceDiagram
         else Notícia original e relevante
             n8n->>Gemini: 5. Redige título, TL;DR, markdown, sentimentos e extrai metadata
             n8n->>DB: 6. Grava com chave service_role em public.posts
-            n8n->>Next: 7. Dispara POST /api/revalidate?secret=...&slug=...
+            n8n->>Next: 7. Dispara POST /api/revalidate (x-revalidate-secret) com JSON { slug, categorySlug, hubSlug }
             Next-->>Next: 8. Cache das rotas / e /noticias/:slug revalidado instantaneamente
         end
     end

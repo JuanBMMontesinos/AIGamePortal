@@ -221,13 +221,13 @@ async function runTests() {
       process.exit(1);
     }
 
-    // Cenário 3.4: Suporte mantido para query string legada
+    // Cenário 3.4: Query string legada (?secret=) rejeitada por segurança com HTTP 401
     const queryRes = await fetch(`http://localhost:3000/api/revalidate?secret=${expectedSecret}&path=/`, {
       method: "POST",
     });
     const queryData = await queryRes.json();
-    if (queryRes.status === 200 && queryData.revalidated === true) {
-      console.log("  ✅ Cenário 3.4 passou: Query string legada aceita com HTTP 200.");
+    if (queryRes.status === 401 && queryData.revalidated === false) {
+      console.log("  ✅ Cenário 3.4 passou: Query string ?secret= rejeitada com HTTP 401 por segurança.");
     } else {
       console.error("  ❌ Cenário 3.4 falhou:", queryRes.status, queryData);
       process.exit(1);
@@ -235,7 +235,7 @@ async function runTests() {
   } else {
     console.log("  ℹ️ Servidor HTTP local offline, testando lógica de autorização do handler:");
     const { POST: revalidateHandler } = await import("@/app/api/revalidate/route");
-    
+
     // Testa 401 Unauthorized diretamente
     const badReq = new NextRequest("http://localhost:3000/api/revalidate", {
       method: "POST",
@@ -244,6 +244,30 @@ async function runTests() {
     const badRes = await revalidateHandler(badReq);
     if (badRes.status === 401) {
       console.log("  ✅ Lógica de rejeição 401 com token inválido validada.");
+    }
+
+    const hadRevalidateSecret = Object.prototype.hasOwnProperty.call(process.env, "REVALIDATE_SECRET");
+    const prevRevalidateSecret = process.env.REVALIDATE_SECRET;
+    process.env.REVALIDATE_SECRET = expectedSecret || "test-revalidate-secret-phase5";
+    try {
+      const secretInUrl = encodeURIComponent(process.env.REVALIDATE_SECRET);
+      const querySecretReq = new NextRequest(
+        `http://localhost:3000/api/revalidate?secret=${secretInUrl}&path=/`,
+        { method: "POST" }
+      );
+      const querySecretRes = await revalidateHandler(querySecretReq);
+      if (querySecretRes.status === 401) {
+        console.log("  ✅ Lógica de rejeição 401 para ?secret= na URL validada.");
+      } else {
+        console.error("  ❌ Handler aceitou ?secret= na URL indevidamente:", querySecretRes.status);
+        process.exit(1);
+      }
+    } finally {
+      if (hadRevalidateSecret) {
+        process.env.REVALIDATE_SECRET = prevRevalidateSecret;
+      } else {
+        delete process.env.REVALIDATE_SECRET;
+      }
     }
   }
 

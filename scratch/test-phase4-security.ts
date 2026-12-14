@@ -249,14 +249,22 @@ async function runPhase4Tests() {
       );
     }
 
-    // 7.5 Teste de Revalidação com Senha Correta e Incorreta
-    const revalidateWrongRes = await fetch(`${baseUrl}/api/revalidate?secret=senha_errada`);
+    // 7.5 Teste de Revalidação com Cabeçalho Seguro e Rejeição de Query String ?secret=
+    const revalidateWrongRes = await fetch(`${baseUrl}/api/revalidate`, {
+      headers: { "x-revalidate-secret": "senha_errada" },
+    });
     assert(revalidateWrongRes.status === 401, "API /api/revalidate rejeita token incorreto (HTTP 401)");
 
     const revalidateSecret = process.env.REVALIDATE_SECRET || process.env.REVALIDATION_SECRET || "";
     if (revalidateSecret) {
-      const revalidateOkRes = await fetch(`${baseUrl}/api/revalidate?secret=${revalidateSecret}&path=/`);
-      assert(revalidateOkRes.status === 200, "API /api/revalidate aceita secret válido do ambiente (HTTP 200)");
+      const revalidateQueryRejected = await fetch(`${baseUrl}/api/revalidate?secret=${encodeURIComponent(revalidateSecret)}&path=/`);
+      assert(revalidateQueryRejected.status === 401, "API /api/revalidate rejeita segredo via query param ?secret= (HTTP 401)");
+
+      const revalidateOkRes = await fetch(`${baseUrl}/api/revalidate?path=/`, {
+        method: "POST",
+        headers: { "x-revalidate-secret": revalidateSecret },
+      });
+      assert(revalidateOkRes.status === 200, "API /api/revalidate aceita segredo válido via x-revalidate-secret (HTTP 200)");
     }
 
     // 7.6 Teste de Consulta GET /api/admin/auth

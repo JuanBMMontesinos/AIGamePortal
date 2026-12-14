@@ -7,6 +7,7 @@ import {
   isSupabaseConfigured,
 } from "@/lib/supabase/server";
 import { AffiliateProduct, Post } from "@/types/database";
+import { isValidImageUrl } from "@/lib/utils";
 import {
   AMAZON_DEFAULT_TAG,
   CURATED_AMAZON_PRODUCTS,
@@ -828,6 +829,27 @@ function resolveValidatedAffiliateUrl(
 }
 
 /**
+ * Valida URL de imagem de produto afiliado garantindo protocolo http(s) e domínio permitido.
+ */
+function resolveValidatedAffiliateImageUrl(
+  rawImageUrl?: string | null
+): { url?: string; error?: string } {
+  const trimmed = (rawImageUrl || "").trim();
+  if (!trimmed) {
+    return { error: "URL da imagem do produto é obrigatória." };
+  }
+
+  if (!isValidImageUrl(trimmed)) {
+    return {
+      error:
+        "URL da imagem inválida ou de domínio não autorizado. Utilize uma URL http(s) válida de CDN permitido (ex: Amazon, KaBuM, Nuuvem).",
+    };
+  }
+
+  return { url: trimmed };
+}
+
+/**
  * Criação de um novo produto via Admin
  */
 export async function createAffiliateProductAdmin(payload: {
@@ -845,7 +867,13 @@ export async function createAffiliateProductAdmin(payload: {
     return { success: false, error: validation.error };
   }
 
+  const imageValidation = resolveValidatedAffiliateImageUrl(payload.image_url);
+  if (!imageValidation.url) {
+    return { success: false, error: imageValidation.error };
+  }
+
   const normalizedUrl = validation.url;
+  const normalizedImageUrl = imageValidation.url;
 
   if (!isSupabaseConfigured) {
     const newProd: AffiliateProduct = {
@@ -855,7 +883,7 @@ export async function createAffiliateProductAdmin(payload: {
       keywords: payload.keywords,
       store_name: payload.store_name,
       affiliate_url: normalizedUrl,
-      image_url: payload.image_url,
+      image_url: normalizedImageUrl,
       price_estimate: payload.price_estimate || null,
       is_active: payload.is_active ?? true,
       created_at: new Date().toISOString(),
@@ -877,7 +905,7 @@ export async function createAffiliateProductAdmin(payload: {
         keywords: payload.keywords,
         store_name: payload.store_name,
         affiliate_url: normalizedUrl,
-        image_url: payload.image_url,
+        image_url: normalizedImageUrl,
         price_estimate: payload.price_estimate || null,
         is_active: payload.is_active ?? true,
       } as any)
@@ -912,6 +940,15 @@ export async function updateAffiliateProductAdmin(
     return { success: false, error: validation.error };
   }
 
+  let normalizedImageUrl: string | undefined;
+  if (payload.image_url !== undefined && payload.image_url !== "") {
+    const imageValidation = resolveValidatedAffiliateImageUrl(payload.image_url);
+    if (!imageValidation.url) {
+      return { success: false, error: imageValidation.error };
+    }
+    normalizedImageUrl = imageValidation.url;
+  }
+
   const normalizedUrl = validation.url;
 
   if (!isSupabaseConfigured) {
@@ -924,7 +961,7 @@ export async function updateAffiliateProductAdmin(
       keywords: payload.keywords,
       store_name: payload.store_name,
       affiliate_url: normalizedUrl,
-      image_url: payload.image_url || MOCK_AFFILIATE_PRODUCTS[idx].image_url,
+      image_url: normalizedImageUrl || MOCK_AFFILIATE_PRODUCTS[idx].image_url,
       price_estimate:
         payload.price_estimate !== undefined
           ? payload.price_estimate
@@ -952,8 +989,8 @@ export async function updateAffiliateProductAdmin(
       price_estimate: payload.price_estimate ?? null,
     };
 
-    if (payload.image_url) {
-      updateFields.image_url = payload.image_url;
+    if (normalizedImageUrl) {
+      updateFields.image_url = normalizedImageUrl;
     }
     if (typeof payload.is_active === "boolean") {
       updateFields.is_active = payload.is_active;

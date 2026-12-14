@@ -18,7 +18,7 @@ import {
   DiscordNewsPayload,
 } from "@/lib/services/discord-notifier";
 import { rateLimit, createRateLimitResponse } from "@/lib/utils/rate-limit";
-import { isServerAdminAuthenticated } from "@/lib/utils/admin-auth";
+import { enforceAdminApiGuard, isServerAdminAuthenticated } from "@/lib/utils/admin-auth";
 
 /**
  * GET /api/admin/discord
@@ -61,9 +61,10 @@ export async function GET(request: NextRequest) {
  * Atualiza configurações de habilitação (is_deals_enabled, is_news_enabled, motivos e webhooks)
  */
 export async function PATCH(request: NextRequest) {
-  if (!(await isServerAdminAuthenticated(request))) {
-    return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
-  }
+  const guardResponse = await enforceAdminApiGuard(request, {
+    rateLimit: { limit: 30, windowSeconds: 60, prefix: "admin_discord_write" },
+  });
+  if (guardResponse) return guardResponse;
 
   try {
     const body = await request.json();

@@ -8,7 +8,7 @@ import {
 } from "@/lib/data/social-admin";
 import { TwitterApi } from "twitter-api-v2";
 import { rateLimit, createRateLimitResponse } from "@/lib/utils/rate-limit";
-import { isServerAdminAuthenticated } from "@/lib/utils/admin-auth";
+import { enforceAdminApiGuard, isServerAdminAuthenticated } from "@/lib/utils/admin-auth";
 import { getSiteUrl } from "@/lib/utils";
 import { logSocialDispatch } from "@/lib/services/logger";
 
@@ -41,9 +41,10 @@ export async function GET(request: NextRequest) {
  * Atualiza status de habilitação (is_twitter_enabled, is_telegram_enabled) e motivos de pausa
  */
 export async function PATCH(request: NextRequest) {
-  if (!(await isServerAdminAuthenticated(request))) {
-    return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
-  }
+  const guardResponse = await enforceAdminApiGuard(request, {
+    rateLimit: { limit: 30, windowSeconds: 60, prefix: "admin_social_write" },
+  });
+  if (guardResponse) return guardResponse;
 
   try {
     const body = await request.json();

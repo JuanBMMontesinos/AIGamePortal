@@ -8,7 +8,7 @@ import {
   deleteSubscriberAdmin,
 } from "@/lib/data/newsletter-admin";
 import { Resend } from "resend";
-import { isServerAdminAuthenticated } from "@/lib/utils/admin-auth";
+import { enforceAdminApiGuard } from "@/lib/utils/admin-auth";
 import { getSiteUrl } from "@/lib/utils";
 import { generateUnsubscribeToken } from "@/lib/utils/security";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -22,9 +22,10 @@ import {
  * Consulta de Dados e KPIs da Newsletter para o Painel Admin
  */
 export async function GET(request: NextRequest) {
-  if (!(await isServerAdminAuthenticated(request))) {
-    return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
-  }
+  const guardResponse = await enforceAdminApiGuard(request, {
+    rateLimit: { limit: 60, windowSeconds: 60, prefix: "admin_newsletter_read" },
+  });
+  if (guardResponse) return guardResponse;
 
   const { searchParams } = new URL(request.url);
   const search = searchParams.get("search") || undefined;
@@ -51,9 +52,10 @@ export async function GET(request: NextRequest) {
  * Atualizações de Configurações ou Status de Assinante
  */
 export async function PATCH(request: NextRequest) {
-  if (!(await isServerAdminAuthenticated(request))) {
-    return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
-  }
+  const guardResponse = await enforceAdminApiGuard(request, {
+    rateLimit: { limit: 30, windowSeconds: 60, prefix: "admin_newsletter_write" },
+  });
+  if (guardResponse) return guardResponse;
 
   try {
     const body = await request.json();
@@ -117,9 +119,16 @@ export async function PATCH(request: NextRequest) {
  * Disparo de Teste / Simulação Manual a partir do Painel
  */
 export async function POST(request: NextRequest) {
-  if (!(await isServerAdminAuthenticated(request))) {
-    return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
-  }
+  const guardResponse = await enforceAdminApiGuard(request, {
+    rateLimit: {
+      limit: 5,
+      windowSeconds: 60,
+      prefix: "admin_newsletter_test",
+      errorMessage:
+        "Limite de envios de teste da newsletter excedido (máximo 5 por minuto). Por favor, aguarde.",
+    },
+  });
+  if (guardResponse) return guardResponse;
 
   try {
     const body = await request.json();
@@ -213,9 +222,10 @@ export async function POST(request: NextRequest) {
  * Exclusão de Assinante
  */
 export async function DELETE(request: NextRequest) {
-  if (!(await isServerAdminAuthenticated(request))) {
-    return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
-  }
+  const guardResponse = await enforceAdminApiGuard(request, {
+    rateLimit: { limit: 30, windowSeconds: 60, prefix: "admin_newsletter_write" },
+  });
+  if (guardResponse) return guardResponse;
 
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");

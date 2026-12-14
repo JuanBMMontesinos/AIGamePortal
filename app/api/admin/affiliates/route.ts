@@ -7,7 +7,7 @@ import {
   updateAffiliateProductAdmin,
   deleteAffiliateProductAdmin,
 } from "@/lib/data/affiliates";
-import { isServerAdminAuthenticated } from "@/lib/utils/admin-auth";
+import { enforceAdminApiGuard } from "@/lib/utils/admin-auth";
 
 function parseKeywordsInput(keywords: unknown): string[] {
   if (Array.isArray(keywords)) {
@@ -26,9 +26,10 @@ function parseKeywordsInput(keywords: unknown): string[] {
  * Listagem e KPIs para o Painel Admin
  */
 export async function GET(request: NextRequest) {
-  if (!(await isServerAdminAuthenticated(request))) {
-    return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
-  }
+  const guardResponse = await enforceAdminApiGuard(request, {
+    rateLimit: { limit: 60, windowSeconds: 60, prefix: "admin_affiliates_read" },
+  });
+  if (guardResponse) return guardResponse;
 
   try {
     const [products, kpis] = await Promise.all([
@@ -49,9 +50,10 @@ export async function GET(request: NextRequest) {
  * Cadastro de Novo Produto Afiliado (com validação estrita de ASIN /dp/ para Amazon Brasil)
  */
 export async function POST(request: NextRequest) {
-  if (!(await isServerAdminAuthenticated(request))) {
-    return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
-  }
+  const guardResponse = await enforceAdminApiGuard(request, {
+    rateLimit: { limit: 30, windowSeconds: 60, prefix: "admin_affiliates_write" },
+  });
+  if (guardResponse) return guardResponse;
 
   try {
     const body = await request.json();
@@ -100,9 +102,10 @@ export async function POST(request: NextRequest) {
  * Edição Completa de Produto Afiliado Existente (preserva ID e histórico de cliques)
  */
 export async function PUT(request: NextRequest) {
-  if (!(await isServerAdminAuthenticated(request))) {
-    return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
-  }
+  const guardResponse = await enforceAdminApiGuard(request, {
+    rateLimit: { limit: 30, windowSeconds: 60, prefix: "admin_affiliates_write" },
+  });
+  if (guardResponse) return guardResponse;
 
   try {
     const body = await request.json();
@@ -153,9 +156,10 @@ export async function PUT(request: NextRequest) {
  * Atualização / Toggle de Status (is_active)
  */
 export async function PATCH(request: NextRequest) {
-  if (!(await isServerAdminAuthenticated(request))) {
-    return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
-  }
+  const guardResponse = await enforceAdminApiGuard(request, {
+    rateLimit: { limit: 30, windowSeconds: 60, prefix: "admin_affiliates_write" },
+  });
+  if (guardResponse) return guardResponse;
 
   try {
     const body = await request.json();
@@ -183,9 +187,10 @@ export async function PATCH(request: NextRequest) {
  * Exclusão de Produto
  */
 export async function DELETE(request: NextRequest) {
-  if (!(await isServerAdminAuthenticated(request))) {
-    return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
-  }
+  const guardResponse = await enforceAdminApiGuard(request, {
+    rateLimit: { limit: 30, windowSeconds: 60, prefix: "admin_affiliates_write" },
+  });
+  if (guardResponse) return guardResponse;
 
   const searchParams = request.nextUrl.searchParams;
   const id = searchParams.get("id");

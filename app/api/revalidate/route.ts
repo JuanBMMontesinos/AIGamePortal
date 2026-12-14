@@ -88,7 +88,7 @@ async function handleRevalidation(request: NextRequest) {
     }
   }
 
-  // 1. Extração do token de autenticação (Header dedicado, Bearer Token ou Query Param legado)
+  // 1. Extração do token de autenticação (exclusivamente Header dedicado ou Bearer Token)
   let secret = request.headers.get("x-revalidate-secret")?.trim() || null;
 
   if (!secret) {
@@ -96,10 +96,6 @@ async function handleRevalidation(request: NextRequest) {
     if (authHeader && authHeader.toLowerCase().startsWith("bearer ")) {
       secret = authHeader.slice(7).trim();
     }
-  }
-
-  if (!secret) {
-    secret = searchParams.get("secret");
   }
 
   const expectedSecret =
@@ -124,7 +120,8 @@ async function handleRevalidation(request: NextRequest) {
     return NextResponse.json(
       {
         revalidated: false,
-        message: "Token secreto de revalidação inválido ou ausente.",
+        message:
+          "Token secreto de revalidação inválido ou ausente. Envie o segredo via cabeçalho x-revalidate-secret ou Authorization: Bearer.",
       },
       { status: 401 }
     );

@@ -21,8 +21,10 @@ Este documento detalha o sistema de roteamento baseado no **Next.js App Router**
 | `GET /sitemap.xml` | [app/sitemap.ts](file:///h:/IAProjects/AIGamePortal/app/sitemap.ts) | Dynamic / ISR | `3600s` (1h) ou webhook | Sitemap padrão com até 5.000 URLs de matérias, categorias, hubs e páginas estáticas. |
 | `GET /news-sitemap.xml` | [app/news-sitemap.xml/route.ts](file:///h:/IAProjects/AIGamePortal/app/news-sitemap.xml/route.ts) | Route Handler XML | `force-dynamic` (`s-maxage=300`) | Google News Sitemap exclusivo (janela 48h, `<news:language>pt</news:language>`, fuso `-03:00`). |
 | `GET /feed.xml` | [app/feed.xml/route.ts](file:///h:/IAProjects/AIGamePortal/app/feed.xml/route.ts) | Route Handler RSS | `force-dynamic` (`s-maxage=300`) | Feed RSS 2.0 oficial com as 50 matérias mais recentes, capa, TL;DR e link de fonte original. |
-| `GET /robots.txt` | [app/robots.ts](file:///h:/IAProjects/AIGamePortal/app/robots.ts) | Estático / Dynamic | Permanente | Instruções aos crawlers (`disallow: ["/api/", "/admin/"]`) e apontamento de sitemaps. |
+| `GET /robots.txt` | [app/robots.ts](file:///h:/IAProjects/AIGamePortal/app/robots.ts) | Estático / Dynamic | Permanente | Instruções aos crawlers (`disallow: ["/api/", "/admin/", "/newsletter/"]`) e apontamento de sitemaps. |
+| `GET /admin` | [app/admin/page.tsx](file:///h:/IAProjects/AIGamePortal/app/admin/page.tsx) | Redirect Privado (`noindex`) | Dinâmico | Ponto de entrada único do painel administrativo, redirecionando para `/admin/metricas`. |
 | Rota Inexistente (404) | [app/not-found.tsx](file:///d:/IAProjects/AIGamePortal/app/not-found.tsx) | Estático Puro | Permanente | Página de erro 404 personalizada gamer. |
+| Error Boundary / Falha Global | [app/error.tsx](file:///h:/IAProjects/AIGamePortal/app/error.tsx) / [app/global-error.tsx](file:///h:/IAProjects/AIGamePortal/app/global-error.tsx) | Client Boundary | Sob demanda | Recuperação amigável com botão *"Tentar novamente"* e código `digest` sem expor stack traces. |
 
 ---
 
@@ -61,13 +63,12 @@ O Route Handler [app/api/revalidate/route.ts](file:///h:/IAProjects/AIGamePortal
 
 ### 3.1 Métodos de Autenticação Suportados
 
-Para evitar o vazamento de segredos em logs de acesso HTTP, proxies intermediários e histórico de navegadores, recomenda-se autenticar prioritariamente via **cabeçalhos HTTP**:
+Para evitar o vazamento de segredos em logs de acesso HTTP, proxies intermediários e histórico de navegadores, a autenticação é aceita **exclusivamente via cabeçalhos HTTP** (o query param legado `?secret=` foi desativado e retorna HTTP `401`):
 
-| Método | Cabeçalho / Parâmetro | Formato | Recomendação |
+| Método | Cabeçalho | Formato | Recomendação |
 | :--- | :--- | :--- | :--- |
-| **Cabeçalho Dedicado** | `x-revalidate-secret` | `<token>` | **Recomendado** (seguro, não expõe em URLs) |
-| **Bearer Token** | `Authorization` | `Bearer <token>` | **Recomendado** (padrão RFC 6750) |
-| **Query String** | `secret` | `?secret=<token>` | Legado (mantido para compatibilidade retroativa) |
+| **Cabeçalho Dedicado** | `x-revalidate-secret` | `<token>` | **Padrão** (seguro, não expõe em URLs) |
+| **Bearer Token** | `Authorization` | `Bearer <token>` | **Alternativo** (padrão RFC 6750) |
 
 > [!TIP]
 > A comparação do segredo no servidor é executada via `safeConstantTimeCompare()`, mitigando ataques de temporização (*timing attacks*).
@@ -83,7 +84,6 @@ O endpoint aceita parâmetros via query string, corpo JSON direto (`{ slug, cate
 | `hubSlug` | `string` | Opcional | Revalida `/jogos/{hubSlug}` e `/jogos` (ou `/jogos/[slug]` quando `record.game_hub_id` estiver presente). | `ghost-of-yotei` |
 | `path` | `string` | Opcional | Caminho arbitrário que deve ter seu cache expurgado. | `/categoria/playstation` |
 | `tag` | `string` | Opcional | Tag de cache para revalidação atômica via `revalidateTag()`. | `news-feed` |
-| `secret` | `string` | Apenas se sem cabeçalho | Token de segurança (necessário caso `x-revalidate-secret` ou `Authorization` não sejam enviados). | `aigameportal_super_secret_token_2026` |
 
 ---
 
