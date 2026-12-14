@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Sliders,
   Twitter,
+  Camera,
   Info,
   Zap,
 } from "lucide-react";
@@ -31,8 +32,14 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
   // Estados locais editáveis
   const [isTwitterEnabled, setIsTwitterEnabled] = useState(initialSettings.is_twitter_enabled);
   const [isTelegramEnabled, setIsTelegramEnabled] = useState(initialSettings.is_telegram_enabled);
+  const [isInstagramEnabled, setIsInstagramEnabled] = useState(
+    Boolean(initialSettings.is_instagram_enabled)
+  );
   const [twitterReason, setTwitterReason] = useState(initialSettings.twitter_disabled_reason || "");
   const [telegramReason, setTelegramReason] = useState(initialSettings.telegram_disabled_reason || "");
+  const [instagramReason, setInstagramReason] = useState(
+    initialSettings.instagram_disabled_reason || ""
+  );
 
   // Estados de carregamento e feedback
   const [savingSettings, setSavingSettings] = useState(false);
@@ -69,8 +76,10 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
         body: JSON.stringify({
           is_twitter_enabled: isTwitterEnabled,
           is_telegram_enabled: isTelegramEnabled,
+          is_instagram_enabled: isInstagramEnabled,
           twitter_disabled_reason: twitterReason,
           telegram_disabled_reason: telegramReason,
+          instagram_disabled_reason: instagramReason,
         }),
       });
 
@@ -82,8 +91,10 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
           ...prev,
           isTwitterEnabled: data.settings.is_twitter_enabled,
           isTelegramEnabled: data.settings.is_telegram_enabled,
+          isInstagramEnabled: Boolean(data.settings.is_instagram_enabled),
           twitterDisabledReason: data.settings.twitter_disabled_reason,
           telegramDisabledReason: data.settings.telegram_disabled_reason,
+          instagramDisabledReason: data.settings.instagram_disabled_reason,
         }));
         setFeedback({
           type: "success",
@@ -213,7 +224,7 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
               Painel de Redes Sociais
             </h1>
             <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1">
-              Gerencie o status de ativação, telemetria e testes de postagens automáticas no X (Twitter) e Telegram.
+              Gerencie o status de ativação, telemetria e testes de postagens automáticas no X (Twitter), Telegram e Instagram.
             </p>
           </div>
 
@@ -430,7 +441,7 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
         {/* ==================================================================== */}
         {/* 4. CHAVES MESTRAS DE CONTROLE & JUSTIFICATIVAS */}
         {/* ==================================================================== */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Card de Controle: X (Twitter) */}
           <div className="p-6 rounded-3xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm dark:shadow-none space-y-6">
             <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800/80 pb-4">
@@ -649,6 +660,110 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
                 <div className="pt-1">
                   <p className="text-[11px] font-mono text-zinc-600 dark:text-zinc-400 bg-white dark:bg-zinc-900/90 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 break-all">
                     {settings.last_telegram_dispatch_log}
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Card de Controle: Instagram Business */}
+          <div className="p-6 rounded-3xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm dark:shadow-none space-y-6">
+            <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800/80 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-pink-500/10 text-pink-600 dark:text-pink-400 border border-pink-500/20 flex items-center justify-center">
+                  <Camera className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-zinc-900 dark:text-white">
+                    Controle do Instagram
+                  </h2>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                    Publicação automática via Meta Graph API (com polling FINISHED)
+                  </p>
+                </div>
+              </div>
+
+              <span
+                className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                  kpis.isInstagramConfigured
+                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+                    : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-300 dark:border-zinc-700"
+                }`}
+              >
+                {kpis.isInstagramConfigured ? "API Pronta" : "Sem Credenciais"}
+              </span>
+            </div>
+
+            {/* Switch de Ativação do Instagram */}
+            <div className="flex items-center justify-between p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80">
+              <div className="space-y-0.5">
+                <label className="text-sm font-bold text-zinc-900 dark:text-white cursor-pointer" htmlFor="toggle-instagram">
+                  Envios Automáticos para o Instagram
+                </label>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                  {isInstagramEnabled
+                    ? "Publicação de mídia liberada para matérias com capa HTTPS."
+                    : "Publicação no Instagram pausada pelo administrador."}
+                </p>
+              </div>
+
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  id="toggle-instagram"
+                  type="checkbox"
+                  checked={isInstagramEnabled}
+                  onChange={(e) => setIsInstagramEnabled(e.target.checked)}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-zinc-300 dark:bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-pink-500"></div>
+              </label>
+            </div>
+
+            {/* Justificativa de Pausa do Instagram */}
+            <div className="space-y-2">
+              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300">
+                Justificativa / Motivo da Pausa (Instagram)
+              </label>
+              <input
+                type="text"
+                value={instagramReason}
+                onChange={(e) => setInstagramReason(e.target.value)}
+                placeholder="Ex: Aguardando validação da conta Business..."
+                className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-pink-500 transition-colors"
+              />
+              <p className="text-[11px] text-zinc-500">
+                {kpis.isInstagramConfigured
+                  ? `Conta: ${kpis.instagramAccountIdMasked || "—"} • Token: ${kpis.instagramTokenMasked || "—"}`
+                  : "Defina INSTAGRAM_ACCESS_TOKEN e INSTAGRAM_BUSINESS_ACCOUNT_ID para publicar."}
+              </p>
+            </div>
+
+            {/* Telemetria de Último Disparo do Instagram */}
+            <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200/60 dark:border-zinc-800/60 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-zinc-600 dark:text-zinc-400">Último disparo:</span>
+                <span className="text-zinc-700 dark:text-zinc-300">{formatDate(settings.last_instagram_dispatched_at)}</span>
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-zinc-600 dark:text-zinc-400">Status do envio:</span>
+                <span
+                  className={`font-black uppercase tracking-wider text-[10px] px-2 py-0.5 rounded-full ${
+                    settings.last_instagram_dispatch_status === "success"
+                      ? "bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 dark:border-emerald-500/40"
+                      : settings.last_instagram_dispatch_status === "skipped"
+                      ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-300 dark:border-zinc-700"
+                      : settings.last_instagram_dispatch_status === "failed"
+                      ? "bg-red-500/15 dark:bg-red-500/20 text-red-700 dark:text-red-400 border border-red-500/30 dark:border-red-500/40"
+                      : "bg-zinc-100 dark:bg-zinc-800 text-zinc-500"
+                  }`}
+                >
+                  {settings.last_instagram_dispatch_status || "idle"}
+                </span>
+              </div>
+              {settings.last_instagram_dispatch_log && (
+                <div className="pt-1">
+                  <p className="text-[11px] font-mono text-zinc-600 dark:text-zinc-400 bg-white dark:bg-zinc-900/90 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 break-all">
+                    {settings.last_instagram_dispatch_log}
                   </p>
                 </div>
               )}

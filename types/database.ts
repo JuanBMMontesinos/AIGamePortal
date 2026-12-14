@@ -172,14 +172,19 @@ export interface SocialSettings {
   id: string;
   is_twitter_enabled: boolean;
   is_telegram_enabled: boolean;
+  is_instagram_enabled: boolean;
   twitter_disabled_reason: string | null;
   telegram_disabled_reason: string | null;
+  instagram_disabled_reason: string | null;
   last_twitter_dispatched_at: string | null;
   last_twitter_dispatch_status: "idle" | "success" | "failed" | "skipped" | string;
   last_twitter_dispatch_log: string | null;
   last_telegram_dispatched_at: string | null;
   last_telegram_dispatch_status: "idle" | "success" | "failed" | "skipped" | string;
   last_telegram_dispatch_log: string | null;
+  last_instagram_dispatched_at: string | null;
+  last_instagram_dispatch_status: "idle" | "success" | "failed" | "skipped" | string;
+  last_instagram_dispatch_log: string | null;
   created_at: string;
   updated_at: string;
 }

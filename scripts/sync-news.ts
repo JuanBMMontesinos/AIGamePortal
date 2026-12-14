@@ -50,6 +50,16 @@ import {
   probeRemoteImage,
 } from "../lib/services/cover-resolver";
 import { logAITask, logAISuccess, logAIFailure, logSocialDispatch } from "../lib/services/logger";
+import {
+  safeFetchExternal,
+  validateExternalFetchUrl,
+} from "../lib/utils/url-safety";
+import {
+  ActiveFeedSource,
+  DbSourceRow,
+  findLexicalDuplicate,
+  mergeHybridFeedSources,
+} from "../lib/services/news-dedup";
 
 // ============================================================================
 // CONFIGURAÇÕES & FONTES OFICIAIS
@@ -414,7 +424,7 @@ function isLikelyLowResOrLogoUrl(url: string): boolean {
  */
 async function fetchOgImage(url: string): Promise<string | null> {
   try {
-    const res = await fetch(url, {
+    const res = await safeFetchExternal(url, {
       headers: {
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
@@ -481,8 +491,19 @@ async function scrapeArticle(item: Parser.Item, feedConfig: FeedConfig): Promise
     }
   };
 
-  // 1. Prioridade máxima: capa OpenGraph oficial (normalmente 1200px+ hero editorial)
+  let allowExternalScrape = Boolean(url);
   if (url) {
+    const urlSafety = await validateExternalFetchUrl(url);
+    if (!urlSafety.safe) {
+      allowExternalScrape = false;
+      console.warn(
+        `     🛡️ [SSRF Guard] Fetch externo bloqueado no scraper (${urlSafety.reason}): ${url}`
+      );
+    }
+  }
+
+  // 1. Prioridade máxima: capa OpenGraph oficial (normalmente 1200px+ hero editorial)
+  if (allowExternalScrape && url) {
     const ogImg = await fetchOgImage(url);
     addCandidate(ogImg);
   }
@@ -494,14 +515,16 @@ async function scrapeArticle(item: Parser.Item, feedConfig: FeedConfig): Promise
   }
 
   // 3. Extração primária do texto via @extractus/article-extractor e captura de article.image
-  try {
-    const article = await extract(url);
-    if (article && article.content) {
-      cleanText = cleanHtmlText(article.content);
-      addCandidate(article.image);
+  if (allowExternalScrape && url) {
+    try {
+      const article = await extract(url);
+      if (article && article.content) {
+        cleanText = cleanHtmlText(article.content);
+        addCandidate(article.image);
+      }
+    } catch {
+      // Falha esperada em sites com anti-bot
     }
-  } catch (error: any) {
-    // Falha esperada em sites com anti-bot
   }
 
   // 4. Tag enclosure (rejeitando arquivos de áudio/podcast como .mp3)
@@ -878,35 +901,55 @@ ${scraped.cleanText}`;
 // ============================================================================
 
 /**
- * Carrega ou sincroniza as fontes oficiais na tabela public.sources
+ * Carrega fontes ativas do Supabase sem sobrescrever flags `is_active: false`
+ * e realiza seed apenas de feeds oficiais inéditos.
  */
-async function syncSources(supabase: SupabaseClient): Promise<Map<string, string>> {
-  const sourceMap = new Map<string, string>(); // feed_url -> source_id
+async function syncSources(supabase: SupabaseClient): Promise<{
+  sourceMap: Map<string, string>;
+  activeFeeds: ActiveFeedSource[];
+}> {
+  const fallbackFeeds: ActiveFeedSource[] = OFFICIAL_FEEDS.map((feed) => ({
+    ...feed,
+    sourceId: null,
+  }));
 
-  for (const feed of OFFICIAL_FEEDS) {
-    const { data, error } = await supabase
+  const { data: existingRows, error: fetchError } = await supabase
+    .from("sources")
+    .select("id, name, feed_url, website_url, is_active");
+
+  if (fetchError) {
+    console.warn(`  ⚠️ Falha ao carregar tabela sources (${fetchError.message}). Usando lista oficial local.`);
+    return { sourceMap: new Map(), activeFeeds: fallbackFeeds };
+  }
+
+  let dbRows = (existingRows || []) as DbSourceRow[];
+  const initialMerge = mergeHybridFeedSources(dbRows, OFFICIAL_FEEDS);
+
+  if (initialMerge.feedsToInsert.length > 0) {
+    const { data: insertedRows, error: insertError } = await supabase
       .from("sources")
-      .upsert(
-        {
-          name: feed.name,
-          feed_url: feed.url,
-          website_url: feed.websiteUrl,
-          is_active: true,
-        },
-        { onConflict: "feed_url" }
-      )
-      .select("id, feed_url")
-      .single();
+      .upsert(initialMerge.feedsToInsert, { onConflict: "feed_url", ignoreDuplicates: true })
+      .select("id, name, feed_url, website_url, is_active");
 
-    if (data) {
-      const row = data as { id: string; feed_url: string };
-      sourceMap.set(row.feed_url, row.id);
-    } else if (error) {
-      console.warn(`  ⚠️ Aviso ao sincronizar fonte "${feed.name}": ${error.message}`);
+    if (insertError) {
+      console.warn(`  ⚠️ Aviso ao inserir seeds de fontes inéditas: ${insertError.message}`);
+    } else if (Array.isArray(insertedRows) && insertedRows.length > 0) {
+      dbRows = [...dbRows, ...(insertedRows as DbSourceRow[])];
     }
   }
 
-  return sourceMap;
+  const merged = mergeHybridFeedSources(dbRows, OFFICIAL_FEEDS);
+  const sourceMap = new Map<string, string>();
+  for (const row of dbRows) {
+    if (row.id && row.feed_url) {
+      sourceMap.set(row.feed_url.trim(), row.id);
+    }
+  }
+
+  return {
+    sourceMap,
+    activeFeeds: merged.activeFeeds.length > 0 ? merged.activeFeeds : fallbackFeeds,
+  };
 }
 
 /**
@@ -1150,8 +1193,13 @@ export async function runNewsSync() {
 
   // 3. Carregar Fontes e Categorias do Supabase
   console.log("\n📦 Carregando fontes e categorias no Supabase...");
-  const [sourceMap, categoryMap] = await Promise.all([syncSources(supabase), loadCategories(supabase)]);
-  console.log(`✅ Fontes ativas sincronizadas: ${sourceMap.size} | Categorias indexadas: ${categoryMap.size / 2}`);
+  const [{ sourceMap, activeFeeds }, categoryMap] = await Promise.all([
+    syncSources(supabase),
+    loadCategories(supabase),
+  ]);
+  console.log(
+    `✅ Fontes ativas para coleta: ${activeFeeds.length} (${sourceMap.size} no banco) | Categorias indexadas: ${categoryMap.size / 2}`
+  );
 
   // 4. Métricas da Execução
   let totalFeedsRead = 0;
@@ -1161,9 +1209,9 @@ export async function runNewsSync() {
   let totalPublished = 0;
   let totalErrors = 0;
 
-  // 5. Iteração pelas fontes oficiais
+  // 5. Iteração pelas fontes ativas (Supabase + Seeds Oficiais)
   let timeLimitReached = false;
-  for (const feedConfig of OFFICIAL_FEEDS) {
+  for (const feedConfig of activeFeeds) {
     if (Date.now() - startTime >= MAX_RUN_DURATION_MS) {
       timeLimitReached = true;
       console.warn(
@@ -1380,12 +1428,67 @@ export async function runNewsSync() {
             });
           } catch {}
         }
+      } else {
+        const requireEmbeddingDedup = process.env.REQUIRE_EMBEDDING_DEDUP === "true";
+        if (requireEmbeddingDedup) {
+          console.warn(
+            "     🛑 [Deduplicação Estrita] Embedding falhou e REQUIRE_EMBEDDING_DEDUP=true. Abortando publicação para evitar duplicata."
+          );
+          totalErrors++;
+          try {
+            await logAITask({
+              service: "ai_embedding",
+              action: "embedding_dedup_guard",
+              level: "warn",
+              status: "aborted",
+              task_completed: false,
+              failure_reason_code: "EMBEDDING_ALL_MODELS_FAILED",
+              message: `Publicação suspensa por falta de embedding (REQUIRE_EMBEDDING_DEDUP=true): "${itemTitle}"`,
+              metadata: { title: itemTitle, url: itemUrl },
+              is_retryable: true,
+            });
+          } catch {}
+          continue;
+        }
+
+        // Opção A: Fallback léxico contra matérias das últimas 48h
+        const cutoffIso = new Date(Date.now() - LOOKBACK_HOURS * 60 * 60 * 1000).toISOString();
+        const { data: recentPosts, error: recentError } = await supabase
+          .from("posts")
+          .select("id, title, slug")
+          .gte("published_at", cutoffIso)
+          .limit(200);
+
+        if (recentError) {
+          console.warn(
+            `     ⚠️ [Deduplicação Fallback] Erro ao consultar posts recentes (${recentError.message}). Pulando item por precaução.`
+          );
+          totalErrors++;
+          continue;
+        }
+
+        const lexicalMatch = findLexicalDuplicate(
+          itemTitle,
+          (recentPosts || []) as Array<{ id: string; title: string; slug: string }>
+        );
+
+        if (lexicalMatch) {
+          const simPct = (lexicalMatch.similarity * 100).toFixed(0);
+          console.log(
+            `     🛑 [Deduplicação Léxica Fallback] Conteúdo similar detectado (${simPct}%): "${lexicalMatch.title}" (/noticias/${lexicalMatch.slug})`
+          );
+          totalSemanticDuplicates++;
+          continue;
+        }
+        console.log(
+          "     ℹ️ [Deduplicação Léxica Fallback] Nenhuma duplicata por título encontrada nas últimas 48h."
+        );
       }
 
       // ----------------------------------------------------------------------
-      // PASSO D: Redação e Otimização SEO com Gemini 1.5 Flash
+      // PASSO D: Redação e Otimização SEO com Catálogo Gemini Flash
       // ----------------------------------------------------------------------
-      console.log("     ✍️ Redigindo artigo jornalístico com Gemini 1.5 Flash (Temp 0.2)...");
+      console.log("     ✍️ Redigindo artigo jornalístico com Catálogo Gemini Flash...");
       const generated = await rewriteArticleWithGemini(ai, scraped, feedConfig.name);
 
       if (!generated) {
@@ -1761,7 +1864,7 @@ export async function runNewsSync() {
   console.log("📊 [Made By AI Games] Relatório de Execução do Pipeline");
   console.log("====================================================================");
   console.log(`⏱️ Tempo total decorrido: ${durationSec}s`);
-  console.log(`📡 Feeds processados com sucesso: ${totalFeedsRead}/${OFFICIAL_FEEDS.length}`);
+  console.log(`📡 Feeds processados com sucesso: ${totalFeedsRead}/${activeFeeds.length}`);
   console.log(`🔎 Total de itens analisados: ${totalItemsInspected}`);
   console.log(`⏭️ Duplicatas descartadas por URL: ${totalUrlDuplicates}`);
   console.log(`🛑 Duplicatas semânticas (pgvector >= 82%): ${totalSemanticDuplicates}`);

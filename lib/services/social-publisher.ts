@@ -3,6 +3,7 @@ import { isValidImageUrl } from "../utils";
 import {
   getSocialSettingsAdmin,
   recordSocialDispatchTelemetry,
+  resolveInstagramCredentials,
   resolveTelegramCredentials,
 } from "../data/social-admin";
 import { logAITask, logSocialDispatch } from "./logger";
@@ -714,22 +715,102 @@ export async function sendToTwitter(
 // ============================================================================
 
 /**
+ * Aguarda o processamento do container de mídia na Meta Graph API até `FINISHED`.
+ */
+export async function waitForInstagramContainerReady(
+  creationId: string,
+  token: string,
+  options?: {
+    maxAttempts?: number;
+    pollIntervalMs?: number;
+    fetchFn?: typeof fetch;
+  }
+): Promise<{ ready: boolean; statusCode: string; error?: string }> {
+  const maxAttempts = options?.maxAttempts ?? 8;
+  const pollIntervalMs = options?.pollIntervalMs ?? 2500;
+  const fetchImpl = options?.fetchFn ?? fetch;
+  let lastStatusCode = "IN_PROGRESS";
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const statusUrl = `https://graph.facebook.com/v19.0/${encodeURIComponent(
+        creationId
+      )}?fields=status_code,status&access_token=${encodeURIComponent(token)}`;
+      const res = await fetchImpl(statusUrl, {
+        method: "GET",
+        signal: AbortSignal.timeout(10000),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        const errMsg = data?.error?.message || `HTTP ${res.status} ao consultar status do container`;
+        return { ready: false, statusCode: lastStatusCode, error: errMsg };
+      }
+
+      const statusCode = String(data?.status_code || "IN_PROGRESS").toUpperCase();
+      lastStatusCode = statusCode;
+
+      if (statusCode === "FINISHED" || statusCode === "PUBLISHED") {
+        return { ready: true, statusCode };
+      }
+
+      if (statusCode === "ERROR" || statusCode === "EXPIRED") {
+        return {
+          ready: false,
+          statusCode,
+          error: `Container Instagram falhou no processamento (${statusCode}): ${data?.status || "sem detalhes"}`,
+        };
+      }
+    } catch (err: any) {
+      if (attempt === maxAttempts) {
+        return {
+          ready: false,
+          statusCode: lastStatusCode,
+          error: err?.message || String(err),
+        };
+      }
+    }
+
+    if (attempt < maxAttempts && pollIntervalMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+    }
+  }
+
+  return {
+    ready: false,
+    statusCode: lastStatusCode,
+    error: `Timeout aguardando container Instagram atingir status FINISHED (último status: ${lastStatusCode}).`,
+  };
+}
+
+/**
  * Envia publicação para o perfil do Instagram Business via Meta Graph API
  * Requer INSTAGRAM_ACCESS_TOKEN e INSTAGRAM_BUSINESS_ACCOUNT_ID.
  */
 export async function sendToInstagram(
   payload: SocialArticlePayload,
-  copy: string
+  copy: string,
+  preloadedSettings?: SocialSettings
 ): Promise<ChannelPublishResult> {
-  const token = process.env.INSTAGRAM_ACCESS_TOKEN?.trim();
-  const accountId = (process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID || process.env.INSTAGRAM_ACCOUNT_ID)?.trim();
+  const { accessToken: token, accountId, missingFields } = resolveInstagramCredentials();
 
-  // Validação estrita de credenciais
+  // Validação estrita de credenciais antes da checagem administrativa
   if (!token || !accountId) {
-    const reason = "Credenciais do Instagram não configuradas (INSTAGRAM_ACCESS_TOKEN ou INSTAGRAM_BUSINESS_ACCOUNT_ID ausentes). Disparo pulado.";
+    const reason = `Credenciais do Instagram não configuradas (${missingFields.join(" ou ")} ausentes). Disparo pulado.`;
     console.warn(`  ℹ️ [SocialPublisher:Instagram] ${reason}`);
     await logSocialDispatch("instagram", "skipped", reason, { missing_credentials: true }, undefined, "INSTAGRAM_NOT_CONFIGURED");
     return { success: false, skipped: true, error: "Credenciais do Instagram ausentes" };
+  }
+
+  const settings = preloadedSettings ?? (await getSocialSettingsAdmin());
+  if (!settings.is_instagram_enabled) {
+    const reason =
+      settings.instagram_disabled_reason ||
+      "Envio para o Instagram pausado pelo administrador no painel /admin/redes";
+    console.log(`  ℹ️ [SocialPublisher:Instagram] ${reason}. Disparo pulado.`);
+    await recordSocialDispatchTelemetry("instagram", "skipped", reason);
+    await logSocialDispatch("instagram", "skipped", reason, { disabled_by_admin: true });
+    return { success: false, skipped: true, error: reason };
   }
 
   // Validação estrita de imagem pública
@@ -737,6 +818,7 @@ export async function sendToInstagram(
   if (!imageUrl || !isValidImageUrl(imageUrl)) {
     const reason = `Publicação no Instagram requer imagem de capa válida. Disparo pulado para "${payload.title}".`;
     console.warn(`  ℹ️ [SocialPublisher:Instagram] ${reason}`);
+    await recordSocialDispatchTelemetry("instagram", "skipped", reason);
     await logSocialDispatch(
       "instagram",
       "skipped",
@@ -771,7 +853,16 @@ export async function sendToInstagram(
 
     const creationId = containerData.id;
 
-    // Etapa 2: Publicação do Container de Mídia
+    // Etapa 2: Polling até status FINISHED antes de publicar
+    const readiness = await waitForInstagramContainerReady(creationId, token);
+    if (!readiness.ready) {
+      throw new Error(
+        readiness.error ||
+          `Meta Graph API Container ainda não finalizado (${readiness.statusCode}).`
+      );
+    }
+
+    // Etapa 3: Publicação do Container de Mídia
     const publishUrl = `https://graph.facebook.com/v19.0/${accountId}/media_publish`;
     const publishRes = await fetch(publishUrl, {
       method: "POST",
@@ -792,6 +883,7 @@ export async function sendToInstagram(
 
     const postId = publishData.id;
     console.log(`  📸 [SocialPublisher:Instagram] Post publicado com sucesso! (ID: ${postId})`);
+    await recordSocialDispatchTelemetry("instagram", "success", `Post publicado com sucesso (ID: ${postId})`);
     await logSocialDispatch("instagram", "success", `Post publicado com sucesso no Instagram (ID: ${postId})`, {
       post_id: postId,
       container_id: creationId,
@@ -803,6 +895,7 @@ export async function sendToInstagram(
   } catch (err: any) {
     const errMsg = err?.message || String(err);
     console.error(`  ❌ [SocialPublisher:Instagram] Falha na Meta Graph API: ${errMsg}`);
+    await recordSocialDispatchTelemetry("instagram", "failed", errMsg);
     await logAITask({
       service: "social_instagram",
       action: "publish_post",
@@ -846,7 +939,7 @@ export async function publishToSocialNetworks(
   const [telegramOutcome, twitterOutcome, instagramOutcome] = await Promise.allSettled([
     sendToTelegram(payload, copy.telegram, settings),
     sendToTwitter(payload, copy.twitter, settings),
-    sendToInstagram(payload, copy.instagram),
+    sendToInstagram(payload, copy.instagram, settings),
   ]);
 
   const telegramResult: ChannelPublishResult =

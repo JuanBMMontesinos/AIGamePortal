@@ -16,6 +16,19 @@ export { deriveSubscriberStatus };
 const DEFAULT_FALLBACK_FROM = "Made By AI Games <newsletter@madebyai.work>";
 
 /**
+ * Escapa caracteres HTML especiais para prevenir injeção de markup/atributos em templates de e-mail.
+ */
+export function escapeHtml(value: string | null | undefined): string {
+  if (value === null || value === undefined) return "";
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
  * Detecta erro de coluna inexistente (PostgreSQL 42703 ou PostgREST PGRST204)
  * para garantir retrocompatibilidade zero-downtime antes de migrations.
  */
@@ -187,15 +200,24 @@ export function buildWeeklyNewsletterTemplate(params: {
       ? featuredPost.cover_image_url
       : `${cleanSiteUrl}/og-image.png`;
 
+  const safeCleanSiteUrl = escapeHtml(cleanSiteUrl);
+  const safeUnsubscribeUrl = escapeHtml(unsubscribeUrl);
+  const safeSubscriberEmail = escapeHtml(subscriberEmail);
+  const safeFeaturedUrl = escapeHtml(featuredUrl);
+  const safeFeaturedImage = escapeHtml(featuredImage);
+  const safeFeaturedTitle = escapeHtml(featuredPost.title);
+  const safeFeaturedCategory = escapeHtml(featuredCategory);
+  const safeCurrentDate = escapeHtml(currentDate);
+
   const tldrBullets =
     featuredPost.tldr && featuredPost.tldr.length > 0
       ? featuredPost.tldr
           .map(
             (b) =>
-              `<tr><td style="padding: 4px 0; color: #cbd5e1; font-size: 13px; line-height: 1.5;">⚡ ${b}</td></tr>`
+              `<tr><td style="padding: 4px 0; color: #cbd5e1; font-size: 13px; line-height: 1.5;">⚡ ${escapeHtml(b)}</td></tr>`
           )
           .join("")
-      : `<tr><td style="color: #cbd5e1; font-size: 13px;">${featuredPost.excerpt || ""}</td></tr>`;
+      : `<tr><td style="color: #cbd5e1; font-size: 13px;">${escapeHtml(featuredPost.excerpt || "")}</td></tr>`;
 
   const secondaryHtml = secondaryPosts
     .map((post, idx) => {
@@ -212,17 +234,17 @@ export function buildWeeklyNewsletterTemplate(params: {
               <tr>
                 <td>
                   <span style="display: inline-block; font-size: 11px; font-weight: 700; color: #06b6d4; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">
-                    ${catName}
+                    ${escapeHtml(catName)}
                   </span>
                   <h3 style="margin: 0 0 6px 0; font-size: 16px; font-weight: 700; line-height: 1.4;">
-                    <a href="${postUrl}" style="color: #ffffff; text-decoration: none;" target="_blank">
-                      ${post.title}
+                    <a href="${escapeHtml(postUrl)}" style="color: #ffffff; text-decoration: none;" target="_blank">
+                      ${escapeHtml(post.title)}
                     </a>
                   </h3>
                   <p style="margin: 0 0 8px 0; font-size: 13px; color: #94a3b8; line-height: 1.5;">
-                    ${summary}
+                    ${escapeHtml(summary)}
                   </p>
-                  <a href="${postUrl}" style="font-size: 12px; font-weight: 600; color: #a78bfa; text-decoration: none;" target="_blank">
+                  <a href="${escapeHtml(postUrl)}" style="font-size: 12px; font-weight: 600; color: #a78bfa; text-decoration: none;" target="_blank">
                     Ler matéria completa →
                   </a>
                 </td>
@@ -252,22 +274,22 @@ export function buildWeeklyNewsletterTemplate(params: {
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td width="70" valign="top" style="padding-right: 14px;">
-                    <img src="${deal.image_url}" alt="${deal.title}" width="70" height="70" style="display: block; border-radius: 8px; object-fit: cover; border: 0;" />
+                    <img src="${escapeHtml(deal.image_url)}" alt="${escapeHtml(deal.title)}" width="70" height="70" style="display: block; border-radius: 8px; object-fit: cover; border: 0;" />
                   </td>
                   <td valign="middle">
                     <span style="font-size: 10px; font-weight: 700; color: #06b6d4; text-transform: uppercase;">
-                      ${deal.store_name}
+                      ${escapeHtml(deal.store_name)}
                     </span>
                     <h4 style="margin: 2px 0 6px 0; font-size: 14px; font-weight: 600; color: #ffffff; line-height: 1.3;">
-                      ${deal.title}
+                      ${escapeHtml(deal.title)}
                     </h4>
                     <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                       <tr>
                         <td style="font-size: 13px; font-weight: 700; color: #10b981; padding-right: 12px;">
-                          ${priceText}
+                          ${escapeHtml(priceText)}
                         </td>
                         <td>
-                          <a href="${dealUrl}" target="_blank" style="display: inline-block; padding: 6px 14px; background-color: #8b5cf6; color: #ffffff; font-size: 11px; font-weight: 700; text-decoration: none; border-radius: 6px;">
+                          <a href="${escapeHtml(dealUrl)}" target="_blank" style="display: inline-block; padding: 6px 14px; background-color: #8b5cf6; color: #ffffff; font-size: 11px; font-weight: 700; text-decoration: none; border-radius: 6px;">
                             Aproveitar
                           </a>
                         </td>
@@ -334,7 +356,7 @@ export function buildWeeklyNewsletterTemplate(params: {
                       MADE BY <span style="color: #8b5cf6;">AI GAMES</span>
                     </h1>
                     <p style="margin: 6px 0 0 0; font-size: 12px; color: #94a3b8;">
-                      Edição de ${currentDate} • Curadoria Autônoma com IA
+                      Edição de ${safeCurrentDate} • Curadoria Autônoma com IA
                     </p>
                   </td>
                 </tr>
@@ -347,19 +369,19 @@ export function buildWeeklyNewsletterTemplate(params: {
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #0f172a; border: 1px solid #1e293b; border-radius: 12px; overflow: hidden;">
                 <tr>
                   <td>
-                    <a href="${featuredUrl}" target="_blank" style="text-decoration: none; display: block;">
-                      <img src="${featuredImage}" alt="${featuredPost.title}" width="550" style="display: block; width: 100%; max-width: 550px; height: auto; border: 0;" />
+                    <a href="${safeFeaturedUrl}" target="_blank" style="text-decoration: none; display: block;">
+                      <img src="${safeFeaturedImage}" alt="${safeFeaturedTitle}" width="550" style="display: block; width: 100%; max-width: 550px; height: auto; border: 0;" />
                     </a>
                   </td>
                 </tr>
                 <tr>
                   <td style="padding: 20px;">
                     <span style="display: inline-block; font-size: 11px; font-weight: 700; color: #8b5cf6; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">
-                      🔥 Notícia Mais Quente da Semana • ${featuredCategory}
+                      🔥 Notícia Mais Quente da Semana • ${safeFeaturedCategory}
                     </span>
                     <h2 style="margin: 0 0 12px 0; font-size: 20px; font-weight: 800; line-height: 1.3;">
-                      <a href="${featuredUrl}" style="color: #ffffff; text-decoration: none;" target="_blank">
-                        ${featuredPost.title}
+                      <a href="${safeFeaturedUrl}" style="color: #ffffff; text-decoration: none;" target="_blank">
+                        ${safeFeaturedTitle}
                       </a>
                     </h2>
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom: 18px;">
@@ -368,7 +390,7 @@ export function buildWeeklyNewsletterTemplate(params: {
                     <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                       <tr>
                         <td align="center" style="border-radius: 8px; background-color: #8b5cf6;">
-                          <a href="${featuredUrl}" target="_blank" style="display: inline-block; padding: 12px 24px; font-size: 13px; font-weight: 700; color: #ffffff; text-decoration: none; border-radius: 8px;">
+                          <a href="${safeFeaturedUrl}" target="_blank" style="display: inline-block; padding: 12px 24px; font-size: 13px; font-weight: 700; color: #ffffff; text-decoration: none; border-radius: 8px;">
                             Ler Matéria Completa →
                           </a>
                         </td>
@@ -424,17 +446,17 @@ export function buildWeeklyNewsletterTemplate(params: {
                 <tr>
                   <td align="center" style="font-size: 12px; color: #64748b; line-height: 1.6;">
                     <p style="margin: 0 0 8px 0;">
-                      Você está recebendo este e-mail porque se cadastrou na newsletter de <strong style="color: #94a3b8;">${subscriberEmail}</strong> no Made By AI Games.
+                      Você está recebendo este e-mail porque se cadastrou na newsletter de <strong style="color: #94a3b8;">${safeSubscriberEmail}</strong> no Made By AI Games.
                     </p>
                     <p style="margin: 0 0 14px 0;">
                       Jornalismo Gamer com Curadoria por IA • Feito com Next.js, Supabase e Resend.
                     </p>
                     <p style="margin: 0;">
-                      <a href="${cleanSiteUrl}" style="color: #8b5cf6; text-decoration: underline;" target="_blank">Acessar Portal</a>
+                      <a href="${safeCleanSiteUrl}" style="color: #8b5cf6; text-decoration: underline;" target="_blank">Acessar Portal</a>
                       &nbsp;•&nbsp;
-                      <a href="${cleanSiteUrl}/transparencia-editorial" style="color: #8b5cf6; text-decoration: underline;" target="_blank">Transparência Editorial</a>
+                      <a href="${safeCleanSiteUrl}/transparencia-editorial" style="color: #8b5cf6; text-decoration: underline;" target="_blank">Transparência Editorial</a>
                       &nbsp;•&nbsp;
-                      <a href="${unsubscribeUrl}" style="color: #ef4444; font-weight: 700; text-decoration: underline;" target="_blank">
+                      <a href="${safeUnsubscribeUrl}" style="color: #ef4444; font-weight: 700; text-decoration: underline;" target="_blank">
                         Cancelar Inscrição (Unsubscribe)
                       </a>
                     </p>
@@ -505,6 +527,9 @@ export function buildDoubleOptInEmailTemplate(params: {
 }): { html: string; text: string } {
   const { subscriberEmail, confirmUrl, siteUrl, expiresHours = 48 } = params;
   const cleanSiteUrl = siteUrl.replace(/\/+$/, "");
+  const safeSubscriberEmail = escapeHtml(subscriberEmail);
+  const safeConfirmUrl = escapeHtml(confirmUrl);
+  const safeCleanSiteUrl = escapeHtml(cleanSiteUrl);
 
   const html = `
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
@@ -535,12 +560,12 @@ export function buildDoubleOptInEmailTemplate(params: {
                 Confirme sua inscrição na Newsletter Gamer 🎮
               </h2>
               <p style="margin: 0 0 20px 0; font-size: 14px; color: #cbd5e1; line-height: 1.6;">
-                Recebemos uma solicitação para inscrever o endereço <strong style="color: #06b6d4;">${subscriberEmail}</strong> no nosso resumo semanal com as notícias e ofertas mais relevantes do universo gamer.
+                Recebemos uma solicitação para inscrever o endereço <strong style="color: #06b6d4;">${safeSubscriberEmail}</strong> no nosso resumo semanal com as notícias e ofertas mais relevantes do universo gamer.
               </p>
               <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto 20px auto;">
                 <tr>
                   <td align="center" style="border-radius: 10px; background-color: #8b5cf6;">
-                    <a href="${confirmUrl}" target="_blank" style="display: inline-block; padding: 14px 28px; font-size: 14px; font-weight: 700; color: #ffffff; text-decoration: none; border-radius: 10px;">
+                    <a href="${safeConfirmUrl}" target="_blank" style="display: inline-block; padding: 14px 28px; font-size: 14px; font-weight: 700; color: #ffffff; text-decoration: none; border-radius: 10px;">
                       Confirmar Minha Inscrição →
                     </a>
                   </td>
@@ -556,7 +581,7 @@ export function buildDoubleOptInEmailTemplate(params: {
           </tr>
           <tr>
             <td style="padding: 18px 24px; background-color: #0b0f19; border-top: 1px solid #1f293d; text-align: center; font-size: 11px; color: #64748b;">
-              <a href="${cleanSiteUrl}" style="color: #8b5cf6; text-decoration: underline;" target="_blank">Made By AI Games</a>
+              <a href="${safeCleanSiteUrl}" style="color: #8b5cf6; text-decoration: underline;" target="_blank">Made By AI Games</a>
               &nbsp;•&nbsp; Disparo único semanal aos domingos.
             </td>
           </tr>

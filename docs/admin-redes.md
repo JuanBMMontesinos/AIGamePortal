@@ -1,6 +1,6 @@
 # Painel Administrativo de Redes Sociais (`/admin/redes`) — AIGamePortal
 
-Este documento detalha o funcionamento, arquitetura e instruções operacionais do **Painel Administrativo de Redes Sociais** ([app/admin/redes/page.tsx](file:///d:/IAProjects/AIGamePortal/app/admin/redes/page.tsx)), módulo responsável pelo controle centralizado de publicações no **X (Twitter)** e **Telegram**.
+Este documento detalha o funcionamento, arquitetura e instruções operacionais do **Painel Administrativo de Redes Sociais** ([app/admin/redes/page.tsx](file:///d:/IAProjects/AIGamePortal/app/admin/redes/page.tsx)), módulo responsável pelo controle centralizado de publicações no **X (Twitter)**, **Telegram** e **Instagram Business**.
 
 ---
 
@@ -28,6 +28,7 @@ Para garantir que o portal opere com 100% de confiabilidade e sem desperdício d
 - **X (Twitter)**: Switch Liga/Desliga para envios no perfil oficial `@MadeByAiGames`.
   - Permite definir a justificativa da pausa (ex: *"Aguardando recarga de créditos no X Developer Portal"*).
 - **Telegram**: Switch Liga/Desliga para envios no canal configurado via `TELEGRAM_CHAT_ID` (ou fallback `TELEGRAM_CHANNEL_ID`).
+- **Instagram Business**: Switch Liga/Desliga (`is_instagram_enabled`, padrão `false`) para publicações via Meta Graph API (`INSTAGRAM_ACCESS_TOKEN` + `INSTAGRAM_BUSINESS_ACCOUNT_ID`), com polling automático de container até `status_code === "FINISHED"` antes de `media_publish` e gravação de telemetria `last_instagram_*`.
 
 ### 3.2 Disparos de Teste Controlados
 O painel inclui botões dedicados de teste:

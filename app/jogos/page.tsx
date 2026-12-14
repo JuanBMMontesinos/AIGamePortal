@@ -4,6 +4,7 @@ import Image from "next/image";
 import { Gamepad2, Sparkles, Calendar, Layers, ShieldCheck, ChevronRight, Award } from "lucide-react";
 import { getGameHubs, getLatestPosts } from "@/lib/data/api";
 import { getSiteUrl, isValidImageUrl, sanitizeMetadataText, sanitizePlatformTags } from "@/lib/utils";
+import { serializeJsonLd } from "@/lib/seo/structured-data";
 
 export const revalidate = 3600; // ISR revalidate fallback a cada 1 hora
 
@@ -59,7 +60,7 @@ export default async function JogosPage() {
       {/* Schema.org JSON-LD */}
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
       />
 
       {/* Hero da Seção */}

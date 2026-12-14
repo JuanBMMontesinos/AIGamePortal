@@ -67,6 +67,7 @@ export function AdminLogsView({
 
   // Estados de modais
   const [selectedLog, setSelectedLog] = useState<AISystemLog | null>(null);
+  const [retryingLogId, setRetryingLogId] = useState<string | null>(null);
   const [showPurgeModal, setShowPurgeModal] = useState(false);
   const [purging, setPurging] = useState(false);
   const [purgeSuccessMessage, setPurgeSuccessMessage] = useState<string | null>(null);
@@ -256,6 +257,45 @@ export function AdminLogsView({
       }
     } catch {
       notify("Erro de rede ao marcar log como resolvido.", "error");
+    }
+  };
+
+  // Ação: Reprocessar tarefa social falha (DLQ Retry)
+  const isLogRetryEligible = (log: AISystemLog) =>
+    !log.resolved_at &&
+    !log.task_completed &&
+    log.is_retryable &&
+    ["social_telegram", "social_x", "social_instagram"].includes(log.service) &&
+    typeof log.metadata?.slug === "string" &&
+    log.metadata.slug.trim().length > 0;
+
+  const handleRetryLog = async (logId: string) => {
+    setRetryingLogId(logId);
+    try {
+      const res = await fetch("/api/admin/logs", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          logId,
+          action: "retry",
+          resolvedBy: "admin_operator",
+        }),
+      });
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        notify(data.message || "Tarefa reprocessada com sucesso!", "success");
+        await fetchLogs(page);
+        if (selectedLog && selectedLog.id === logId && data.log) {
+          setSelectedLog(data.log);
+        }
+      } else {
+        notify(data.error || "Não foi possível reprocessar a tarefa.", "error");
+      }
+    } catch {
+      notify("Erro de rede ao reprocessar tarefa.", "error");
+    } finally {
+      setRetryingLogId(null);
     }
   };
 
@@ -973,6 +1013,18 @@ export function AdminLogsView({
                               <span>Inspecionar</span>
                             </button>
 
+                            {!isResolved && isLogRetryEligible(log) && (
+                              <button
+                                onClick={() => handleRetryLog(log.id)}
+                                disabled={retryingLogId === log.id}
+                                className="px-2 py-1.5 rounded-lg text-xs font-medium bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 transition-colors inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                title="Reprocessar disparo desta tarefa (DLQ)"
+                              >
+                                <RotateCcw className={`w-3.5 h-3.5 ${retryingLogId === log.id ? "animate-spin" : ""}`} />
+                                <span>{retryingLogId === log.id ? "..." : "Reprocessar"}</span>
+                              </button>
+                            )}
+
                             {!isResolved && (
                               <button
                                 onClick={() => handleResolveLog(log.id)}
@@ -1175,13 +1227,25 @@ export function AdminLogsView({
                   </div>
 
                   {!selectedLog.resolved_at && (
-                    <button
-                      onClick={() => handleResolveLog(selectedLog.id)}
-                      className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:brightness-110 active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Check className="w-4 h-4" />
-                      Marcar como Resolvido
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {isLogRetryEligible(selectedLog) && (
+                        <button
+                          onClick={() => handleRetryLog(selectedLog.id)}
+                          disabled={retryingLogId === selectedLog.id}
+                          className="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:brightness-110 active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <RotateCcw className={`w-4 h-4 ${retryingLogId === selectedLog.id ? "animate-spin" : ""}`} />
+                          {retryingLogId === selectedLog.id ? "Reprocessando..." : "Reprocessar"}
+                        </button>
+                      )}
+                      <button
+                        onClick={() => handleResolveLog(selectedLog.id)}
+                        className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:brightness-110 active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Check className="w-4 h-4" />
+                        Marcar como Resolvido
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isServerAdminAuthenticated } from "@/lib/utils/admin-auth";
 import { rateLimit, createRateLimitResponse } from "@/lib/utils/rate-limit";
+import { createAdminClient } from "@/lib/supabase/server";
+import { reprocessFailedLogTask } from "@/lib/services/dlq-reprocessor";
 import {
   getSystemLogsAdmin,
   getSystemLogsKPIsAdmin,
@@ -9,6 +11,7 @@ import {
   GetSystemLogsAdminParams,
 } from "@/lib/data/logs-admin";
 import {
+  AISystemLog,
   FailureReasonCode,
   LogLevel,
   LogService,
@@ -163,11 +166,64 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    if (action === "retry") {
+      const supabase = createAdminClient();
+      if (!supabase) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "SUPABASE_SERVICE_ROLE_KEY não configurada no servidor para reprocessar logs.",
+          },
+          { status: 503, headers: SECURITY_HEADERS }
+        );
+      }
+
+      const { data: logRow, error: fetchLogErr } = await supabase
+        .from("ai_system_logs")
+        .select("*")
+        .eq("id", logId.trim())
+        .maybeSingle();
+
+      if (fetchLogErr || !logRow) {
+        return NextResponse.json(
+          { success: false, error: fetchLogErr?.message || "Registro de log não encontrado." },
+          { status: 404, headers: SECURITY_HEADERS }
+        );
+      }
+
+      const retryRes = await reprocessFailedLogTask(logRow as AISystemLog, {
+        actor: typeof resolvedBy === "string" && resolvedBy.trim() ? resolvedBy.trim() : "admin_operator",
+        supabase,
+      });
+
+      if (!retryRes.success) {
+        return NextResponse.json(
+          { success: false, error: retryRes.message, details: retryRes.error },
+          { status: retryRes.unsupported ? 400 : 502, headers: SECURITY_HEADERS }
+        );
+      }
+
+      const { data: updatedLog } = await supabase
+        .from("ai_system_logs")
+        .select("*")
+        .eq("id", logId.trim())
+        .maybeSingle();
+
+      return NextResponse.json(
+        {
+          success: true,
+          message: retryRes.message,
+          log: (updatedLog || logRow) as AISystemLog,
+        },
+        { status: 200, headers: SECURITY_HEADERS }
+      );
+    }
+
     if (action !== "resolve") {
       return NextResponse.json(
         {
           success: false,
-          error: "Ação não suportada. Apenas action: 'resolve' é permitida no momento.",
+          error: "Ação não suportada. Utilize action: 'resolve' ou 'retry'.",
         },
         { status: 400, headers: SECURITY_HEADERS }
       );

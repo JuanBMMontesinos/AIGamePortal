@@ -51,8 +51,10 @@ export async function PATCH(request: NextRequest) {
     const {
       is_twitter_enabled,
       is_telegram_enabled,
+      is_instagram_enabled,
       twitter_disabled_reason,
       telegram_disabled_reason,
+      instagram_disabled_reason,
     } = body;
 
     const payload: Record<string, any> = {};
@@ -63,11 +65,17 @@ export async function PATCH(request: NextRequest) {
     if (typeof is_telegram_enabled === "boolean") {
       payload.is_telegram_enabled = is_telegram_enabled;
     }
+    if (typeof is_instagram_enabled === "boolean") {
+      payload.is_instagram_enabled = is_instagram_enabled;
+    }
     if (typeof twitter_disabled_reason === "string") {
       payload.twitter_disabled_reason = twitter_disabled_reason.trim() || null;
     }
     if (typeof telegram_disabled_reason === "string") {
       payload.telegram_disabled_reason = telegram_disabled_reason.trim() || null;
+    }
+    if (typeof instagram_disabled_reason === "string") {
+      payload.instagram_disabled_reason = instagram_disabled_reason.trim() || null;
     }
 
     const result = await updateSocialSettingsAdmin(payload);

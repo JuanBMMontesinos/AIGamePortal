@@ -24,21 +24,29 @@ export interface ResolvedTelegramCredentials {
 export interface SocialAdminKPIs {
   isTwitterEnabled: boolean;
   isTelegramEnabled: boolean;
+  isInstagramEnabled: boolean;
   twitterDisabledReason: string | null;
   telegramDisabledReason: string | null;
+  instagramDisabledReason: string | null;
   isTwitterConfigured: boolean;
   isTelegramConfigured: boolean;
+  isInstagramConfigured: boolean;
   twitterApiKeyMasked: string | null;
   twitterAccessTokenMasked: string | null;
   telegramBotTokenMasked: string | null;
   telegramChatId: string | null;
   telegramChatIdSource: TelegramChatIdSource;
+  instagramTokenMasked: string | null;
+  instagramAccountIdMasked: string | null;
   lastTwitterDispatchedAt: string | null;
   lastTwitterDispatchStatus: string;
   lastTwitterDispatchLog: string | null;
   lastTelegramDispatchedAt: string | null;
   lastTelegramDispatchStatus: string;
   lastTelegramDispatchLog: string | null;
+  lastInstagramDispatchedAt: string | null;
+  lastInstagramDispatchStatus: string;
+  lastInstagramDispatchLog: string | null;
   isServiceRoleConfigured?: boolean;
   serverConfigError?: string | null;
 }
@@ -47,17 +55,35 @@ export const DEFAULT_SOCIAL_SETTINGS: SocialSettings = {
   id: "default",
   is_twitter_enabled: false,
   is_telegram_enabled: true,
+  is_instagram_enabled: false,
   twitter_disabled_reason: "Aguardando recarga de créditos no X Developer Portal",
   telegram_disabled_reason: null,
+  instagram_disabled_reason: "Aguardando configuração da Meta Graph API",
   last_twitter_dispatched_at: null,
   last_twitter_dispatch_status: "idle",
   last_twitter_dispatch_log: null,
   last_telegram_dispatched_at: null,
   last_telegram_dispatch_status: "idle",
   last_telegram_dispatch_log: null,
+  last_instagram_dispatched_at: null,
+  last_instagram_dispatch_status: "idle",
+  last_instagram_dispatch_log: null,
   created_at: new Date().toISOString(),
   updated_at: new Date().toISOString(),
 };
+
+function isMissingSocialColumnError(error: unknown): boolean {
+  const code = String((error as any)?.code || "");
+  const message = String((error as any)?.message || "").toLowerCase();
+  return (
+    code === "42703" ||
+    code === "PGRST204" ||
+    (message.includes("column") &&
+      (message.includes("is_instagram_enabled") ||
+        message.includes("instagram_disabled_reason") ||
+        message.includes("last_instagram_dispatch")))
+  );
+}
 
 function hasConfiguredSupabaseUrl(): boolean {
   const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "").trim();
@@ -69,7 +95,45 @@ function buildFailClosedSocialSettings(reason: string): SocialSettings {
     ...DEFAULT_SOCIAL_SETTINGS,
     is_twitter_enabled: false,
     is_telegram_enabled: false,
+    is_instagram_enabled: false,
     telegram_disabled_reason: reason,
+  };
+}
+
+export interface ResolvedInstagramCredentials {
+  accessToken: string | null;
+  accountId: string | null;
+  isConfigured: boolean;
+  missingFields: string[];
+}
+
+/**
+ * Resolve e valida as credenciais do Instagram Business (Meta Graph API).
+ */
+export function resolveInstagramCredentials(): ResolvedInstagramCredentials {
+  const rawToken = process.env.INSTAGRAM_ACCESS_TOKEN?.trim() || "";
+  const rawAccountId =
+    (process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID || process.env.INSTAGRAM_ACCOUNT_ID)?.trim() || "";
+
+  const isPlaceholderToken =
+    !rawToken || rawToken.includes("_example") || rawToken.toLowerCase().includes("your-instagram");
+  const isPlaceholderAccount =
+    !rawAccountId ||
+    rawAccountId.includes("_example") ||
+    rawAccountId.toLowerCase().includes("your-instagram");
+
+  const accessToken = isPlaceholderToken ? null : rawToken;
+  const accountId = isPlaceholderAccount ? null : rawAccountId;
+
+  const missingFields: string[] = [];
+  if (!accessToken) missingFields.push("INSTAGRAM_ACCESS_TOKEN");
+  if (!accountId) missingFields.push("INSTAGRAM_BUSINESS_ACCOUNT_ID");
+
+  return {
+    accessToken,
+    accountId,
+    isConfigured: Boolean(accessToken && accountId),
+    missingFields,
   };
 }
 
@@ -155,7 +219,10 @@ export async function getSocialSettingsAdmin(): Promise<SocialSettings> {
       return { ...DEFAULT_SOCIAL_SETTINGS };
     }
 
-    return data as SocialSettings;
+    return {
+      ...DEFAULT_SOCIAL_SETTINGS,
+      ...(data as Partial<SocialSettings>),
+    };
   } catch (err: any) {
     const reason = `Exceção ao carregar social_settings (${err?.message || err}) — envio bloqueado por segurança`;
     console.warn(`[Social Admin] ${reason}`);
@@ -184,16 +251,60 @@ export async function updateSocialSettingsAdmin(
       updated_at: new Date().toISOString(),
     };
 
-    const { data, error } = await (supabase.from("social_settings") as any)
+    let { data, error } = await (supabase.from("social_settings") as any)
       .upsert(updateData)
       .select()
       .single();
+
+    if (error && isMissingSocialColumnError(error)) {
+      const hasInstagramChanges =
+        payload.is_instagram_enabled !== undefined || payload.instagram_disabled_reason !== undefined;
+
+      const legacyPayload: Record<string, any> = {
+        id: "default",
+        updated_at: updateData.updated_at,
+      };
+      if (payload.is_twitter_enabled !== undefined) {
+        legacyPayload.is_twitter_enabled = payload.is_twitter_enabled;
+      }
+      if (payload.is_telegram_enabled !== undefined) {
+        legacyPayload.is_telegram_enabled = payload.is_telegram_enabled;
+      }
+      if (payload.twitter_disabled_reason !== undefined) {
+        legacyPayload.twitter_disabled_reason = payload.twitter_disabled_reason;
+      }
+      if (payload.telegram_disabled_reason !== undefined) {
+        legacyPayload.telegram_disabled_reason = payload.telegram_disabled_reason;
+      }
+
+      const fallbackRes = await (supabase.from("social_settings") as any)
+        .upsert(legacyPayload)
+        .select()
+        .single();
+
+      if (hasInstagramChanges) {
+        return {
+          success: false,
+          error:
+            "As colunas de controle do Instagram ainda não existem em social_settings. Aplique a migration 20260928000001 no Supabase.",
+        };
+      }
+
+      data = fallbackRes.data;
+      error = fallbackRes.error;
+    }
 
     if (error) {
       return { success: false, error: error.message };
     }
 
-    return { success: true, settings: data as SocialSettings };
+    return {
+      success: true,
+      settings: {
+        ...DEFAULT_SOCIAL_SETTINGS,
+        ...(data as Partial<SocialSettings>),
+      },
+    };
   } catch (err: any) {
     return { success: false, error: err?.message || "Erro desconhecido ao salvar configurações." };
   }
@@ -214,6 +325,7 @@ export async function getSocialKPIsAdmin(): Promise<SocialAdminKPIs> {
   );
 
   const telegram = resolveTelegramCredentials();
+  const instagram = resolveInstagramCredentials();
   const hasUrl = hasConfiguredSupabaseUrl();
   const serviceRoleOk = hasUrl ? hasSupabaseAdminConfig() : true;
   const reason = settings.telegram_disabled_reason || "";
@@ -231,21 +343,29 @@ export async function getSocialKPIsAdmin(): Promise<SocialAdminKPIs> {
   return {
     isTwitterEnabled: settings.is_twitter_enabled,
     isTelegramEnabled: settings.is_telegram_enabled,
+    isInstagramEnabled: settings.is_instagram_enabled,
     twitterDisabledReason: settings.twitter_disabled_reason,
     telegramDisabledReason: settings.telegram_disabled_reason,
+    instagramDisabledReason: settings.instagram_disabled_reason,
     isTwitterConfigured,
     isTelegramConfigured: telegram.isConfigured,
+    isInstagramConfigured: instagram.isConfigured,
     twitterApiKeyMasked: maskSecretKey(twitterApiKey),
     twitterAccessTokenMasked: maskSecretKey(twitterAccessToken),
     telegramBotTokenMasked: maskSecretKey(telegram.botToken),
     telegramChatId: telegram.chatId,
     telegramChatIdSource: telegram.chatIdSource,
+    instagramTokenMasked: maskSecretKey(instagram.accessToken),
+    instagramAccountIdMasked: maskSecretKey(instagram.accountId),
     lastTwitterDispatchedAt: settings.last_twitter_dispatched_at,
     lastTwitterDispatchStatus: settings.last_twitter_dispatch_status,
     lastTwitterDispatchLog: settings.last_twitter_dispatch_log,
     lastTelegramDispatchedAt: settings.last_telegram_dispatched_at,
     lastTelegramDispatchStatus: settings.last_telegram_dispatch_status,
     lastTelegramDispatchLog: settings.last_telegram_dispatch_log,
+    lastInstagramDispatchedAt: settings.last_instagram_dispatched_at,
+    lastInstagramDispatchStatus: settings.last_instagram_dispatch_status,
+    lastInstagramDispatchLog: settings.last_instagram_dispatch_log,
     isServiceRoleConfigured: serviceRoleOk,
     serverConfigError,
   };
@@ -255,7 +375,7 @@ export async function getSocialKPIsAdmin(): Promise<SocialAdminKPIs> {
  * Registra telemetria de um disparo social no banco de dados
  */
 export async function recordSocialDispatchTelemetry(
-  channel: "twitter" | "telegram",
+  channel: "twitter" | "telegram" | "instagram",
   status: "success" | "failed" | "skipped",
   log: string
 ): Promise<void> {
@@ -263,24 +383,35 @@ export async function recordSocialDispatchTelemetry(
     const supabase = createAdminClient();
     if (!supabase) return;
 
+    const nowIso = new Date().toISOString();
     const payload =
       channel === "twitter"
         ? {
-            last_twitter_dispatched_at: new Date().toISOString(),
+            last_twitter_dispatched_at: nowIso,
             last_twitter_dispatch_status: status,
             last_twitter_dispatch_log: log.slice(0, 1000),
           }
-        : {
-            last_telegram_dispatched_at: new Date().toISOString(),
+        : channel === "telegram"
+        ? {
+            last_telegram_dispatched_at: nowIso,
             last_telegram_dispatch_status: status,
             last_telegram_dispatch_log: log.slice(0, 1000),
+          }
+        : {
+            last_instagram_dispatched_at: nowIso,
+            last_instagram_dispatch_status: status,
+            last_instagram_dispatch_log: log.slice(0, 1000),
           };
 
     const { error } = await (supabase.from("social_settings") as any).upsert({
       id: "default",
       ...payload,
-      updated_at: new Date().toISOString(),
+      updated_at: nowIso,
     });
+
+    if (error && isMissingSocialColumnError(error) && channel === "instagram") {
+      return;
+    }
 
     if (error) {
       console.warn(`[Social Admin] Falha ao persistir telemetria do ${channel}: ${error.message}`);

@@ -284,9 +284,11 @@ export function isAllowedImageHost(urlOrHost: string): boolean {
   const trimmed = urlOrHost.trim().toLowerCase();
 
   try {
-    if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+    if (trimmed.startsWith("https://")) {
       const parsed = new URL(trimmed);
       hostname = parsed.hostname.toLowerCase();
+    } else if (trimmed.startsWith("http://")) {
+      return false;
     } else if (!trimmed.includes("/") && !trimmed.includes(":") && !trimmed.includes("?")) {
       hostname = trimmed;
     } else {
@@ -399,14 +401,14 @@ export function decodeHtmlEntitiesInUrl(url: string): string {
 }
 
 /**
- * Valida se uma string é uma URL válida de imagem de capa HTTP/HTTPS,
+ * Valida se uma string é uma URL válida de imagem de capa HTTPS,
  * descartando áudios/vídeos, SVGs de placeholder, pixels de rastreamento e CDNs bloqueados.
  * Aplica também verificação de domínios autorizados para prevenção de SSRF.
  */
 export function isValidImageUrl(url?: string | null): boolean {
   if (!url || typeof url !== "string") return false;
   const trimmed = url.trim();
-  if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) return false;
+  if (!trimmed.startsWith("https://")) return false;
 
   // Rejeita extensões de áudio e vídeo comumente encontradas em enclosures de podcasts
   if (/\.(mp3|wav|ogg|m4a|aac|flac|mp4|webm|mkv|avi)(\?.*)?$/i.test(trimmed)) {

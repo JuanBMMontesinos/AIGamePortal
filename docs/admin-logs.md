@@ -129,16 +129,21 @@ Passo 3: Aplicar Correção de Acordo com a Causa-Raiz
          ├─ Caso erro de rede (RSS_FEED_UNREACHABLE): testar URL no navegador
          └─ Caso erro de rede social (TWITTER_CREDITS_DEPLETED): recarregar créditos
 
-Passo 4: Reexecutar o Fluxo Manualmente via Terminal/CLI (se aplicável)
-         └─ npm run sync:news
+Passo 4: Reprocessar Tarefa Falha (DLQ / Retry)
+         ├─ Pelo Painel: clicar no botão "Reprocessar" na tabela ou modal de detalhes (logs sociais com `task_completed = false` e `is_retryable = true`)
+         └─ Via Terminal/CLI: `npm run reprocess:dlq -- --dry-run` e `npm run reprocess:dlq`
 
 Passo 5: Concluir o Atendimento
-         └─ Clicar no botão "Marcar como Resolvido" para auditoria técnica
+         └─ Tarefas reprocessadas com sucesso são marcadas automaticamente como resolvidas (`task_completed = true`), ou clique em "Marcar como Resolvido" manualmente
 ```
 
 ### Comandos de Reexecução via Terminal:
-Para reexecutar a sincronização imediatamente sem aguardar o cron do GitHub Actions:
+Para reexecutar a sincronização ou reprocessar a fila DLQ imediatamente sem aguardar o cron do GitHub Actions:
 ```bash
+# Reprocessa tarefas sociais pendentes da fila DLQ (modo simulação e execução real)
+npm run reprocess:dlq -- --dry-run
+npm run reprocess:dlq
+
 # Executa o pipeline de ingestão e redação de notícias
 npm run sync:news
 

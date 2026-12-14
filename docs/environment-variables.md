@@ -25,6 +25,9 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 | `TWITTER_API_SECRET` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Consumer API Secret Key correspondente no Developer Portal do X. | `eXamPleApiSecret456...` |
 | `TWITTER_ACCESS_TOKEN` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | User Access Token gerado com permissões de 'Read and Write' na API v2. | `12345678-eXamPleToken...` |
 | `TWITTER_ACCESS_SECRET`| **Privado** (Pipeline / Script) | Opcional (Fase 2) | User Access Token Secret associado para assinatura OAuth 1.0a. | `eXamPleAccessSecret789...` |
+| `INSTAGRAM_ACCESS_TOKEN` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Token de acesso da Meta Graph API v19.0 para publicação no perfil Instagram Business (respeita chave-mestra `is_instagram_enabled` em `/admin/redes`). | `IGQVJ...` |
+| `INSTAGRAM_BUSINESS_ACCOUNT_ID` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | ID numérico da conta Instagram Business vinculada à Página do Facebook na Meta Graph API. | `178414...` |
+| `REQUIRE_EMBEDDING_DEDUP` | **Privado** (Pipeline / Cron) | Opcional | Se `"true"`, aborta a publicação quando `generateEmbedding()` falhar (com log `is_retryable: true`); se `"false"`/omitida, usa fallback léxico de título nas últimas 48h. | `false` |
 | `NEXT_PUBLIC_AMAZON_AFFILIATE_TAG` | Público (Browser & Server) | Sim (Fase 3) | Tag oficial de parceiro associado da Amazon Brasil aplicada nos links curados `/dp/<ASIN>`. | `aigameportal-20` |
 | `AMAZON_PAAPI_ACCESS_KEY` | **Privado** (Pipeline / Script) | Opcional (Fase 3) | Access Key da Amazon PA-API 5.0 para verificação diária automática de estoque e preço via `sync:affiliates`. | `AKIA...` |
 | `AMAZON_PAAPI_SECRET_KEY` | **Privado** (Pipeline / Script) | Opcional (Fase 3) | Secret Key da Amazon PA-API 5.0 usada na assinatura AWS SigV4 das requisições `GetItems`. | `wJalrXUtnFEMI...` |
