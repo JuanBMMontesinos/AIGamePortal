@@ -159,6 +159,18 @@ async function runTests() {
       "2.4 resolveTelegramCredentials rejeita placeholder _example em TELEGRAM_BOT_TOKEN"
     );
 
+    // 2.4b Placeholder/legado em TELEGRAM_CHAT_ID é rejeitado
+    process.env.TELEGRAM_BOT_TOKEN = "12345678:mock_telegram_bot_token_123456789012345";
+    process.env.TELEGRAM_CHAT_ID = "@aigameportal_noticias";
+    delete process.env.TELEGRAM_CHANNEL_ID;
+    const tgPlaceholderChat = resolveTelegramCredentials();
+    assert(
+      tgPlaceholderChat.isConfigured === false &&
+        tgPlaceholderChat.chatId === null &&
+        tgPlaceholderChat.missingFields.includes("TELEGRAM_CHAT_ID/TELEGRAM_CHANNEL_ID"),
+      "2.4b resolveTelegramCredentials rejeita chat ID legado @aigameportal_noticias"
+    );
+
     // 2.5 Ambos ausentes -> skipped: true
     process.env.TELEGRAM_BOT_TOKEN = "12345678:mock_telegram_bot_token_123456789012345";
     delete process.env.TELEGRAM_CHAT_ID;

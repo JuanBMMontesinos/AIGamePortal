@@ -350,6 +350,7 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
   * **Detecção Confiável via `MutationObserver`**: O componente escuta o atributo oficial `data-ad-status` injetado pelo Google AdSense. Ele só oculta o fallback e exibe o anúncio se o Google explicitamente retornar `data-ad-status="filled"`.
   * **Tolerância a `localhost`, AdBlock e Contas em Análise**: Em ambientes de desenvolvimento (`localhost:3000`), redes com AdBlocker ou durante o período de aprovação de domínio da conta do Google, o AdSense não entrega anúncios reais. O portal trata isso de forma transparente, mantendo a monetização ativa através de produtos de afiliados.
   * **Normalização Defensiva de ID**: Converte automaticamente identificadores informados como `pub-XXXXXXXXXXXXXXXX` para o padrão obrigatório `ca-pub-XXXXXXXXXXXXXXXX`.
+  * **Fonte Única de Link do Telegram**: Os CTAs de fallback do Telegram consomem exclusivamente `SOCIAL_LINKS.telegram.url` (sem leitura direta de `process.env.NEXT_PUBLIC_TELEGRAM_URL`) e adaptam dinamicamente o rótulo entre `"Entrar no Canal Grátis"` e `"Abrir Bot no Telegram"` / `"Acessar Bot no Telegram →"` conforme `SOCIAL_LINKS.telegram.badge`.
 - **Arquitetura da Barra Lateral de Leitura**:
   * Desacoplamento de classes `sticky` dentro do componente para prevenir conflitos de *nested sticky context*.
   * O bloco de "Destaques do Portal" permanece no fluxo normal no topo da sidebar e o banner `sidebar-sticky` fica ancorado em `<div className="sticky top-24 pt-2">` logo abaixo, garantindo rolagem sem sobreposições.
@@ -392,17 +393,18 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
   * **X (Twitter)** (`@MadeByAiGames` / `https://x.com/MadeByAiGames`): Breaking news e posts de impacto.
   * **Discord** (Comunidade VIP / `https://discord.gg/C6tYRUBPd`): Alertas de jogos grátis e chat gamer.
   * **YouTube** (`@madebyaigames` / `https://www.youtube.com/@madebyaigames`): Trailers, resumos e gameplays em vídeo.
-  * **Telegram Bot** (`@MadeByAiGamesBot` / `https://t.me/MadeByAiGamesBot`): Alertas instantâneos no smartphone.
+  * **Telegram** (`@MadeByAiGames` / `https://t.me/MadeByAiGames`): Alertas instantâneos no smartphone.
   * **Instagram** (`@madebyaigames` / `https://www.instagram.com/madebyaigames/`): Reels, bastidores e infográficos.
 - **Variantes de UI**:
   * `header`: Ícones ultra-compactos (`14x14px` / `w-3.5 h-3.5`) sem bordas, alinhados perfeitamente no micro-ticker superior ao lado do link de transparência E-E-A-T.
   * `footer`: Botões com cantos arredondados (`p-2 rounded-xl bg-zinc-200/60 dark:bg-gamer-900 border`) na Coluna 1 da Marca.
   * `footer-bottom`: Ícones monocromáticos discretos alinhados na barra inferior ao lado dos termos de uso e links institucionais.
-  * `sidebar`: Card gamer de alto engajamento com ícones, nomes dos canais, badges dinâmicos (*"Jogos Grátis"*, *"Bot Oficial"*) e micro-interações.
+  * `sidebar`: Card gamer de alto engajamento com ícones, nomes dos canais, badges dinâmicos (*"Jogos Grátis"*, *"Canal Oficial"* / *"Bot Oficial"*) e micro-interações.
   * `mobile`: Grade de 2 colunas com alvos de toque generosos para dispositivos móveis dentro do menu hambúrguer.
   * `article`: Barra horizontal sutil de incentivo pós-leitura posicionada antes dos botões de compartilhamento.
 - **Segurança & Boas Práticas**:
   * 100% dos links externos utilizam `target="_blank"` e `rel="noopener noreferrer"`.
+  * O destino do Telegram (`url`, `handle`, `name`, `badge`) é normalizado e protegido contra placeholders legados via `resolveTelegramPublicLink()` em [lib/constants/socials.ts](file:///d:/IAProjects/AIGamePortal/lib/constants/socials.ts).
   * Atributos de acessibilidade completos: `aria-label` e `title` descritivos em todos os elementos clicáveis.
   * SVGs vetoriais puros para fidelidade máxima às marcas oficiais (novo logotipo do X, Discord Clyde, Telegram, YouTube e Instagram).
 

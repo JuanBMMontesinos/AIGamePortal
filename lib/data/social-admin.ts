@@ -137,9 +137,31 @@ export function resolveInstagramCredentials(): ResolvedInstagramCredentials {
   };
 }
 
+const PLACEHOLDER_TELEGRAM_CHAT_IDS = new Set([
+  "@aigameportal_noticias",
+  "aigameportal_noticias",
+  "@aigameportalbot",
+  "aigameportalbot",
+]);
+
+const PLACEHOLDER_TELEGRAM_CHAT_SUBSTRINGS = [
+  "_example",
+  "your-telegram",
+  "seu_canal",
+  "meucanal",
+  "placeholder",
+];
+
+function isPlaceholderTelegramChatId(value: string): boolean {
+  const normalized = value.trim().toLowerCase();
+  if (!normalized) return true;
+  if (PLACEHOLDER_TELEGRAM_CHAT_IDS.has(normalized)) return true;
+  return PLACEHOLDER_TELEGRAM_CHAT_SUBSTRINGS.some((sub) => normalized.includes(sub));
+}
+
 /**
  * Resolve e valida as credenciais do Telegram (TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID || TELEGRAM_CHANNEL_ID),
- * rejeitando placeholders de exemplo como sufixo `_example`.
+ * rejeitando placeholders de exemplo ou legados obsoletos tanto no token quanto no chat/channel ID.
  */
 export function resolveTelegramCredentials(): ResolvedTelegramCredentials {
   const rawToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || "";
@@ -153,10 +175,10 @@ export function resolveTelegramCredentials(): ResolvedTelegramCredentials {
   let chatId: string | null = null;
   let chatIdSource: TelegramChatIdSource = "none";
 
-  if (rawChatId) {
+  if (!isPlaceholderTelegramChatId(rawChatId)) {
     chatId = rawChatId;
     chatIdSource = "TELEGRAM_CHAT_ID";
-  } else if (rawChannelId) {
+  } else if (!isPlaceholderTelegramChatId(rawChannelId)) {
     chatId = rawChannelId;
     chatIdSource = "TELEGRAM_CHANNEL_ID";
   }

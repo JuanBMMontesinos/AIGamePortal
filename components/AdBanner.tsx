@@ -386,12 +386,14 @@ function AffiliatePromoFallback({
           Receba bugs de preço e jogos grátis no seu celular.
         </p>
         <Link
-          href={process.env.NEXT_PUBLIC_TELEGRAM_URL || SOCIAL_LINKS.telegram.url}
+          href={SOCIAL_LINKS.telegram.url}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-400 hover:underline"
         >
-          Entrar no Canal Grátis →
+          {SOCIAL_LINKS.telegram.badge === "Bot Oficial"
+            ? "Acessar Bot no Telegram →"
+            : "Entrar no Canal Grátis →"}
         </Link>
       </div>
     </div>
@@ -402,8 +404,7 @@ function AffiliatePromoFallback({
  * Subcomponente de Fallback: Chamada para o Canal Oficial no Telegram / Comunidade
  */
 function TelegramPromoFallback({ format }: { format: AdFormat }) {
-  const telegramUrl =
-    process.env.NEXT_PUBLIC_TELEGRAM_URL || SOCIAL_LINKS.telegram.url;
+  const telegramUrl = SOCIAL_LINKS.telegram.url;
 
   if (format === "in-article-top") {
     return (
@@ -463,7 +464,11 @@ function TelegramPromoFallback({ format }: { format: AdFormat }) {
         className="w-full max-w-[220px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold transition-colors shadow-md"
       >
         <Send className="w-3.5 h-3.5" />
-        <span>Entrar no Canal Grátis</span>
+        <span>
+          {SOCIAL_LINKS.telegram.badge === "Bot Oficial"
+            ? "Abrir Bot no Telegram"
+            : "Entrar no Canal Grátis"}
+        </span>
       </Link>
     </div>
   );

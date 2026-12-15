@@ -17,7 +17,7 @@ Para garantir que o portal opere com 100% de confiabilidade e sem desperdício d
 ## 2. Acesso e Autenticação
 
 - **URL Local**: `http://localhost:3000/admin/redes`
-- **URL Produção**: `https://aigameportal.vercel.app/admin/redes`
+- **URL Produção**: `https://madebyai.work/admin/redes`
 - **Mecanismo de Segurança**: Protegido por sessão autenticada (`admin_session`) validada pela chave mestra `ADMIN_SECRET_KEY` configurada no `.env.local` e nos secrets da Vercel/GitHub Actions.
 
 ---
@@ -27,7 +27,7 @@ Para garantir que o portal opere com 100% de confiabilidade e sem desperdício d
 ### 3.1 Chaves Mestras de Ativação
 - **X (Twitter)**: Switch Liga/Desliga para envios no perfil oficial `@MadeByAiGames`.
   - Permite definir a justificativa da pausa (ex: *"Aguardando recarga de créditos no X Developer Portal"*).
-- **Telegram**: Switch Liga/Desliga para envios no canal configurado via `TELEGRAM_CHAT_ID` (ou fallback `TELEGRAM_CHANNEL_ID`).
+- **Telegram**: Switch Liga/Desliga para envios no canal configurado via `TELEGRAM_CHAT_ID` (ou fallback `TELEGRAM_CHANNEL_ID`), aceitando username público (ex.: `@madebyaigames`) ou ID numérico (`-100...`) e rejeitando automaticamente valores legados/placeholders (`@aigameportal_noticias`, `@aigameportalbot`, `_example`) via `resolveTelegramCredentials()`.
 - **Instagram Business**: Switch Liga/Desliga (`is_instagram_enabled`, padrão `false`) para publicações via Meta Graph API (`INSTAGRAM_ACCESS_TOKEN` + `INSTAGRAM_BUSINESS_ACCOUNT_ID`), com polling automático de container até `status_code === "FINISHED"` antes de `media_publish` e gravação de telemetria `last_instagram_*`.
 
 ### 3.2 Disparos de Teste Controlados
@@ -38,7 +38,7 @@ O painel inclui botões dedicados de teste:
 ### 3.3 Telemetria e Diagnóstico
 - Exibe o status da última tentativa de envio de cada canal (`OK`, `Pulado`, `Falhou`).
 - Registra no banco o log detalhado do último disparo e a data/hora exata da execução.
-- Exibe dinamicamente o destino resolvido do Telegram (`telegramChatId` e a origem `TELEGRAM_CHAT_ID` / `TELEGRAM_CHANNEL_ID`) e o mascaramento de segurança das credenciais ativas (`TWITTER_API_KEY`, `TWITTER_ACCESS_TOKEN`, `TELEGRAM_BOT_TOKEN`).
+- Exibe dinamicamente o destino resolvido do Telegram (`telegramChatId` válido via `resolveTelegramCredentials()` e a origem `TELEGRAM_CHAT_ID` / `TELEGRAM_CHANNEL_ID`, filtrando placeholders e handles legados) e o mascaramento de segurança das credenciais ativas (`TWITTER_API_KEY`, `TWITTER_ACCESS_TOKEN`, `TELEGRAM_BOT_TOKEN`).
 
 ---
 

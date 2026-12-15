@@ -19,8 +19,8 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 | `NEXT_PUBLIC_SITE_URL` | Público (Browser & Server) | Sim | Domínio canônico do site (`getSiteUrl()`), utilizado para SEO, sitemaps, `/feed.xml`, OpenGraph e chamadas ISR. | `https://madebyai.work` |
 | `RAWG_API_KEY` | **Privado** (Pipeline / Script) | Opcional | Chave da RAWG Video Games Database API para enriquecimento de metadados de jogos (`game-enricher.ts`). | `your-rawg-api-key-here` |
 | `TELEGRAM_BOT_TOKEN` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Token de autenticação HTTP da Telegram Bot API gerado pelo @BotFather (placeholders `_example` são rejeitados). | `123456789:ABCdefGhIJKlm...` |
-| `TELEGRAM_CHAT_ID` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Identificador numérico ou username do canal/grupo do Telegram de destino (prioridade sobre `TELEGRAM_CHANNEL_ID`). | `@aigameportal_noticias` ou `-1001234567890` |
-| `TELEGRAM_CHANNEL_ID` | **Privado / Var** (Pipeline / Script) | Opcional (Fase 2) | Fallback compatível para o identificador do canal/grupo do Telegram quando `TELEGRAM_CHAT_ID` não estiver definido. | `@aigameportal_noticias` ou `-1001234567890` |
+| `TELEGRAM_CHAT_ID` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Identificador numérico ou username do canal/grupo do Telegram de destino (prioridade sobre `TELEGRAM_CHANNEL_ID`; placeholders `_example` e legados são rejeitados). | `@seu_canal_telegram_example` ou `-1001234567890` |
+| `TELEGRAM_CHANNEL_ID` | **Privado / Var** (Pipeline / Script) | Opcional (Fase 2) | Fallback compatível para o identificador do canal/grupo do Telegram quando `TELEGRAM_CHAT_ID` não estiver definido (placeholders `_example` e legados são rejeitados). | `@seu_canal_telegram_example` ou `-1001234567890` |
 | `TWITTER_API_KEY` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Consumer API Key gerada no Developer Portal do X (Twitter). | `eXamPleApiKey123...` |
 | `TWITTER_API_SECRET` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Consumer API Secret Key correspondente no Developer Portal do X. | `eXamPleApiSecret456...` |
 | `TWITTER_ACCESS_TOKEN` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | User Access Token gerado com permissões de 'Read and Write' na API v2. | `12345678-eXamPleToken...` |
@@ -36,7 +36,7 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 | `NEXT_PUBLIC_ADSENSE_SLOT_TOP` | Público (Browser & Server) | Opcional (Fase 3) | ID do slot de anúncio AdSense para o banner superior horizontal (`in-article-top`). | `1234567890` |
 | `NEXT_PUBLIC_ADSENSE_SLOT_MID` | Público (Browser & Server) | Opcional (Fase 3) | ID do slot de anúncio AdSense para o bloco no meio do texto (`in-article-mid`). | `1234567891` |
 | `NEXT_PUBLIC_ADSENSE_SLOT_SIDEBAR` | Público (Browser & Server) | Opcional (Fase 3) | ID do slot de anúncio AdSense para o banner lateral sticky (`sidebar-sticky`). | `1234567892` |
-| `NEXT_PUBLIC_TELEGRAM_URL` | Público (Browser & Server) | Opcional | Link público do Bot/Canal do Telegram oficial. | `https://t.me/MadeByAiGamesBot` |
+| `NEXT_PUBLIC_TELEGRAM_URL` | Público (Browser & Server) | Opcional | Link público do Bot/Canal do Telegram oficial (placeholders e handles legados como `aigameportal_noticias` são rejeitados automaticamente com fallback para `https://t.me/MadeByAiGames`). | `https://t.me/MadeByAiGames` |
 | `NEXT_PUBLIC_DISCORD_URL` | Público (Browser & Server) | Opcional | Link de convite oficial para o servidor Discord do portal. | `https://discord.gg/C6tYRUBPd` |
 | `NEXT_PUBLIC_X_URL` | Público (Browser & Server) | Opcional | Link do perfil oficial no X (Twitter). | `https://x.com/MadeByAiGames` |
 | `NEXT_PUBLIC_YOUTUBE_URL` | Público (Browser & Server) | Opcional | Link do canal oficial do YouTube. | `https://www.youtube.com/@madebyaigames` |
@@ -104,9 +104,16 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 - **Utilizadas em**: [lib/services/social-publisher.ts](file:///h:/IAProjects/AIGamePortal/lib/services/social-publisher.ts), [lib/data/social-admin.ts](file:///h:/IAProjects/AIGamePortal/lib/data/social-admin.ts), [app/api/admin/social/route.ts](file:///h:/IAProjects/AIGamePortal/app/api/admin/social/route.ts) e [.github/workflows/cron-sync-news.yml](file:///h:/IAProjects/AIGamePortal/.github/workflows/cron-sync-news.yml).
 - **Finalidade**: Envio automatizado de posts com imagem de capa (`sendPhoto`), legenda em HTML formatada e botão inline interativo *"Ler Matéria Completa 🎮"* para canais ou grupos de games. O sistema lê `TELEGRAM_CHAT_ID` com fallback automático para `TELEGRAM_CHANNEL_ID` (e o workflow `cron-sync-news.yml` propaga ambos).
 - **Como Obter**:
-  1. No Telegram, converse com o [@BotFather](https://t.me/BotFather) e envie `/newbot` para obter o `TELEGRAM_BOT_TOKEN`.
-  2. Adicione o bot como Administrador do seu canal ou grupo (com permissão de publicar mensagens).
-  3. O `TELEGRAM_CHAT_ID` (ou `TELEGRAM_CHANNEL_ID`) pode ser o username público do canal (ex: `@aigameportal_noticias`) ou o ID numérico obtido via `@userinfobot` / `@getidsbot` (ex: `-1001234567890`).
+  1. No Telegram, converse com o [@BotFather](https://t.me/BotFather) e envie `/newbot` para criar/gerenciar o bot (ex.: `@MadeByAiGamesBot`) e obter o `TELEGRAM_BOT_TOKEN`.
+  2. Adicione o `@MadeByAiGamesBot` como Administrador do canal público (ex.: `@madebyaigames` / `https://t.me/MadeByAiGames`) com permissão **Postar Mensagens**.
+  3. O `TELEGRAM_CHAT_ID` (ou `TELEGRAM_CHANNEL_ID`) pode ser o username público de um canal real (ex.: `@madebyaigames`) ou o ID numérico obtido via `npx tsx scripts/test-social-publisher.ts --find-id` / `@userinfobot` (ex.: `-1001234567890`). Placeholders `_example` e handles obsoletos (como `@aigameportal_noticias` ou `@aigameportalbot`) são rejeitados automaticamente.
+
+---
+
+### 2.6.1 `NEXT_PUBLIC_TELEGRAM_URL` (Opcional)
+- **Utilizada em**: [lib/constants/socials.ts](file:///h:/IAProjects/AIGamePortal/lib/constants/socials.ts), [components/social-links.tsx](file:///h:/IAProjects/AIGamePortal/components/social-links.tsx) e [components/AdBanner.tsx](file:///h:/IAProjects/AIGamePortal/components/AdBanner.tsx).
+- **Finalidade**: Sobrescreve o link público oficial do Telegram exibido no Header, Menu Mobile, Sidebar, Pós-Artigo, Rodapé e banners de fallback.
+- **Validação & Precedência**: Validada por `resolveTelegramPublicUrl()` / `resolveTelegramPublicLink()`, aceitando `@username`, links `t.me`/`telegram.me` ou convites (`t.me/+...` / `t.me/joinchat/...`), rejeitando placeholders e handles legados (`aigameportal_noticias`, `aigameportalbot`, `_example`) e adaptando `name`/`handle`/`badge` automaticamente (**`NEXT_PUBLIC_TELEGRAM_URL` válida > Padrão do Código `https://t.me/MadeByAiGames`**).
 
 ---
 

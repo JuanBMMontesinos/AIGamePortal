@@ -38,7 +38,7 @@ async function checkTelegramUpdates() {
     if (updates.length === 0) {
       console.log("\n⚠️ Nenhuma mensagem encontrada ainda!");
       console.log("👉 Faça o seguinte no Telegram:");
-      console.log("   1. Abra o Telegram e procure pelo seu bot: @aigameportalbot");
+      console.log("   1. Abra o Telegram e procure pelo seu bot: @MadeByAiGamesBot");
       console.log("   2. Clique em Iniciar (ou envie qualquer mensagem, como 'olá')");
       console.log("   3. Rode novamente este comando: npx tsx scripts/test-social-publisher.ts --find-id");
       return;

@@ -9,7 +9,7 @@ Portal moderno de notícias gamer gerenciado por agentes de IA com curadoria, su
 - **X (Twitter)**: [@MadeByAiGames](https://x.com/MadeByAiGames) — Breaking news e cobertura em tempo real.
 - **Discord**: [Comunidade VIP & Jogos Grátis](https://discord.gg/C6tYRUBPd) — Alertas de ofertas 100% free e bate-papo.
 - **YouTube**: [@madebyaigames](https://www.youtube.com/@madebyaigames) — Vídeos, trailers e análises sintetizadas.
-- **Telegram Bot**: [@MadeByAiGamesBot](https://t.me/MadeByAiGamesBot) — Notificações urgentes no smartphone.
+- **Telegram**: [@MadeByAiGames](https://t.me/MadeByAiGames) — Notificações urgentes no smartphone.
 - **Instagram**: [@madebyaigames](https://www.instagram.com/madebyaigames/) — Reels e destaques visuais.
 
 ---
@@ -235,7 +235,7 @@ O repositório conta com pipeline formal de qualidade estática, suítes unitár
 
 - **Typecheck**: `npm run typecheck` (`tsc --noEmit`).
 - **Lint (ESLint 9 Flat Config)**: `npm run lint` (`eslint .` com `eslint.config.mjs`, compatível com Next.js 15/16).
-- **Testes Unitários (Vitest)**: `npm test` (`vitest run`) e `npm run test:watch` cobrindo segurança/HMAC, parser Markdown GFM, Pulso da Comunidade qualitativo, Upstash REST / Rate Limit, fail-closed do Supabase e validação dos workflows.
+- **Testes Unitários (Vitest)**: `npm test` (`vitest run`) e `npm run test:watch` cobrindo segurança/HMAC, links/credenciais do Telegram (`tests/telegram-access.test.ts`), parser Markdown GFM, Pulso da Comunidade qualitativo, Upstash REST / Rate Limit, fail-closed do Supabase e validação dos workflows.
 - **Suítes de Regressão Isoladas**: `npm run test:scripts` executa as 14 suítes em `scripts/test-*.ts` com `scripts/lib/test-env-guard.ts` e `tests/setup-isolation.ts` garantindo zero chamadas ou gravações acidentais no Supabase, Upstash, Resend, Telegram ou Discord de produção.
 - **Pipeline Completo Local**: `npm run test:ci` executa `typecheck`, `lint`, `test` e `test:scripts` em sequência.
 - **Testes que Exigem Banco Dedicado**: Scripts destrutivos/E2E de banco (como `scripts/test-logs-admin.ts`) são ignorados com segurança por padrão e só carregam `.env.local` quando executados explicitamente com `ALLOW_LIVE_DB_TESTS=true`.

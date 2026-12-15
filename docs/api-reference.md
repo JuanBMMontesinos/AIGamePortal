@@ -479,6 +479,25 @@ Envia tweet via `twitter-api-v2` utilizando OAuth 1.0a User Context, respeitando
 
 ---
 
+## 6.1 Links Públicos & Credenciais do Telegram (`lib/constants/socials.ts` & `lib/data/social-admin.ts`)
+
+### `DEFAULT_TELEGRAM_URL` & `DEFAULT_TELEGRAM_HANDLE`
+Constantes de fallback oficial do portal (`"https://t.me/MadeByAiGames"` e `"@MadeByAiGames"`).
+
+### `resolveTelegramPublicUrl(rawUrl?)`
+Normaliza e valida uma URL pública ou `@username` do Telegram para exibição no portal. Aceita domínios `t.me`/`telegram.me` (bot, canal público ou convites `t.me/+...` / `t.me/joinchat/...`) e `@username` válido; rejeita domínios externos, endpoints utilitários (`share`, `iv`, `proxy`, `socks`, `addstickers`) e handles legados/placeholders (`aigameportal_noticias`, `aigameportalbot`, `_example`, `meucanal`, `seu_canal`, `canal_exemplo`), retornando `DEFAULT_TELEGRAM_URL`.
+- **Assinatura**: `export function resolveTelegramPublicUrl(rawUrl?: string | null): string`
+
+### `resolveTelegramPublicLink(rawUrl?)`
+Deriva `{ url, handle, name, badge, isBot }` de forma coerente a partir de `resolveTelegramPublicUrl(rawUrl)`. Alterna automaticamente entre `"Telegram"` / `"Canal Oficial"` (para canais e convites) e `"Telegram Bot"` / `"Bot Oficial"` (quando o username termina com `bot`).
+- **Assinatura**: `export function resolveTelegramPublicLink(rawUrl?: string | null): ResolvedTelegramPublicLink`
+
+### `resolveTelegramCredentials()` (`lib/data/social-admin.ts`)
+Resolve `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` (com fallback para `TELEGRAM_CHANNEL_ID`), rejeitando automaticamente tokens `_example`/`your-telegram` e chat/channel IDs placeholder ou legados (`@aigameportal_noticias`, `@aigameportalbot`, `_example`, `seu_canal`, `meucanal`, `placeholder`).
+- **Assinatura**: `export function resolveTelegramCredentials(): ResolvedTelegramCredentials`
+
+---
+
 ## 7. Módulo de Afiliados e Monetização (`lib/data/affiliates.ts`)
 
 Gerenciamento de produtos ativos, consulta com fallback mock offline e registro analítico de conversão.

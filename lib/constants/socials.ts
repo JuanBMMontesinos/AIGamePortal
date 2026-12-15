@@ -1,3 +1,145 @@
+export const DEFAULT_TELEGRAM_URL = "https://t.me/MadeByAiGames";
+export const DEFAULT_TELEGRAM_HANDLE = "@MadeByAiGames";
+
+const BLOCKED_TELEGRAM_SEGMENTS = new Set([
+  "aigameportal_noticias",
+  "aigameportalbot",
+  "share",
+  "meucanal",
+  "seu_canal",
+  "canal_exemplo",
+  "iv",
+  "proxy",
+  "socks",
+  "addstickers",
+]);
+
+const BLOCKED_TELEGRAM_SUBSTRINGS = [
+  "_example",
+  "placeholder",
+  "your-telegram",
+  "seudominio",
+];
+
+const ALLOWED_TELEGRAM_HOSTS = new Set([
+  "t.me",
+  "www.t.me",
+  "telegram.me",
+  "www.telegram.me",
+]);
+
+const TELEGRAM_USERNAME_REGEX = /^[A-Za-z0-9_]{5,32}$/;
+const TELEGRAM_INVITE_HASH_REGEX = /^[A-Za-z0-9_-]{8,}$/;
+
+function isBlockedTelegramSegment(segment: string): boolean {
+  const lower = segment.toLowerCase();
+  if (BLOCKED_TELEGRAM_SEGMENTS.has(lower)) {
+    return true;
+  }
+  return BLOCKED_TELEGRAM_SUBSTRINGS.some((substring) => lower.includes(substring));
+}
+
+/**
+ * Normaliza e valida uma URL pública do Telegram (bot, canal público ou link de convite),
+ * rejeitando handles obsoletos/placeholders ou domínios inválidos.
+ */
+export function resolveTelegramPublicUrl(rawUrl?: string | null): string {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) {
+    return DEFAULT_TELEGRAM_URL;
+  }
+
+  if (trimmed.startsWith("@")) {
+    const username = trimmed.slice(1);
+    if (TELEGRAM_USERNAME_REGEX.test(username) && !isBlockedTelegramSegment(username)) {
+      return `https://t.me/${username}`;
+    }
+    return DEFAULT_TELEGRAM_URL;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return DEFAULT_TELEGRAM_URL;
+  }
+
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return DEFAULT_TELEGRAM_URL;
+  }
+
+  if (!ALLOWED_TELEGRAM_HOSTS.has(parsed.hostname.toLowerCase())) {
+    return DEFAULT_TELEGRAM_URL;
+  }
+
+  const segments = parsed.pathname.split("/").filter(Boolean);
+  if (segments.length === 0) {
+    return DEFAULT_TELEGRAM_URL;
+  }
+
+  if (isBlockedTelegramSegment(segments[0])) {
+    return DEFAULT_TELEGRAM_URL;
+  }
+
+  if (segments.length === 1) {
+    const target = segments[0];
+    if (TELEGRAM_USERNAME_REGEX.test(target)) {
+      return `https://t.me/${target}`;
+    }
+    if (target.startsWith("+") && TELEGRAM_INVITE_HASH_REGEX.test(target.slice(1))) {
+      return `https://t.me/${target}`;
+    }
+    return DEFAULT_TELEGRAM_URL;
+  }
+
+  if (
+    segments.length === 2 &&
+    segments[0].toLowerCase() === "joinchat" &&
+    TELEGRAM_INVITE_HASH_REGEX.test(segments[1])
+  ) {
+    return `https://t.me/joinchat/${segments[1]}`;
+  }
+
+  return DEFAULT_TELEGRAM_URL;
+}
+
+export interface ResolvedTelegramPublicLink {
+  url: string;
+  handle: string;
+  name: string;
+  badge: string;
+  isBot: boolean;
+}
+
+/**
+ * Deriva URL, handle, nome e badge coerentes para o destino público do Telegram.
+ */
+export function resolveTelegramPublicLink(rawUrl?: string | null): ResolvedTelegramPublicLink {
+  const url = resolveTelegramPublicUrl(rawUrl);
+  const target = url.slice("https://t.me/".length);
+
+  if (target.startsWith("+") || target.toLowerCase().startsWith("joinchat/")) {
+    return {
+      url,
+      handle: "Canal Oficial",
+      name: "Telegram",
+      badge: "Canal Oficial",
+      isBot: false,
+    };
+  }
+
+  const isBot = target.toLowerCase().endsWith("bot");
+  return {
+    url,
+    handle: `@${target}`,
+    name: isBot ? "Telegram Bot" : "Telegram",
+    badge: isBot ? "Bot Oficial" : "Canal Oficial",
+    isBot,
+  };
+}
+
+const telegramLink = resolveTelegramPublicLink(process.env.NEXT_PUBLIC_TELEGRAM_URL);
+
 export interface SocialLink {
   id: "x" | "discord" | "youtube" | "telegram" | "instagram";
   name: string;
@@ -40,11 +182,11 @@ export const SOCIAL_LINKS: Record<SocialLink["id"], SocialLink> = {
   },
   telegram: {
     id: "telegram",
-    name: "Telegram Bot",
-    handle: "@MadeByAiGamesBot",
-    url: process.env.NEXT_PUBLIC_TELEGRAM_URL || "https://t.me/MadeByAiGamesBot",
+    name: telegramLink.name,
+    handle: telegramLink.handle,
+    url: telegramLink.url,
     description: "Alertas instantâneos no celular",
-    badge: "Bot Oficial",
+    badge: telegramLink.badge,
     brandColor: "#229ED9",
     hoverColorClass: "hover:text-[#229ED9] hover:border-[#229ED9]/50",
   },

@@ -13,10 +13,10 @@ O **Made By AI Games** mantém presença ativa nas seguintes plataformas oficiai
 | **X (Twitter)** | `@MadeByAiGames` | [x.com/MadeByAiGames](https://x.com/MadeByAiGames) | Breaking news, enquetes e atualizações velozes. |
 | **Discord** | Comunidade VIP | [discord.gg/C6tYRUBPd](https://discord.gg/C6tYRUBPd) | Alertas de jogos 100% grátis e fórum da comunidade. |
 | **YouTube** | `@madebyaigames` | [youtube.com/@madebyaigames](https://www.youtube.com/@madebyaigames) | Trailers oficiais, resumos e análises em vídeo. |
-| **Telegram Bot** | `@MadeByAiGamesBot` | [t.me/MadeByAiGamesBot](https://t.me/MadeByAiGamesBot) | Alertas instantâneos de notícias urgentes no celular. |
+| **Telegram** | `@MadeByAiGames` | [t.me/MadeByAiGames](https://t.me/MadeByAiGames) | Alertas instantâneos de notícias urgentes no celular. |
 | **Instagram** | `@madebyaigames` | [instagram.com/madebyaigames](https://www.instagram.com/madebyaigames/) | Reels, infográficos gerados por IA e bastidores. |
 
-Todas as constantes estão centralizadas no módulo tipado [lib/constants/socials.ts](file:///d:/IAProjects/AIGamePortal/lib/constants/socials.ts) e renderizadas pelo componente [components/social-links.tsx](file:///d:/IAProjects/AIGamePortal/components/social-links.tsx).
+Todas as constantes estão centralizadas no módulo tipado [lib/constants/socials.ts](file:///d:/IAProjects/AIGamePortal/lib/constants/socials.ts) (com normalização e proteção contra placeholders legados via `resolveTelegramPublicUrl()` / `resolveTelegramPublicLink()`) e renderizadas pelos componentes [components/social-links.tsx](file:///d:/IAProjects/AIGamePortal/components/social-links.tsx) e [components/AdBanner.tsx](file:///d:/IAProjects/AIGamePortal/components/AdBanner.tsx).
 
 ---
 
@@ -125,15 +125,17 @@ A função `generateSocialCopy(payload)` transforma os metadados brutos do artig
 ### 4.1 Telegram
 
 1. Abra o Telegram e procure por [@BotFather](https://t.me/BotFather).
-2. Envie `/newbot` e siga as instruções para criar seu bot e obter o `TELEGRAM_BOT_TOKEN`.
-3. Crie um canal público no Telegram (ex: `t.me/aigameportal_noticias`).
-4. Adicione o bot criado como **Administrador** do canal com a permissão "Post Messages" habilitada.
-5. Defina no seu `.env.local` (e nos **Secrets** / **Variables** do GitHub Actions no Environment `Production` para `.github/workflows/cron-sync-news.yml`, que aceita `TELEGRAM_CHAT_ID` com fallback automático para `TELEGRAM_CHANNEL_ID` em `secrets.*` ou `vars.*`, e rejeita tokens placeholder `_example`):
+2. Envie `/newbot` e siga as instruções para criar seu bot (ex.: `@MadeByAiGamesBot`) e obter o `TELEGRAM_BOT_TOKEN`.
+3. Crie um canal público no Telegram (ex.: `t.me/madebyaigames` / `@madebyaigames`) para broadcasts abertos ao público.
+   > **Nota (Bot vs. Canal Público)**: Se `TELEGRAM_CHAT_ID` apontar para um chat privado de administrador (ID numérico positivo) e `NEXT_PUBLIC_TELEGRAM_URL` apontar diretamente para um bot (`@MadeByAiGamesBot`), visitantes que clicarem no link abrirão o bot, mas **não** receberão postagens automáticas em massa sem um canal público ou fluxo de webhook/assinantes. Para que todo visitante possa se inscrever e ler as notícias publicadas, utilize um **Canal Público** (`https://t.me/MadeByAiGames`) com o `@MadeByAiGamesBot` como Administrador e configure `NEXT_PUBLIC_TELEGRAM_URL` com o link do canal.
+4. Adicione o `@MadeByAiGamesBot` como **Administrador** do canal com a permissão **"Postar Mensagens"** habilitada.
+5. Para descobrir o ID numérico (`-100...`), publique uma mensagem no canal e rode `npx tsx scripts/test-social-publisher.ts --find-id` (ou use `@madebyaigames` diretamente). Para testar o envio real, rode `npx tsx scripts/test-social-publisher.ts --telegram`.
+6. Defina no seu `.env.local` (e nos **Secrets** / **Variables** do GitHub Actions no Environment `Production` para `.github/workflows/cron-sync-news.yml`, que aceita `TELEGRAM_CHAT_ID` com fallback automático para `TELEGRAM_CHANNEL_ID` em `secrets.*` ou `vars.*`, e rejeita tokens/canais placeholder `_example` ou legados como `@aigameportal_noticias`):
    ```env
    TELEGRAM_BOT_TOKEN=123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ_example
-   TELEGRAM_CHAT_ID=@aigameportal_noticias
+   TELEGRAM_CHAT_ID=@madebyaigames
    # Opcional (fallback compatível aceito em social-publisher.ts e cron-sync-news.yml):
-   TELEGRAM_CHANNEL_ID=@aigameportal_noticias
+   TELEGRAM_CHANNEL_ID=@madebyaigames
    ```
 
 ### 4.2 X (Twitter)
