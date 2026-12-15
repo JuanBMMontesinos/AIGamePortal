@@ -84,7 +84,7 @@ npm run start
 - `/admin/afiliados` (`app/admin/afiliados/page.tsx`): **Painel de Afiliados**, gestão de produtos parceiros e métricas de cliques.
 - `/admin/newsletter` (`app/admin/newsletter/page.tsx`): **Painel da Newsletter**, controle de ativação/pausa de envios, diagnóstico Resend e gestão de inscritos.
 - `/admin/discord` (`app/admin/discord/page.tsx`): **Painel do Discord**, gestão do link público de convite (com validação ao vivo), controle de ativação/pausa de envios (jogos grátis e breaking news), diagnóstico de webhooks e histórico de alertas.
-- `/admin/redes` (`app/admin/redes/page.tsx`): **Painel de Redes Sociais**, controle de disparo para X/Twitter e Telegram com status de faturamento e testes manuais.
+- `/admin/redes` (`app/admin/redes/page.tsx`): **Painel de Redes Sociais**, controle de disparo para X/Twitter, Telegram e Instagram Business com filtro de prioridade editorial, teto diário (BRT), auto-pausa em falhas fatais (`HTTP 402/401/403`), validação de placeholders (`resolveTwitterCredentials`), seletor Com URL vs. Sem URL (economia de créditos) e testes manuais.
 - `/admin/logs` (`app/admin/logs/page.tsx`): **Central de Logs & Auditoria de IA**, telemetria de agentes, triagem de tarefas não concluídas pela IA (`task_completed = false`), análise de causas-raiz e expurgo de retenção.
 - `/api/metrics/summary` (`app/api/metrics/summary/route.ts`): **Rota de Telemetria Interna Protegida** (Fase 7), acesso restrito a administradores (HMAC/Cookie/x-admin-key), rate limiting contra DoS e dados confidenciais consolidados.
 - `/api/metrics/public` (`app/api/metrics/public/route.ts`): **Endpoint de Métricas Públicas Sanitizadas** (Fase 7), com cache no Edge/CDN para contadores gerais (posts e plataformas).
@@ -213,6 +213,7 @@ Consulte a pasta [supabase/](file:///d:/IAProjects/AIGamePortal/supabase):
 - [20260926000001_gemini_api_keys.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20260926000001_gemini_api_keys.sql): Tabela `gemini_api_keys` para gestão dinâmica do pool de chaves Gemini com RLS restrito a `service_role`.
 - [20261211000001_increment_post_views_rpc.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20261211000001_increment_post_views_rpc.sql): Função RPC atômica `increment_post_views(post_slug TEXT)` com `SECURITY DEFINER` e acesso restrito a `service_role`.
 - [20261215000001_discord_invite_url.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20261215000001_discord_invite_url.sql): Coluna `invite_url` em `discord_settings` (editável em `/admin/discord`) e RPC pública `SECURITY DEFINER` `get_discord_public_invite()` preservando o RLS dos webhooks.
+- [20261215000002_twitter_controls_and_autopause.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20261215000002_twitter_controls_and_autopause.sql): Controles avançados do X em `social_settings` (`twitter_priority_mode`, `twitter_min_reliability`, `twitter_allow_rumors`, `twitter_allowed_categories`, `twitter_daily_limit`, `twitter_daily_count`, `twitter_daily_count_date`, `twitter_auto_pause_enabled`, `twitter_include_url`).
 - [seed.sql](file:///h:/IAProjects/AIGamePortal/supabase/seed.sql): Categorias e feeds RSS iniciais.
 
 ## 📊 Métricas B2B, Edge Caching & MediaTech (Fase 4)
@@ -236,7 +237,7 @@ O repositório conta com pipeline formal de qualidade estática, suítes unitár
 
 - **Typecheck**: `npm run typecheck` (`tsc --noEmit`).
 - **Lint (ESLint 9 Flat Config)**: `npm run lint` (`eslint .` com `eslint.config.mjs`, compatível com Next.js 15/16).
-- **Testes Unitários (Vitest)**: `npm test` (`vitest run`) e `npm run test:watch` cobrindo segurança/HMAC, links/credenciais do Telegram (`tests/telegram-access.test.ts`), parser Markdown GFM, Pulso da Comunidade qualitativo, Upstash REST / Rate Limit, fail-closed do Supabase e validação dos workflows.
+- **Testes Unitários (Vitest)**: `npm test` (`vitest run`) e `npm run test:watch` cobrindo segurança/HMAC, links/credenciais do Telegram (`tests/telegram-access.test.ts`), controles avançados do X (`tests/twitter-controls.test.ts` — filtro de prioridade, teto diário, auto-pausa `402/401/403`, validação de placeholders e copy com/sem URL), parser Markdown GFM, Pulso da Comunidade qualitativo, Upstash REST / Rate Limit, fail-closed do Supabase e validação dos workflows.
 - **Suítes de Regressão Isoladas**: `npm run test:scripts` executa as 14 suítes em `scripts/test-*.ts` com `scripts/lib/test-env-guard.ts` e `tests/setup-isolation.ts` garantindo zero chamadas ou gravações acidentais no Supabase, Upstash, Resend, Telegram ou Discord de produção.
 - **Pipeline Completo Local**: `npm run test:ci` executa `typecheck`, `lint`, `test` e `test:scripts` em sequência.
 - **Testes que Exigem Banco Dedicado**: Scripts destrutivos/E2E de banco (como `scripts/test-logs-admin.ts`) são ignorados com segurança por padrão e só carregam `.env.local` quando executados explicitamente com `ALLOW_LIVE_DB_TESTS=true`.

@@ -446,36 +446,46 @@ Serviço modular que consulta APIs estruturadas de videogames (RAWG Video Games 
 
 ## 6. Módulo de Distribuição Social (`lib/services/social-publisher.ts`)
 
-Módulo responsável pelo envio automatizado de notícias para redes sociais com formatação e regras adaptadas por canal.
+Módulo responsável pelo envio automatizado de notícias para redes sociais (Telegram, X/Twitter e Instagram Business) com formatação e regras adaptadas por canal.
 
 ### `publishToSocialNetworks(payload)`
-Orquestrador central de publicação multi-canal. Executa disparos em paralelo via `Promise.allSettled`, garantindo execução 100% não-bloqueante e tolerante a falhas.
+Orquestrador central de publicação multi-canal. Carrega `SocialSettings` via `getSocialSettingsAdmin()`, gera as copies respeitando `twitter_include_url` e executa disparos em paralelo via `Promise.allSettled`, garantindo execução 100% não-bloqueante e tolerante a falhas.
 - **Assinatura**:
   ```typescript
   export async function publishToSocialNetworks(
     payload: SocialArticlePayload
   ): Promise<SocialPublishResult>
   ```
-- **Parâmetros**: `SocialArticlePayload` contendo `title`, `slug`, `url`, `tldr`, `category`, `coverImageUrl`, `isRumor`, `platforms`.
-- **Retorno**: `Promise<SocialPublishResult>` com status de envio ou erro por rede social.
+- **Parâmetros**: `SocialArticlePayload` contendo `title`, `slug`, `url`, `tldr`, `content?`, `category`, `coverImageUrl?`, `isRumor?`, `reliabilityScore?`, `platforms?`.
+- **Retorno**: `Promise<SocialPublishResult>` (`telegram`, `twitter`, `instagram` com `ChannelPublishResult`: `{ success, messageId?, tweetId?, postId?, error?, skipped?, autoPaused?, skipReasonCode? }`).
 
-### `generateSocialCopy(payload)`
-Gera as copies otimizadas para Telegram (HTML rica com botão inline) e X/Twitter (<= 280 caracteres).
+### `generateSocialCopy(payload, options?)` & `buildTwitterCopy(input)`
+Gera as copies otimizadas para Telegram (HTML rica com botão inline, até 1.024 chars visíveis), Instagram e X/Twitter (`<= 280` caracteres).
 - **Assinatura**:
   ```typescript
-  export function generateSocialCopy(payload: SocialArticlePayload): SocialCopy
+  export function generateSocialCopy(
+    payload: SocialArticlePayload,
+    options?: { twitterIncludeUrl?: boolean }
+  ): SocialCopy
   ```
-- **Regras**:
-  - Ganchos gamer com emojis (`🎮`, `🚨 [RUMOR]`).
-  - 2 bullet points condensados a partir do `tldr`.
-  - Link canônico do artigo no portal.
-  - 3 a 4 hashtags estratégicas por categoria e plataforma.
+- **Regras do X (`buildTwitterCopy`)**:
+  - Ganchos gamer com emojis (`🎮`, `🚨 [RUMOR]`), até 2 bullet points do `tldr` e 3–4 hashtags contextuais.
+  - `includeUrl = true` (padrão em chamadas diretas): inclui URL canônica com cálculo `t.co` (23 chars).
+  - `includeUrl = false`: omite URLs e domínios para operar na tarifa econômica sem link, usando CTA `"🔗 Leia a matéria completa no link da bio!"`.
+  - Compressão progressiva em 5 níveis garantindo rigorosamente `<= 280` caracteres.
 
-### `sendToTelegram(payload, copy)`
+### `sendToTelegram(payload, copy, preloadedSettings?)`
 Envia publicação com capa (`sendPhoto`) ou texto (`sendMessage`) via Telegram Bot API com botão inline *"Ler Matéria Completa 🎮"*.
 
-### `sendToTwitter(payload, copy)`
-Envia tweet via `twitter-api-v2` utilizando OAuth 1.0a User Context, respeitando rigorosamente o limite de 280 caracteres.
+### `sendToTwitter(payload, copy?, preloadedSettings?, options?)` & `resetTwitterRuntimeGuards()`
+Envia tweet via `twitter-api-v2` (OAuth 1.0a User Context) aplicando em ordem:
+1. Circuit breaker em memória (bloqueia novas tentativas no mesmo run após auto-pausa).
+2. Chave mestre `is_twitter_enabled`.
+3. `resolveTwitterCredentials()` (rejeita ausentes e placeholders).
+4. `evaluateTwitterPriorityFilter(payload, settings)` (modo, confiabilidade mínima, rumores e categorias).
+5. Teto diário (`twitter_daily_limit` no fuso BRT via `getTwitterQuotaDateKey()`).
+6. Envio + atualização de contador diário (`incrementTwitterDailyCount()`) ou auto-pausa (`autoPauseTwitterChannel()`) se ocorrer erro fatal (`HTTP 402`, `401` ou `403`) com `twitter_auto_pause_enabled = true`.
+- `resetTwitterRuntimeGuards()` limpa o circuit breaker e o contador em memória (chamado quando `is_twitter_enabled: true` é salvo via `/api/admin/social` e em testes).
 
 ---
 
@@ -495,6 +505,31 @@ Deriva `{ url, handle, name, badge, isBot }` de forma coerente a partir de `reso
 ### `resolveTelegramCredentials()` (`lib/data/social-admin.ts`)
 Resolve `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` (com fallback para `TELEGRAM_CHANNEL_ID`), rejeitando automaticamente tokens `_example`/`your-telegram` e chat/channel IDs placeholder ou legados (`@aigameportal_noticias`, `@aigameportalbot`, `_example`, `seu_canal`, `meucanal`, `placeholder`).
 - **Assinatura**: `export function resolveTelegramCredentials(): ResolvedTelegramCredentials`
+
+---
+
+## 6.2 Controles do X, Prioridade Editorial & Endpoint `/api/admin/social`
+
+### `lib/utils/news-priority.ts`
+Módulo puro compartilhado entre o pipeline de ingestão, o publicador do X e o painel `/admin/redes`:
+- **`TWITTER_CATEGORY_OPTIONS` & `VALID_TWITTER_CATEGORY_SLUGS`**: Lista canônica das 7 categorias (`playstation`, `xbox`, `nintendo`, `pc-gaming`, `hardware`, `industria`, `geral`).
+- **`normalizeCategorySlug(category?)`**: Normaliza acentos e espaços para o slug canônico (ex.: `"Indústria"` -> `"industria"`).
+- **`isHighImpactBreakingNews(title, content, reliabilityScore, category?)`**: Identifica breaking news de alto impacto (novos consoles, revelações mundiais, fechamentos/aquisições e anúncios oficiais 5/5 de Hardware/Indústria).
+- **`getTwitterQuotaDateKey(now?)`**: Retorna `YYYY-MM-DD` no fuso `America/Sao_Paulo` (BRT) para reset diário do limite do X.
+- **`evaluateTwitterPriorityFilter(payload, settings)`**: Avalia categorias permitidas, modo (`high_impact`, `official_only`, `all`), nota mínima de confiabilidade (`1..5`) e permissão de rumores.
+
+### `lib/data/social-admin.ts` (X / Twitter)
+- **`resolveTwitterCredentials()`**: Valida `TWITTER_API_KEY`, `TWITTER_API_SECRET`, `TWITTER_ACCESS_TOKEN` e `TWITTER_ACCESS_SECRET`, retornando `isConfigured`, `missingFields` e `placeholderFields` (rejeita `your-twitter*`, `_example`, `placeholder`, `sua_api_*`, etc.).
+- **`autoPauseTwitterChannel(reason)`**: Persiste `is_twitter_enabled: false`, `twitter_disabled_reason` e telemetria `last_twitter_dispatch_status: "failed"` em `social_settings` usando apenas colunas base (compatível mesmo antes de novas migrations).
+- **`incrementTwitterDailyCount(todayKey?)`**: Incrementa `twitter_daily_count` na data BRT em `social_settings`, zerando automaticamente quando a data muda.
+
+### Endpoint `/api/admin/social` (`app/api/admin/social/route.ts`)
+Protegido por `isServerAdminAuthenticated` / `enforceAdminApiGuard`:
+- **`GET /api/admin/social`**: Retorna `{ settings, kpis }` (incluindo `twitterMissingFields`, `twitterPlaceholderFields`, `twitterDailyCountToday`, `twitterDailyLimit`, `twitterIncludeUrl`, `twitterAutoPauseEnabled`, `twitterPriorityMode`).
+- **`PATCH /api/admin/social`**: Valida e atualiza chaves mestras, motivos de pausa e políticas do X (`twitter_priority_mode`, `twitter_min_reliability`, `twitter_allow_rumors`, `twitter_allowed_categories`, `twitter_daily_limit`, `twitter_auto_pause_enabled`, `twitter_include_url`). Ao salvar `is_twitter_enabled: true`, invoca `resetTwitterRuntimeGuards()`.
+- **`POST /api/admin/social`**:
+  - `{ "action": "test_twitter", "include_url"?: boolean }`: Valida credenciais com `resolveTwitterCredentials()` (HTTP 400 se ausentes ou placeholder), envia tweet de teste respeitando o formato com ou sem URL e aciona `autoPauseTwitterChannel()` se ocorrer `HTTP 402/401/403` com auto-pausa ativa (retornando `autoPaused: true`).
+  - `{ "action": "test_telegram" }`: Dispara mensagem de validação no canal do Telegram.
 
 ---
 

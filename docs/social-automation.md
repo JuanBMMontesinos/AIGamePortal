@@ -119,14 +119,18 @@ A função `generateSocialCopy(payload)` transforma os metadados brutos do artig
 ### 3.2 X / Twitter (API v2)
 
 - **Biblioteca**: `twitter-api-v2` (`^1.29.1`).
-- **Autenticação**: OAuth 1.0a User Context com 4 chaves (Consumer Key/Secret + Access Token/Secret).
+- **Autenticação & Validação de Placeholders**: OAuth 1.0a User Context com 4 chaves (Consumer Key/Secret + Access Token/Secret), validadas por `resolveTwitterCredentials()` para rejeitar strings vazias ou placeholders de exemplo (`your-twitter-*`, `_example`, etc.).
+- **Filtro de Prioridade & Teto Diário (`evaluateTwitterPriorityFilter`)**: Antes de enviar à API do X, `sendToTwitter()` valida o modo configurado em `/admin/redes` (`high_impact`, `official_only` ou `all`), confiabilidade mínima (`1–5`), permissão de rumores, categorias permitidas e limite diário de envios no fuso BRT (`America/Sao_Paulo`).
+- **Auto-pausa Inteligente**: Se `twitter_auto_pause_enabled` estiver ativo e a API retornar erro fatal (`HTTP 402 credits depleted`, `HTTP 401 Unauthorized` ou `HTTP 403 Forbidden`), o sistema desativa `is_twitter_enabled` automaticamente no Supabase (`autoPauseTwitterChannel`) e ativa um circuit breaker em memória para interromper novas tentativas no mesmo run.
+- **Formato Com URL vs. Sem URL**:
+  - **Com URL (`twitter_include_url: true`)**: inclui o link canônico da notícia (`t.co` conta como 23 caracteres).
+  - **Sem URL (`twitter_include_url: false`)**: omite links e domínios para evitar a cobrança extra de URL no modelo pay-per-use do X, exibindo o CTA textual *"🔗 Leia a matéria completa no link da bio!"*.
 - **Controle de 280 Caracteres**:
-  - URLs contam como 23 caracteres na API v2 do Twitter (`t.co`).
   - O algoritmo `buildTwitterCopy` aplica compressão progressiva em 5 níveis caso o texto exceda a margem:
-    1. Hook completo + 2 bullets + URL + Hashtags.
-    2. Bullets comprimidos para até 60 caracteres.
+    1. Hook completo + 2 bullets + CTA/URL + Hashtags.
+    2. Bullets comprimidos para até 58 caracteres.
     3. Redução para 1 bullet ultra-curto.
-    4. Remoção de bullets (Hook + URL + Hashtags).
+    4. Remoção de bullets (Hook + CTA/URL + Hashtags).
     5. Truncamento com reticências no Hook para assegurar `<= 280` caracteres.
 
 ### 3.3 Facebook (Página Oficial via Meta Graph API v25.0)
@@ -234,15 +238,18 @@ A função `generateSocialCopy(payload)` transforma os metadados brutos do artig
 
 ---
 
-## 5. Testes e Validação Manual
+## 5. Testes e Validação Manual e Automatizada
 
-O repositório inclui um script dedicado para testar e inspecionar a geração das copies e validar disparos reais:
+O repositório inclui testes unitários dedicados em Vitest e scripts CLI para inspecionar a geração das copies, regras de prioridade/auto-pausa e validar disparos reais:
 
 ```bash
-# 1. Modo DRY-RUN (inspeciona a formatação e contagem de caracteres sem gastar requisições)
+# 1. Suíte unitária Vitest (filtro de prioridade, limite diário, auto-pausa 402/401/403, placeholders e com/sem URL)
+npx vitest run tests/twitter-controls.test.ts
+
+# 2. Modo DRY-RUN (inspeciona a formatação, contagem de caracteres e logs sem gastar requisições)
 npx tsx scripts/test-social-publisher.ts
 
-# 2. Modo LIVE (executa envio real nas redes configuradas no .env.local)
+# 3. Modo LIVE (executa envio real nas redes configuradas no .env.local)
 npx tsx scripts/test-social-publisher.ts --live
 ```
 

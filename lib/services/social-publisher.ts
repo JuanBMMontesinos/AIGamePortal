@@ -1,14 +1,21 @@
 import { TwitterApi } from "twitter-api-v2";
 import { isValidImageUrl } from "../utils";
 import {
+  autoPauseTwitterChannel,
   getSocialSettingsAdmin,
+  incrementTwitterDailyCount,
   recordSocialDispatchTelemetry,
   resolveFacebookCredentials,
   resolveInstagramCredentials,
   resolveRedditCredentials,
   resolveTelegramCredentials,
+  resolveTwitterCredentials,
 } from "../data/social-admin";
 import { resolveInstagramEditorialCardUrl } from "./instagram-card";
+import {
+  evaluateTwitterPriorityFilter,
+  getTwitterQuotaDateKey,
+} from "../utils/news-priority";
 import { logAITask, logSocialDispatch } from "./logger";
 import { FailureReasonCode, SocialSettings } from "@/types/database";
 
@@ -34,6 +41,7 @@ export interface SocialArticlePayload {
   slug: string;
   url: string;
   tldr: string[] | string;
+  content?: string;
   category: string;
   coverImageUrl?: string | null;
   isRumor?: boolean;
@@ -61,6 +69,8 @@ export interface ChannelPublishResult {
   postUrl?: string;
   error?: string;
   skipped?: boolean;
+  autoPaused?: boolean;
+  skipReasonCode?: string;
 }
 
 export interface SocialPublishResult {
@@ -294,7 +304,10 @@ export function resolveHashtags(category: string, isRumor = false, platforms: st
 /**
  * Gera copies otimizadas e engajadoras para Telegram (HTML rica) e X/Twitter (<= 280 caracteres)
  */
-export function generateSocialCopy(payload: SocialArticlePayload): SocialCopy {
+export function generateSocialCopy(
+  payload: SocialArticlePayload,
+  options?: { twitterIncludeUrl?: boolean }
+): SocialCopy {
   const { title, tldr, category, url, isRumor = false, platforms = [] } = payload;
 
   const rawBullets = extractKeyBullets(tldr, 2);
@@ -320,13 +333,13 @@ export function generateSocialCopy(payload: SocialArticlePayload): SocialCopy {
   // B. Formatação para X (Twitter) — Limite Estrito de 280 Caracteres
   // --------------------------------------------------------------------------
   // Twitter conta URLs como 23 caracteres (t.co wrap).
-  // Para máxima segurança, garantimos que tanto o comprimento bruto quanto o
-  // comprimento ponderado pelo t.co fiquem dentro da margem de 280 chars.
+  // Quando twitterIncludeUrl === false, omite URLs/domínios para operar na tarifa mínima (~US$ 0,015).
   const twitterCopy = buildTwitterCopy({
     hook: rawHook,
     bullets: rawBullets,
     url,
     hashtagsLine,
+    includeUrl: options?.twitterIncludeUrl ?? true,
   });
 
   // --------------------------------------------------------------------------
@@ -421,67 +434,87 @@ export function buildFacebookCopy(input: {
 }
 
 /**
- * Constrói a copy do Twitter respeitando estritamente o limite de 280 caracteres
+ * Constrói a copy do Twitter respeitando estritamente o limite de 280 caracteres.
+ * Quando `includeUrl` é false, não inclui URL nem domínios (evitando conversão t.co e cobrança extra).
  */
 interface TwitterCopyInput {
   hook: string;
   bullets: string[];
   url: string;
   hashtagsLine: string;
+  includeUrl?: boolean;
 }
 
+const TWITTER_NO_URL_CTA = "🔗 Leia a matéria completa no link da bio!";
+
 export function buildTwitterCopy(input: TwitterCopyInput): string {
-  const { hook, bullets, url, hashtagsLine } = input;
+  const { hook, bullets, url, hashtagsLine, includeUrl = true } = input;
   const TCO_URL_LENGTH = 23;
   const MAX_LIMIT = 280;
 
+  const ctaLine = includeUrl ? `👉 ${url}` : TWITTER_NO_URL_CTA;
+
   function calculateTwitterLength(text: string): number {
+    if (!includeUrl) {
+      return text.length;
+    }
     // Substitui a URL pelo tamanho fixo de 23 caracteres do t.co
     const replaced = text.replace(url, "x".repeat(TCO_URL_LENGTH));
     return replaced.length;
   }
 
-  // Tentativa 1: Hook completo + 2 bullets compactos + URL + Hashtags
-  const formattedBullets = bullets.map((b) => `▪️ ${b}`).join("\n");
-  let candidate = `${hook}\n\n${formattedBullets}\n\n👉 ${url}\n\n${hashtagsLine}`.trim();
+  function formatTweet(hookText: string, bulletLines: string[]): string {
+    const sections = [hookText.trim()];
+    if (bulletLines.length > 0) {
+      sections.push(bulletLines.join("\n"));
+    }
+    sections.push(ctaLine);
+    if (hashtagsLine.trim()) {
+      sections.push(hashtagsLine.trim());
+    }
+    return sections.join("\n\n").trim();
+  }
+
+  // Tentativa 1: Hook completo + 2 bullets compactos + CTA/URL + Hashtags
+  const formattedBullets = bullets.filter(Boolean).map((b) => `▪️ ${b}`);
+  let candidate = formatTweet(hook, formattedBullets);
 
   if (calculateTwitterLength(candidate) <= MAX_LIMIT) {
     return candidate;
   }
 
-  // Tentativa 2: Encurtar cada bullet point para no máximo 60 caracteres
-  const shortenedBullets = bullets
-    .map((b) => (b.length > 58 ? `${b.slice(0, 55).trim()}...` : b))
-    .map((b) => `▪️ ${b}`)
-    .join("\n");
-
-  candidate = `${hook}\n\n${shortenedBullets}\n\n👉 ${url}\n\n${hashtagsLine}`.trim();
-  if (calculateTwitterLength(candidate) <= MAX_LIMIT) {
-    return candidate;
-  }
-
-  // Tentativa 3: Manter apenas 1 bullet point
+  // Tentativa 2: Encurtar cada bullet point para no máximo 58 caracteres
   if (bullets.length > 0) {
+    const shortenedBullets = bullets
+      .filter(Boolean)
+      .map((b) => (b.length > 58 ? `${b.slice(0, 55).trim()}...` : b))
+      .map((b) => `▪️ ${b}`);
+
+    candidate = formatTweet(hook, shortenedBullets);
+    if (calculateTwitterLength(candidate) <= MAX_LIMIT) {
+      return candidate;
+    }
+
+    // Tentativa 3: Manter apenas 1 bullet point
     const singleBullet = bullets[0].length > 70 ? `${bullets[0].slice(0, 67).trim()}...` : bullets[0];
-    candidate = `${hook}\n\n▪️ ${singleBullet}\n\n👉 ${url}\n\n${hashtagsLine}`.trim();
+    candidate = formatTweet(hook, [`▪️ ${singleBullet}`]);
     if (calculateTwitterLength(candidate) <= MAX_LIMIT) {
       return candidate;
     }
   }
 
-  // Tentativa 4: Sem bullets (apenas Hook + URL + Hashtags)
-  candidate = `${hook}\n\n👉 ${url}\n\n${hashtagsLine}`.trim();
+  // Tentativa 4: Sem bullets (apenas Hook + CTA/URL + Hashtags)
+  candidate = formatTweet(hook, []);
   if (calculateTwitterLength(candidate) <= MAX_LIMIT) {
     return candidate;
   }
 
-  // Tentativa 5: Truncar o gancho/título para caber com URL e Hashtags
-  // Estrutura fixa: "... \n\n👉 " + 23 + "\n\n" + hashtagsLine
-  const fixedLength = 4 + 4 + TCO_URL_LENGTH + 2 + hashtagsLine.length;
-  const maxHookLength = Math.max(20, MAX_LIMIT - fixedLength - 4);
-  const truncatedHook = `${hook.slice(0, maxHookLength).trim()}...`;
+  // Tentativa 5: Truncar o gancho/título para caber com CTA/URL e Hashtags
+  const overhead = calculateTwitterLength(formatTweet("X", [])) - 1;
+  const maxHookLength = Math.max(10, MAX_LIMIT - overhead - 3);
+  const truncatedHook = `${hook.slice(0, maxHookLength).trimEnd()}...`;
 
-  return `${truncatedHook}\n\n👉 ${url}\n\n${hashtagsLine}`.trim();
+  return formatTweet(truncatedHook, []);
 }
 
 // ============================================================================
@@ -678,46 +711,179 @@ export async function sendToTelegram(
 // ENVIO X (TWITTER API V2)
 // ============================================================================
 
+// Guardas em memória do processo atual (circuit breaker de auto-pausa e contagem diária)
+let twitterRuntimeAutoPausedReason: string | null = null;
+let twitterRuntimeDailyCount: { date: string; count: number } | null = null;
+
 /**
- * Envia tweet via twitter-api-v2 com credenciais OAuth 1.0a User Context
+ * Reseta o circuit breaker e o contador em memória do X (usado após reativação no painel ou em testes).
+ */
+export function resetTwitterRuntimeGuards(): void {
+  twitterRuntimeAutoPausedReason = null;
+  twitterRuntimeDailyCount = null;
+}
+
+export interface SendToTwitterOptions {
+  tweetFn?: (text: string) => Promise<{ data?: { id?: string } }>;
+  onAutoPause?: (reason: string) => Promise<void>;
+  onDispatchSuccess?: (todayKey: string) => Promise<void>;
+  now?: Date;
+}
+
+/**
+ * Envia tweet via twitter-api-v2 com credenciais OAuth 1.0a User Context,
+ * aplicando validação de placeholders, filtro de prioridade, limite diário e auto-pausa.
  */
 export async function sendToTwitter(
   payload: SocialArticlePayload,
-  copy: string,
-  preloadedSettings?: SocialSettings
+  copy?: string,
+  preloadedSettings?: SocialSettings,
+  options?: SendToTwitterOptions
 ): Promise<ChannelPublishResult> {
+  // 1. Circuit breaker em memória: evita novas chamadas no mesmo run após erro fatal (402/401/403)
+  if (twitterRuntimeAutoPausedReason) {
+    console.log(`  ℹ️ [SocialPublisher:Twitter] ${twitterRuntimeAutoPausedReason}. Disparo pulado.`);
+    await recordSocialDispatchTelemetry("twitter", "skipped", twitterRuntimeAutoPausedReason);
+    await logSocialDispatch("x", "skipped", twitterRuntimeAutoPausedReason, {
+      auto_paused: true,
+      title: payload.title,
+      slug: payload.slug,
+    });
+    return {
+      success: false,
+      skipped: true,
+      autoPaused: true,
+      skipReasonCode: "TWITTER_AUTO_PAUSED",
+      error: twitterRuntimeAutoPausedReason,
+    };
+  }
+
+  // 2. Chave mestre administrativa
   const settings = preloadedSettings ?? (await getSocialSettingsAdmin());
   if (!settings.is_twitter_enabled) {
     const reason = settings.twitter_disabled_reason || "Envio para o X/Twitter pausado pelo administrador no painel /admin/redes";
     console.log(`  ℹ️ [SocialPublisher:Twitter] ${reason}. Disparo pulado.`);
     await recordSocialDispatchTelemetry("twitter", "skipped", reason);
     await logSocialDispatch("x", "skipped", reason, { disabled_by_admin: true });
-    return { success: false, skipped: true, error: reason };
+    return { success: false, skipped: true, skipReasonCode: "TWITTER_DISABLED", error: reason };
   }
 
-  const appKey = process.env.TWITTER_API_KEY?.trim();
-  const appSecret = process.env.TWITTER_API_SECRET?.trim();
-  const accessToken = process.env.TWITTER_ACCESS_TOKEN?.trim();
-  const accessSecret = process.env.TWITTER_ACCESS_SECRET?.trim();
-
-  if (!appKey || !appSecret || !accessToken || !accessSecret) {
-    const reason = "Credenciais não configuradas (TWITTER_API_KEY/SECRET ou ACCESS_TOKEN/SECRET ausentes). Disparo pulado.";
+  // 3. Validação estrita de credenciais (rejeita ausentes e placeholders)
+  const creds = resolveTwitterCredentials();
+  if (!creds.isConfigured || !creds.apiKey || !creds.apiSecret || !creds.accessToken || !creds.accessSecret) {
+    const hasPlaceholders = creds.placeholderFields.length > 0;
+    const reason = hasPlaceholders
+      ? `Credenciais do X contêm valores placeholder (${creds.placeholderFields.join(", ")}). Disparo pulado.`
+      : `Credenciais do X não configuradas (${creds.missingFields.join(", ")} ausentes). Disparo pulado.`;
     console.warn(`  ℹ️ [SocialPublisher:Twitter] ${reason}`);
-    await recordSocialDispatchTelemetry("twitter", "skipped", "Credenciais do X/Twitter ausentes");
-    await logSocialDispatch("x", "skipped", reason, { missing_credentials: true }, undefined, "TWITTER_NOT_CONFIGURED");
-    return { success: false, skipped: true, error: "Credenciais do X/Twitter ausentes" };
+    await recordSocialDispatchTelemetry("twitter", "skipped", reason);
+    await logSocialDispatch(
+      "x",
+      "skipped",
+      reason,
+      {
+        missing_credentials: true,
+        missing_fields: creds.missingFields,
+        placeholder_fields: creds.placeholderFields,
+      },
+      undefined,
+      "TWITTER_NOT_CONFIGURED"
+    );
+    return {
+      success: false,
+      skipped: true,
+      skipReasonCode: "TWITTER_NOT_CONFIGURED",
+      error: hasPlaceholders
+        ? "Credenciais do X/Twitter contêm placeholders"
+        : "Credenciais do X/Twitter ausentes",
+    };
   }
+
+  // 4. Filtro de prioridade editorial (modo, confiabilidade mínima, rumores e categorias)
+  const priorityCheck = evaluateTwitterPriorityFilter(payload, settings);
+  if (!priorityCheck.allowed) {
+    const reason = priorityCheck.reason || "Notícia filtrada pela política de prioridade do X.";
+    console.log(`  ℹ️ [SocialPublisher:Twitter] ${reason} Disparo pulado.`);
+    await recordSocialDispatchTelemetry("twitter", "skipped", reason);
+    await logSocialDispatch("x", "skipped", reason, {
+      filtered_by_priority: true,
+      priority_mode: settings.twitter_priority_mode,
+      category: payload.category,
+      is_rumor: Boolean(payload.isRumor),
+      reliability_score: payload.reliabilityScore ?? null,
+      title: payload.title,
+      slug: payload.slug,
+    });
+    return {
+      success: false,
+      skipped: true,
+      skipReasonCode: "TWITTER_PRIORITY_FILTERED",
+      error: reason,
+    };
+  }
+
+  // 5. Controle de teto diário (BRT)
+  const todayKey = getTwitterQuotaDateKey(options?.now);
+  const dailyLimit =
+    typeof settings.twitter_daily_limit === "number" && Number.isFinite(settings.twitter_daily_limit)
+      ? settings.twitter_daily_limit
+      : 0;
+  const dbCountToday =
+    settings.twitter_daily_count_date === todayKey
+      ? Math.max(0, Number(settings.twitter_daily_count) || 0)
+      : 0;
+  const runtimeCountToday =
+    twitterRuntimeDailyCount?.date === todayKey ? twitterRuntimeDailyCount.count : 0;
+  const effectiveCountToday = Math.max(dbCountToday, runtimeCountToday);
+
+  if (dailyLimit > 0 && effectiveCountToday >= dailyLimit) {
+    const reason = `Limite diário de ${dailyLimit} tweet(s) atingido hoje (${effectiveCountToday}/${dailyLimit}). Disparo pulado.`;
+    console.log(`  ℹ️ [SocialPublisher:Twitter] ${reason}`);
+    await recordSocialDispatchTelemetry("twitter", "skipped", reason);
+    await logSocialDispatch("x", "skipped", reason, {
+      daily_limit_reached: true,
+      daily_count: effectiveCountToday,
+      daily_limit: dailyLimit,
+      date: todayKey,
+      title: payload.title,
+      slug: payload.slug,
+    });
+    return {
+      success: false,
+      skipped: true,
+      skipReasonCode: "TWITTER_DAILY_LIMIT_REACHED",
+      error: reason,
+    };
+  }
+
+  // 6. Resolução da copy respeitando escolha com/sem URL caso não tenha sido passada pronta
+  const tweetText =
+    copy && copy.trim().length > 0
+      ? copy
+      : generateSocialCopy(payload, {
+          twitterIncludeUrl: Boolean(settings.twitter_include_url),
+        }).twitter;
 
   try {
-    const client = new TwitterApi({
-      appKey,
-      appSecret,
-      accessToken,
-      accessSecret,
-    });
+    const tweet = options?.tweetFn
+      ? await options.tweetFn(tweetText)
+      : await new TwitterApi({
+          appKey: creds.apiKey,
+          appSecret: creds.apiSecret,
+          accessToken: creds.accessToken,
+          accessSecret: creds.accessSecret,
+        }).readWrite.v2.tweet(tweetText);
 
-    const rwClient = client.readWrite;
-    const tweet = await rwClient.v2.tweet(copy);
+    twitterRuntimeDailyCount = {
+      date: todayKey,
+      count: effectiveCountToday + 1,
+    };
+
+    if (options?.onDispatchSuccess) {
+      await options.onDispatchSuccess(todayKey);
+    } else {
+      await incrementTwitterDailyCount(todayKey);
+    }
 
     if (tweet.data && tweet.data.id) {
       console.log(`  🐦 [SocialPublisher:Twitter] Tweet postado com sucesso! (Tweet ID: ${tweet.data.id})`);
@@ -726,6 +892,7 @@ export async function sendToTwitter(
         tweet_id: tweet.data.id,
         title: payload.title,
         slug: payload.slug,
+        include_url: Boolean(settings.twitter_include_url),
       });
       return { success: true, tweetId: tweet.data.id };
     } else {
@@ -734,6 +901,7 @@ export async function sendToTwitter(
       await logSocialDispatch("x", "success", "Tweet postado sem retorno de ID", {
         title: payload.title,
         slug: payload.slug,
+        include_url: Boolean(settings.twitter_include_url),
       });
       return { success: true };
     }
@@ -743,40 +911,66 @@ export async function sendToTwitter(
       errorDetail = `${errorDetail} - ${err.data.detail}`;
     }
 
+    const httpStatus = Number(err?.code || err?.status || err?.data?.status || 0);
     let reasonCode: FailureReasonCode = "TWITTER_FORBIDDEN_403";
     let isRetryable = false;
+    let shouldAutoPause = false;
 
     if (
-      err?.code === 402 ||
-      err?.status === 402 ||
+      httpStatus === 402 ||
       err?.data?.detail?.includes("credits depleted") ||
       String(err).includes("credits depleted")
     ) {
       reasonCode = "TWITTER_CREDITS_DEPLETED";
       errorDetail = `Saldo de créditos esgotado no X Developer Portal (HTTP 402 - credits depleted). O X/Twitter opera no modelo pré-pago (pay-per-use) e requer a adição de saldo/créditos em https://developer.x.com (seção Billing/Credits) para liberar a criação de posts.`;
       isRetryable = false;
+      shouldAutoPause = true;
     } else if (
-      err?.code === 429 ||
-      err?.status === 429 ||
+      httpStatus === 401 ||
+      String(err?.data?.title || "").toLowerCase().includes("unauthorized") ||
+      errorDetail.toLowerCase().includes("unauthorized")
+    ) {
+      reasonCode = "TWITTER_UNAUTHORIZED_401";
+      errorDetail = `Credenciais inválidas ou expiradas no X Developer Portal (HTTP 401 Unauthorized). Verifique as 4 chaves OAuth 1.0a em produção. Detalhe: ${err?.data?.detail || errorDetail}`;
+      isRetryable = false;
+      shouldAutoPause = true;
+    } else if (
+      httpStatus === 429 ||
       err?.data?.title?.includes("Too Many Requests") ||
       String(err).includes("Rate limit")
     ) {
       reasonCode = "TWITTER_RATE_LIMITED";
       errorDetail = `Rate limit atingido no X/Twitter (HTTP 429): ${errorDetail}`;
       isRetryable = true;
+      shouldAutoPause = false;
     } else if (
-      err?.code === 403 ||
-      err?.status === 403 ||
+      httpStatus === 403 ||
       err?.data?.type?.includes("oauth1-permissions") ||
       err?.data?.detail?.includes("oauth1 app permissions")
     ) {
       reasonCode = "TWITTER_FORBIDDEN_403";
       errorDetail = `Permissão insuficiente no X Developer Portal (HTTP 403 Forbidden). O App precisa de permissão "Read and Write" em "User authentication settings" e os tokens (TWITTER_ACCESS_TOKEN e TWITTER_ACCESS_SECRET) devem ser REGENERADOS após alterar a permissão. Detalhe: ${err?.data?.detail || errorDetail}`;
       isRetryable = false;
+      shouldAutoPause = true;
+    }
+
+    let autoPaused = false;
+    if (shouldAutoPause && settings.twitter_auto_pause_enabled !== false) {
+      const autoPauseReason = `Auto-pausado (${reasonCode}): ${errorDetail.slice(0, 350)}`;
+      twitterRuntimeAutoPausedReason = autoPauseReason;
+      if (options?.onAutoPause) {
+        await options.onAutoPause(autoPauseReason);
+      } else {
+        await autoPauseTwitterChannel(autoPauseReason);
+      }
+      autoPaused = true;
+      console.warn(`  🛑 [SocialPublisher:Twitter] Canal X auto-pausado após ${reasonCode}.`);
     }
 
     console.error(`  ❌ [SocialPublisher:Twitter] Erro ao postar tweet: ${errorDetail}`);
-    await recordSocialDispatchTelemetry("twitter", "failed", errorDetail);
+    if (!autoPaused) {
+      await recordSocialDispatchTelemetry("twitter", "failed", errorDetail);
+    }
     await logAITask({
       service: "social_x",
       action: "publish_post",
@@ -789,11 +983,12 @@ export async function sendToTwitter(
       metadata: {
         title: payload.title,
         slug: payload.slug,
-        http_code: err?.code || err?.status || null,
+        http_code: httpStatus || null,
+        auto_paused: autoPaused,
       },
       is_retryable: isRetryable,
     });
-    return { success: false, error: errorDetail };
+    return { success: false, autoPaused, error: errorDetail };
   }
 }
 
@@ -1507,9 +1702,11 @@ export async function publishToSocialNetworks(
 ): Promise<SocialPublishResult> {
   console.log(`\n📢 [SocialPublisher] Iniciando distribuição social para: "${payload.title}"`);
 
-  // Gera as copies adaptadas para cada canal
-  const copy = generateSocialCopy(payload);
+  // Carrega configurações antes de gerar as copies para respeitar preferência de URL no X
   const settings = await getSocialSettingsAdmin();
+  const copy = generateSocialCopy(payload, {
+    twitterIncludeUrl: Boolean(settings.twitter_include_url),
+  });
 
   // Executa o disparo para todos os canais de forma paralela e resiliente
   const [telegramOutcome, twitterOutcome, instagramOutcome, facebookOutcome, redditOutcome] =

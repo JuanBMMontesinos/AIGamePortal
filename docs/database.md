@@ -129,6 +129,36 @@ erDiagram
         timestamptz updated_at
     }
 
+    SOCIAL_SETTINGS {
+        text id PK
+        boolean is_twitter_enabled
+        boolean is_telegram_enabled
+        boolean is_instagram_enabled
+        text twitter_disabled_reason
+        text telegram_disabled_reason
+        text instagram_disabled_reason
+        text twitter_priority_mode
+        integer twitter_min_reliability
+        boolean twitter_allow_rumors
+        text[] twitter_allowed_categories
+        integer twitter_daily_limit
+        integer twitter_daily_count
+        text twitter_daily_count_date
+        boolean twitter_auto_pause_enabled
+        boolean twitter_include_url
+        timestamptz last_twitter_dispatched_at
+        text last_twitter_dispatch_status
+        text last_twitter_dispatch_log
+        timestamptz last_telegram_dispatched_at
+        text last_telegram_dispatch_status
+        text last_telegram_dispatch_log
+        timestamptz last_instagram_dispatched_at
+        text last_instagram_dispatch_status
+        text last_instagram_dispatch_log
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
     AI_SYSTEM_LOGS {
         uuid id PK
         timestamptz created_at
@@ -325,6 +355,42 @@ Parâmetros globais de controle, chaves mestras e telemetria dos envios automati
 | `last_news_dispatched_at` | `TIMESTAMPTZ` | `NULL` | Data/hora do último alerta urgente de notícia disparado |
 | `last_news_dispatch_status` | `TEXT` | `NOT NULL DEFAULT 'idle'` | Status do último disparo de breaking news |
 | `last_news_dispatch_log` | `TEXT` | `NULL` | Resumo textual da última notícia urgente disparada |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Criação cadastral |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Atualização automática via trigger |
+
+---
+
+### 2.8.1 Tabela `public.social_settings` (Fases 2 e 4 - Painel Administrativo `/admin/redes`)
+
+Parâmetros globais de controle, política editorial, teto diário, auto-pausa e telemetria de envios automatizados para X/Twitter, Telegram e Instagram Business.
+
+| Coluna | Tipo | Modificadores | Descrição |
+| :--- | :--- | :--- | :--- |
+| `id` | `TEXT` | `PRIMARY KEY DEFAULT 'default'` | Registro único singleton de configuração |
+| `is_twitter_enabled` | `BOOLEAN` | `NOT NULL DEFAULT false` | Chave mestre de envio para o X (`false` = pausado/sem créditos) |
+| `is_telegram_enabled` | `BOOLEAN` | `NOT NULL DEFAULT true` | Chave mestre de envio para o Telegram |
+| `is_instagram_enabled` | `BOOLEAN` | `NOT NULL DEFAULT false` | Chave mestre de envio para o Instagram Business (Meta Graph API) |
+| `twitter_disabled_reason` | `TEXT` | `DEFAULT 'Aguardando recarga de créditos no X Developer Portal'` | Justificativa de pausa ou motivo de auto-pausa do X |
+| `telegram_disabled_reason` | `TEXT` | `NULL` | Justificativa administrativa da pausa no Telegram |
+| `instagram_disabled_reason` | `TEXT` | `DEFAULT 'Aguardando configuração da Meta Graph API'` | Justificativa administrativa da pausa no Instagram |
+| `twitter_priority_mode` | `TEXT` | `NOT NULL DEFAULT 'official_only' CHECK ('all', 'official_only', 'high_impact')` | Filtro editorial de prioridade de notícias enviadas ao X |
+| `twitter_min_reliability` | `INTEGER` | `NOT NULL DEFAULT 4 CHECK (1 a 5)` | Nota mínima de confiabilidade exigida para postar no X |
+| `twitter_allow_rumors` | `BOOLEAN` | `NOT NULL DEFAULT false` | Permite publicar rumores no X quando `twitter_priority_mode = 'all'` |
+| `twitter_allowed_categories` | `TEXT[]` | `NOT NULL DEFAULT '{}'` | Lista de slugs de categorias permitidas no X (vazio = todas) |
+| `twitter_daily_limit` | `INTEGER` | `NOT NULL DEFAULT 5 CHECK (0 a 200)` | Teto diário de tweets automáticos (`0` = ilimitado) |
+| `twitter_daily_count` | `INTEGER` | `NOT NULL DEFAULT 0 CHECK (>= 0)` | Contagem de tweets automáticos enviados na data de referência |
+| `twitter_daily_count_date` | `TEXT` | `NULL` | Data (`YYYY-MM-DD` em `America/Sao_Paulo`) da contagem diária |
+| `twitter_auto_pause_enabled` | `BOOLEAN` | `NOT NULL DEFAULT true` | Desliga `is_twitter_enabled` automaticamente em HTTP 402/401/403 |
+| `twitter_include_url` | `BOOLEAN` | `NOT NULL DEFAULT false` | Define envio com URL (`~US$ 0,20/post`) ou CTA sem link (`~US$ 0,015/post`) |
+| `last_twitter_dispatched_at` | `TIMESTAMPTZ` | `NULL` | Data/hora do último disparo/tentativa no X |
+| `last_twitter_dispatch_status` | `TEXT` | `NOT NULL DEFAULT 'idle'` | Status: `idle`, `success`, `failed` ou `skipped` |
+| `last_twitter_dispatch_log` | `TEXT` | `NULL` | Resumo textual do último disparo no X |
+| `last_telegram_dispatched_at` | `TIMESTAMPTZ` | `NULL` | Data/hora do último disparo no Telegram |
+| `last_telegram_dispatch_status` | `TEXT` | `NOT NULL DEFAULT 'idle'` | Status: `idle`, `success`, `failed` ou `skipped` |
+| `last_telegram_dispatch_log` | `TEXT` | `NULL` | Resumo textual do último disparo no Telegram |
+| `last_instagram_dispatched_at` | `TIMESTAMPTZ` | `NULL` | Data/hora do último disparo no Instagram |
+| `last_instagram_dispatch_status` | `TEXT` | `NOT NULL DEFAULT 'idle'` | Status: `idle`, `success`, `failed` ou `skipped` |
+| `last_instagram_dispatch_log` | `TEXT` | `NULL` | Resumo textual do último disparo no Instagram |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Criação cadastral |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Atualização automática via trigger |
 
@@ -570,6 +636,8 @@ Todas as tabelas possuem `ENABLE ROW LEVEL SECURITY`.
    - `REVOKE ALL ON TABLE public.newsletter_subscribers FROM PUBLIC, anon, authenticated`.
    - `SELECT` e `ALL`: Restritos exclusivamente a `service_role` (impedindo bypass de Double Opt-In, Honeypot e Rate Limit via `anon_key` pública).
    - Defaults da tabela: `is_active = false` e `status = 'pending'`.
+10. **`public.social_settings`** (Fase 2 + Hardening `20260922000001` + `20261215000002`):
+   - `SELECT` e `ALL`: Restritos exclusivamente a `service_role` (protege telemetria de envios, motivos de pausa e política editorial contra leitura ou alteração pela `anon_key` pública; aplica *fail-closed* em `getSocialSettingsAdmin()` caso `SUPABASE_SERVICE_ROLE_KEY` esteja ausente).
 
 ---
 
@@ -591,9 +659,11 @@ Todas as tabelas possuem `ENABLE ROW LEVEL SECURITY`.
 | `20260922000001_harden_admin_settings_rls.sql` | Endurecimento de RLS nas tabelas administrativas (`newsletter_settings`, `discord_settings`, `social_settings`). |
 | `20260923000001_ai_system_logs.sql` | Tabela centralizada `ai_system_logs`, índices parciais para tarefas incompletas, RLS restrito a `service_role` e RPC `purge_old_system_logs`. |
 | `20260926000001_gemini_api_keys.sql` | Tabela `gemini_api_keys` para gerenciamento e failover do pool de chaves da API Gemini com RLS restrito a `service_role`. |
+| `20260928000001_eurogamer_dedup_and_instagram_settings.sql` | Consolida a URL canônica do feed Eurogamer e adiciona colunas de controle e telemetria do Instagram (`is_instagram_enabled`, `instagram_disabled_reason`, `last_instagram_*`) em `social_settings`. |
 | `20261211000001_increment_post_views_rpc.sql` | Função RPC atômica `increment_post_views(post_slug TEXT)` com `SECURITY DEFINER` e acesso restrito a `service_role`. |
 | `20261213000001_newsletter_double_opt_in.sql` | Suporte a Double Opt-In em `newsletter_subscribers` (`status`, `confirmed_at`, `confirmation_sent_at`) e remetente padrão. |
 | `20261213000002_harden_affiliate_clicks_rls.sql` | Revoga `PUBLIC`/`anon`/`authenticated` e restringe `INSERT`/`SELECT` em `affiliate_clicks` exclusivamente para `service_role`. |
 | `20261213000003_harden_newsletter_subscribers_rls.sql` | Revoga `INSERT` público (`anon`/`authenticated`) em `newsletter_subscribers`, restringe todo acesso a `service_role` e ajusta defaults para `is_active = false` e `status = 'pending'`. |
 | `20261213000004_metrics_aggregation_rpcs.sql` | Cria RPCs SQL `get_posts_metrics_summary()` e `get_affiliate_clicks_summary()` (`SECURITY DEFINER`, restritas a `service_role`) para agregação B2B sem truncamento em memória. |
 | `20261215000001_discord_invite_url.sql` | Adiciona a coluna `invite_url` (com constraint `CHECK` para URLs oficiais do Discord) em `discord_settings` e cria a RPC pública `SECURITY DEFINER` `get_discord_public_invite()`. |
+| `20261215000002_twitter_controls_and_autopause.sql` | Adiciona colunas de filtro de prioridade (`twitter_priority_mode`, `twitter_min_reliability`, `twitter_allow_rumors`, `twitter_allowed_categories`), teto diário (`twitter_daily_limit`, `twitter_daily_count`, `twitter_daily_count_date`), auto-pausa (`twitter_auto_pause_enabled`) e opção de URL (`twitter_include_url`) em `social_settings`. |
