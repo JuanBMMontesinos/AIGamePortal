@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Category } from "@/types/database";
 import { SocialLinks } from "./social-links";
+import { BrandLogo } from "./brand-logo";
 
 interface HeaderProps {
   categories: Category[];
@@ -65,20 +66,11 @@ export function Header({ categories }: HeaderProps) {
         {/* Row 1: Brand + Inline Desktop Search + Actions */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 h-[60px]">
           {/* Logo */}
-          <Link href="/" className="flex items-center gap-2.5 group shrink-0">
-            <div className="relative flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-gradient-to-br from-brand-purple to-brand-cyan p-0.5 shadow-neon-purple transition-transform group-hover:scale-105">
-              <div className="w-full h-full bg-zinc-950 rounded-[10px] flex items-center justify-center">
-                <Gamepad2 className="w-5 h-5 text-white group-hover:rotate-12 transition-transform duration-300" />
-              </div>
-            </div>
-            <div className="flex flex-col min-w-0">
-              <span className="font-extrabold text-[15px] sm:text-lg lg:text-xl tracking-tight leading-none whitespace-nowrap text-zinc-900 dark:text-white group-hover:text-brand-purple transition-colors">
-                MADE BY <span className="text-brand-purple">AI GAMES</span>
-              </span>
-              <span className="text-[9px] sm:text-[10px] font-medium text-zinc-500 dark:text-zinc-400 tracking-wider leading-none mt-1 whitespace-nowrap">
-                CURADORIA GAMER POR IA
-              </span>
-            </div>
+          <Link
+            href="/"
+            className="inline-flex items-center group shrink-0 rounded-lg text-brand-purple dark:text-brand-cyan focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-purple focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-gamer-950"
+          >
+            <BrandLogo variant="header" />
           </Link>
 
           {/* Desktop Inline Search */}

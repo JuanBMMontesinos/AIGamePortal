@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { Gamepad2, ShieldCheck, Sparkles, Cpu, ExternalLink, Rss } from "lucide-react";
+import { ShieldCheck, Sparkles, Cpu, ExternalLink, Rss } from "lucide-react";
 import { SocialLinks } from "@/components/social-links";
 import { CookieSettingsButton } from "@/components/cookie-settings-button";
+import { BrandLogo } from "@/components/brand-logo";
 
 export function Footer() {
   return (
@@ -42,16 +43,17 @@ export function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
           {/* Col 1: Brand */}
           <div className="space-y-4 md:col-span-1">
-            <Link href="/" className="flex items-center gap-2.5">
-              <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-gradient-to-br from-brand-purple to-brand-cyan p-0.5">
-                <div className="w-full h-full bg-zinc-950 rounded-[7px] flex items-center justify-center">
-                  <Gamepad2 className="w-4 h-4 text-white" />
-                </div>
-              </div>
-              <span className="font-extrabold text-lg tracking-tight text-zinc-900 dark:text-white">
-                MADE BY <span className="text-brand-purple">AI GAMES</span>
-              </span>
-            </Link>
+            <div className="space-y-2">
+              <Link
+                href="/"
+                className="inline-flex items-center group rounded-lg text-brand-purple dark:text-brand-cyan focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-purple focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-50 dark:focus-visible:ring-offset-gamer-950"
+              >
+                <BrandLogo variant="footer" />
+              </Link>
+              <p className="font-brand text-[10px] font-bold uppercase tracking-[0.13em] text-cyan-700 dark:text-brand-cyan/90">
+                O Pulso Gamer em Tempo Real
+              </p>
+            </div>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
               O portal gamer de nova geração alimentado por inteligência artificial, curadoria em tempo real e arquitetura moderna em Next.js e Supabase.
             </p>
