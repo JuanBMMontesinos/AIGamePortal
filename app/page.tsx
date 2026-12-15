@@ -1,5 +1,6 @@
 import { Metadata } from "next";
 import { getPaginatedLatestPosts, getTrendingPosts, getCategories } from "@/lib/data/api";
+import { getPublicDiscordInviteUrl } from "@/lib/data/discord-admin";
 import { getSiteUrl } from "@/lib/utils";
 import { getActiveAffiliateProducts, getFeaturedSidebarProduct } from "@/lib/data/affiliates";
 import { HeroFeatured } from "@/components/hero-featured";
@@ -50,12 +51,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const pageParam = parseInt(resolvedSearchParams?.page || "1", 10);
   const currentPage = isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
 
-  const [{ posts, totalPages }, trendingPosts, categories, affiliateProducts] = await Promise.all([
-    getPaginatedLatestPosts(currentPage, 10),
-    getTrendingPosts(5),
-    getCategories(),
-    getActiveAffiliateProducts(),
-  ]);
+  const [{ posts, totalPages }, trendingPosts, categories, affiliateProducts, discordInviteUrl] =
+    await Promise.all([
+      getPaginatedLatestPosts(currentPage, 10),
+      getTrendingPosts(5),
+      getCategories(),
+      getActiveAffiliateProducts(),
+      getPublicDiscordInviteUrl(),
+    ]);
 
   const featuredSidebarProduct = getFeaturedSidebarProduct(affiliateProducts);
 
@@ -130,6 +133,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             categories={categories}
             pulsePosts={posts}
             featuredProduct={featuredSidebarProduct}
+            discordInviteUrl={discordInviteUrl}
           />
         </div>
       </div>

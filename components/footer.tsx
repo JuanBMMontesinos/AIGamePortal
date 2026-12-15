@@ -4,7 +4,11 @@ import { SocialLinks } from "@/components/social-links";
 import { CookieSettingsButton } from "@/components/cookie-settings-button";
 import { BrandLogo } from "@/components/brand-logo";
 
-export function Footer() {
+interface FooterProps {
+  discordInviteUrl?: string;
+}
+
+export function Footer({ discordInviteUrl }: FooterProps = {}) {
   return (
     <footer className="w-full border-t border-zinc-200 dark:border-gamer-800 bg-zinc-50 dark:bg-gamer-950 transition-colors">
       {/* Top Banner: AI Journalism Guarantee */}
@@ -62,7 +66,7 @@ export function Footer() {
               <span>Stack: Next.js 15 • Supabase • Gemini</span>
             </div>
             <div className="pt-2">
-              <SocialLinks variant="footer" />
+              <SocialLinks variant="footer" discordUrl={discordInviteUrl} />
             </div>
           </div>
 
@@ -199,7 +203,7 @@ export function Footer() {
         <div className="mt-10 pt-6 border-t border-zinc-200 dark:border-gamer-850 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-zinc-500">
           <p>© 2026 Made By AI Games — Todos os direitos reservados. Feito com Next.js & Supabase.</p>
           <div className="flex items-center flex-wrap gap-4">
-            <SocialLinks variant="footer-bottom" />
+            <SocialLinks variant="footer-bottom" discordUrl={discordInviteUrl} />
             <span className="hidden sm:inline">•</span>
             <Link href="/termos" className="hover:underline">
               Termos de Uso

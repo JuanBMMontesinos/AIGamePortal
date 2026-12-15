@@ -116,6 +116,7 @@ erDiagram
         boolean is_news_enabled
         text deals_disabled_reason
         text news_disabled_reason
+        text invite_url
         text deals_webhook_url
         text news_webhook_url
         timestamptz last_deals_dispatched_at
@@ -315,6 +316,7 @@ Parâmetros globais de controle, chaves mestras e telemetria dos envios automati
 | `is_news_enabled` | `BOOLEAN` | `NOT NULL DEFAULT false` | Chave mestre de envio de breaking news (inicia desabilitado) |
 | `deals_disabled_reason` | `TEXT` | `NULL` | Justificativa administrativa para a pausa de jogos grátis |
 | `news_disabled_reason` | `TEXT` | `NULL` | Justificativa administrativa para a pausa de breaking news |
+| `invite_url` | `TEXT` | `NULL CHECK (discord_settings_invite_url_check)` | Override opcional do link público de convite do Discord editável em `/admin/discord` |
 | `deals_webhook_url` | `TEXT` | `NULL` | Override opcional de webhook de promoções |
 | `news_webhook_url` | `TEXT` | `NULL` | Override opcional de webhook de notícias |
 | `last_deals_dispatched_at` | `TIMESTAMPTZ` | `NULL` | Data/hora do último ciclo de checagem/envio de deals |
@@ -511,6 +513,30 @@ GRANT EXECUTE ON FUNCTION public.increment_post_views(TEXT) TO service_role;
 
 ---
 
+### 4.4 Função RPC Pública de Convite do Discord (`get_discord_public_invite`)
+
+Criada pela migration `20261215000001_discord_invite_url.sql`, permite que clientes públicos (`anon` / `authenticated`) ou o servidor Next.js leiam exclusivamente o link público de convite (`invite_url`) sem relaxar a blindagem RLS de `public.discord_settings` (que protege os webhooks administrativos):
+
+```sql
+CREATE OR REPLACE FUNCTION public.get_discord_public_invite()
+RETURNS TABLE (
+    invite_url TEXT
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT invite_url
+    FROM public.discord_settings
+    WHERE id = 'default'
+    LIMIT 1;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.get_discord_public_invite() TO anon, authenticated, service_role;
+```
+
+---
+
 ## 5. Políticas de Segurança (Row Level Security - RLS)
 
 Todas as tabelas possuem `ENABLE ROW LEVEL SECURITY`.
@@ -533,9 +559,9 @@ Todas as tabelas possuem `ENABLE ROW LEVEL SECURITY`.
 6. **`public.free_games_history`** (Fase 4):
    - `SELECT`: Liberado para `anon` e `authenticated` (permite leitura pública para feeds ou widgets comunitários).
    - `ALL`: Restrito a `service_role` (apenas bots autorizados inserem ou alteram o histórico).
-7. **`public.discord_settings`** (Fase 4):
-   - `SELECT`: Liberado para `anon`, `authenticated` e `service_role` (para leitura de status pelos clientes).
-   - `ALL`: Restrito exclusivamente a `service_role` (protege alteração de chaves mestras e webhooks contra edições não autorizadas).
+7. **`public.discord_settings`** (Fase 4 + Hardening `20260922000001` + `20261215000001`):
+   - `SELECT` e `ALL`: Restritos exclusivamente a `service_role` (protege webhooks administrativos `deals_webhook_url` / `news_webhook_url` e chaves mestras contra leitura ou alteração indevida pela API REST pública).
+   - Leitura pública do link de convite (`invite_url`): Exposta de forma isolada pela RPC `SECURITY DEFINER` `public.get_discord_public_invite()` sem expor nenhuma outra coluna da tabela.
 8. **`public.ai_system_logs`** (Fase 1 - Sistema Centralizado de Logs & Auditoria IA):
    - `REVOKE ALL`: Permissões públicas (`anon`) e de usuários logados (`authenticated`) são expressamente revogadas para evitar vazamento de telemetria de produção (CWE-284).
    - `ALL`: Restrito com política RLS exclusiva para `service_role`.
@@ -570,3 +596,4 @@ Todas as tabelas possuem `ENABLE ROW LEVEL SECURITY`.
 | `20261213000002_harden_affiliate_clicks_rls.sql` | Revoga `PUBLIC`/`anon`/`authenticated` e restringe `INSERT`/`SELECT` em `affiliate_clicks` exclusivamente para `service_role`. |
 | `20261213000003_harden_newsletter_subscribers_rls.sql` | Revoga `INSERT` público (`anon`/`authenticated`) em `newsletter_subscribers`, restringe todo acesso a `service_role` e ajusta defaults para `is_active = false` e `status = 'pending'`. |
 | `20261213000004_metrics_aggregation_rpcs.sql` | Cria RPCs SQL `get_posts_metrics_summary()` e `get_affiliate_clicks_summary()` (`SECURITY DEFINER`, restritas a `service_role`) para agregação B2B sem truncamento em memória. |
+| `20261215000001_discord_invite_url.sql` | Adiciona a coluna `invite_url` (com constraint `CHECK` para URLs oficiais do Discord) em `discord_settings` e cria a RPC pública `SECURITY DEFINER` `get_discord_public_invite()`. |

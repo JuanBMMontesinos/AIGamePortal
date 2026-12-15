@@ -36,6 +36,7 @@ import { NewsletterBox } from "@/components/NewsletterBox";
 import { PostViewTracker } from "@/components/post-view-tracker";
 import { ParsedArticleContent } from "@/lib/utils/content-parser";
 import { getActiveAffiliateProducts, findBestAffiliateDeal } from "@/lib/data/affiliates";
+import { getPublicDiscordInviteUrl } from "@/lib/data/discord-admin";
 import { injectAffiliateLinks } from "@/lib/services/affiliate-matcher";
 
 export const revalidate = 1800; // 30 minutos (1800s) para Edge Caching Cloudflare/Vercel (stale-while-revalidate)
@@ -153,10 +154,11 @@ export default async function PostPage({ params }: PostPageProps) {
   const categoryName = post.categories?.name || "Geral";
   const categorySlug = post.categories?.slug || "geral";
 
-  // Fetch contextual related posts & active affiliate products in parallel
-  const [relatedPosts, affiliateProducts] = await Promise.all([
+  // Fetch contextual related posts, active affiliate products & public Discord invite in parallel
+  const [relatedPosts, affiliateProducts, discordInviteUrl] = await Promise.all([
     getRelatedPosts(post, 3),
     getActiveAffiliateProducts(),
+    getPublicDiscordInviteUrl(),
   ]);
   const { processedContent, matchedProducts } = injectAffiliateLinks(
     post.content,
@@ -359,7 +361,7 @@ export default async function PostPage({ params }: PostPageProps) {
 
           {/* Siga os Canais Oficiais */}
           <div className="mt-10">
-            <SocialLinks variant="article" />
+            <SocialLinks variant="article" discordUrl={discordInviteUrl} />
           </div>
 
           {/* Bottom Share & Feedback Bar */}

@@ -151,6 +151,8 @@ export interface SocialLink {
   hoverColorClass: string;
 }
 
+export const DEFAULT_DISCORD_INVITE_URL = "https://discord.gg/9DuYpkecY9";
+
 export const SOCIAL_LINKS: Record<SocialLink["id"], SocialLink> = {
   x: {
     id: "x",
@@ -165,7 +167,7 @@ export const SOCIAL_LINKS: Record<SocialLink["id"], SocialLink> = {
     id: "discord",
     name: "Discord",
     handle: "Comunidade VIP",
-    url: process.env.NEXT_PUBLIC_DISCORD_URL || "https://discord.gg/C6tYRUBPd",
+    url: process.env.NEXT_PUBLIC_DISCORD_URL?.trim() || DEFAULT_DISCORD_INVITE_URL,
     description: "Alertas de jogos grátis e chat gamer",
     badge: "Jogos Grátis",
     brandColor: "#5865F2",

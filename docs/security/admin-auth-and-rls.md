@@ -127,6 +127,8 @@ GRANT SELECT ON public.public_newsletter_status TO anon, authenticated, service_
 
 E a RPC `public.get_newsletter_public_status()` com execução `SECURITY DEFINER` e `search_path = public`.
 
+De forma análoga, para permitir a edição do link de convite do Discord em `/admin/discord` sem reabrir `SELECT` direto na tabela `public.discord_settings`, a migration [`supabase/migrations/20261215000001_discord_invite_url.sql`](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20261215000001_discord_invite_url.sql) cria a RPC `public.get_discord_public_invite()` (`SECURITY DEFINER`, `SET search_path = public`), que expõe exclusivamente a coluna pública `invite_url`.
+
 ---
 
 ## 5. Mascaramento Mandatório em APIs Administrativas
@@ -137,6 +139,7 @@ Mesmo para administradores autenticados, as APIs não devem retornar Webhook URL
   `deals_webhook_url` e `news_webhook_url` são higienizados por `maskDiscordWebhookUrl()`, convertendo:
   - Entrada: `https://discord.com/api/webhooks/1234567890/aBcDeFgHiJkLmNoPqRsTuVwXyZ`
   - Saída: `https://discord.com/api/webhooks/1234567890/aBcD...XyZ`
+  *(Apenas o campo público `invite_url` — link de convite do servidor — é retornado em claro para permitir edição e validação no painel administrativo.)*
 - Em `GET /api/admin/social`:
   Tokens de acesso e chaves de API do X e Telegram são apresentados com máscara (`maskSecretKey()`): `74ub...AzR`.
 

@@ -7,6 +7,7 @@ import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { CookieConsentBanner } from "@/components/cookie-consent-banner";
 import { getCategories } from "@/lib/data/api";
+import { getPublicDiscordInviteUrl } from "@/lib/data/discord-admin";
 import { getSiteUrl } from "@/lib/utils";
 
 const inter = Inter({
@@ -104,7 +105,10 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const categories = await getCategories();
+  const [categories, discordInviteUrl] = await Promise.all([
+    getCategories(),
+    getPublicDiscordInviteUrl(),
+  ]);
   const rawClientId = process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID?.trim();
   const adsenseClientId = rawClientId
     ? rawClientId.startsWith("ca-pub-")
@@ -134,11 +138,11 @@ export default async function RootLayout({
           disableTransitionOnChange={false}
         >
           <div className="flex flex-col min-h-screen">
-            <Header categories={categories} />
+            <Header categories={categories} discordInviteUrl={discordInviteUrl} />
             <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
               {children}
             </main>
-            <Footer />
+            <Footer discordInviteUrl={discordInviteUrl} />
             <CookieConsentBanner />
           </div>
         </ThemeProvider>

@@ -13,6 +13,7 @@ interface SidebarProps {
   pulsePosts?: Post[];
   showAdBanner?: boolean;
   featuredProduct?: AffiliateProduct | null;
+  discordInviteUrl?: string;
 }
 
 export function Sidebar({
@@ -21,6 +22,7 @@ export function Sidebar({
   pulsePosts,
   showAdBanner = true,
   featuredProduct = null,
+  discordInviteUrl,
 }: SidebarProps) {
   const pulseItems = extractCommunityPulseItems(pulsePosts);
 
@@ -140,7 +142,7 @@ export function Sidebar({
       </div>
 
       {/* 4. Canais e Comunidades Oficiais */}
-      <SocialLinks variant="sidebar" />
+      <SocialLinks variant="sidebar" discordUrl={discordInviteUrl} />
 
       {/* 5. Caixa de Inscrição da Newsletter Gamer */}
       <NewsletterBox variant="sidebar" />

@@ -7,7 +7,7 @@ Portal moderno de notícias gamer gerenciado por agentes de IA com curadoria, su
 ## 🌐 Comunidade & Redes Sociais Oficiais
 
 - **X (Twitter)**: [@MadeByAiGames](https://x.com/MadeByAiGames) — Breaking news e cobertura em tempo real.
-- **Discord**: [Comunidade VIP & Jogos Grátis](https://discord.gg/C6tYRUBPd) — Alertas de ofertas 100% free e bate-papo.
+- **Discord**: [Comunidade VIP & Jogos Grátis](https://discord.gg/9DuYpkecY9) — Alertas de ofertas 100% free e bate-papo.
 - **YouTube**: [@madebyaigames](https://www.youtube.com/@madebyaigames) — Vídeos, trailers e análises sintetizadas.
 - **Telegram**: [@MadeByAiGames](https://t.me/MadeByAiGames) — Notificações urgentes no smartphone.
 - **Instagram**: [@madebyaigames](https://www.instagram.com/madebyaigames/) — Reels e destaques visuais.
@@ -83,7 +83,7 @@ npm run start
 - `/admin/metricas` (`app/admin/metricas/page.tsx`): **Painel de Métricas B2B & Patrocínio**, visualização de KPIs comerciais (Página 5 do plano), CAC de IA, distribuição por plataforma e gerador de Pitch Deck para marcas.
 - `/admin/afiliados` (`app/admin/afiliados/page.tsx`): **Painel de Afiliados**, gestão de produtos parceiros e métricas de cliques.
 - `/admin/newsletter` (`app/admin/newsletter/page.tsx`): **Painel da Newsletter**, controle de ativação/pausa de envios, diagnóstico Resend e gestão de inscritos.
-- `/admin/discord` (`app/admin/discord/page.tsx`): **Painel do Discord**, controle de ativação/pausa de envios (jogos grátis e breaking news), diagnóstico de webhooks e histórico de alertas.
+- `/admin/discord` (`app/admin/discord/page.tsx`): **Painel do Discord**, gestão do link público de convite (com validação ao vivo), controle de ativação/pausa de envios (jogos grátis e breaking news), diagnóstico de webhooks e histórico de alertas.
 - `/admin/redes` (`app/admin/redes/page.tsx`): **Painel de Redes Sociais**, controle de disparo para X/Twitter e Telegram com status de faturamento e testes manuais.
 - `/admin/logs` (`app/admin/logs/page.tsx`): **Central de Logs & Auditoria de IA**, telemetria de agentes, triagem de tarefas não concluídas pela IA (`task_completed = false`), análise de causas-raiz e expurgo de retenção.
 - `/api/metrics/summary` (`app/api/metrics/summary/route.ts`): **Rota de Telemetria Interna Protegida** (Fase 7), acesso restrito a administradores (HMAC/Cookie/x-admin-key), rate limiting contra DoS e dados confidenciais consolidados.
@@ -212,6 +212,7 @@ Consulte a pasta [supabase/](file:///d:/IAProjects/AIGamePortal/supabase):
 - [20260923000001_ai_system_logs.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20260923000001_ai_system_logs.sql): Tabela centralizada `ai_system_logs`, índices parciais para tarefas incompletas, RLS restrito a `service_role` e RPC `purge_old_system_logs`.
 - [20260926000001_gemini_api_keys.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20260926000001_gemini_api_keys.sql): Tabela `gemini_api_keys` para gestão dinâmica do pool de chaves Gemini com RLS restrito a `service_role`.
 - [20261211000001_increment_post_views_rpc.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20261211000001_increment_post_views_rpc.sql): Função RPC atômica `increment_post_views(post_slug TEXT)` com `SECURITY DEFINER` e acesso restrito a `service_role`.
+- [20261215000001_discord_invite_url.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20261215000001_discord_invite_url.sql): Coluna `invite_url` em `discord_settings` (editável em `/admin/discord`) e RPC pública `SECURITY DEFINER` `get_discord_public_invite()` preservando o RLS dos webhooks.
 - [seed.sql](file:///h:/IAProjects/AIGamePortal/supabase/seed.sql): Categorias e feeds RSS iniciais.
 
 ## 📊 Métricas B2B, Edge Caching & MediaTech (Fase 4)

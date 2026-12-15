@@ -15,14 +15,19 @@ import {
   hasSupabaseAdminConfig,
 } from "@/lib/supabase/server";
 import { DiscordSettings, FreeGameHistory } from "@/types/database";
+import { DEFAULT_DISCORD_INVITE_URL } from "@/lib/constants/socials";
 
 export type DiscordWebhookSource = "database" | "env" | "none";
+export type DiscordInviteSource = "database" | "env" | "default";
 
 export interface DiscordAdminKPIs {
   isDealsEnabled: boolean;
   isNewsEnabled: boolean;
   dealsDisabledReason: string | null;
   newsDisabledReason: string | null;
+  inviteUrl: string;
+  inviteUrlSource: DiscordInviteSource;
+  hasInviteDbOverride: boolean;
   isDealsWebhookConfigured: boolean;
   isNewsWebhookConfigured: boolean;
   dealsWebhookMasked: string | null;
@@ -48,6 +53,7 @@ export const DEFAULT_DISCORD_SETTINGS: DiscordSettings = {
   is_news_enabled: false,
   deals_disabled_reason: "Envio de jogos grátis pausado pelo administrador",
   news_disabled_reason: "Envio de breaking news pausado pelo administrador",
+  invite_url: null,
   deals_webhook_url: null,
   news_webhook_url: null,
   last_deals_dispatched_at: null,
@@ -62,6 +68,142 @@ export const DEFAULT_DISCORD_SETTINGS: DiscordSettings = {
 
 const DISCORD_WEBHOOK_REGEX =
   /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+(?:\?.*)?$/i;
+
+const DISCORD_INVITE_CODE_REGEX = /^[A-Za-z0-9-]{2,64}$/;
+const DISCORD_SHORT_INVITE_HOSTS = new Set(["discord.gg", "www.discord.gg"]);
+const DISCORD_FULL_INVITE_HOSTS = new Set([
+  "discord.com",
+  "www.discord.com",
+  "discordapp.com",
+  "www.discordapp.com",
+  "ptb.discord.com",
+  "canary.discord.com",
+]);
+
+/**
+ * Extrai o código de convite de uma URL oficial do Discord (discord.gg/codigo ou discord.com/invite/codigo).
+ * Rejeita URLs sem HTTPS, credenciais embutidas, portas customizadas, webhooks ou domínios não oficiais.
+ */
+export function extractDiscordInviteCode(url?: string | null): string | null {
+  if (!url || typeof url !== "string") return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return null;
+    if (parsed.username || parsed.password || parsed.port) return null;
+
+    const host = parsed.hostname.toLowerCase();
+    const segments = parsed.pathname.split("/").filter(Boolean);
+
+    if (DISCORD_SHORT_INVITE_HOSTS.has(host)) {
+      if (segments.length !== 1) return null;
+      const code = segments[0];
+      return DISCORD_INVITE_CODE_REGEX.test(code) ? code : null;
+    }
+
+    if (DISCORD_FULL_INVITE_HOSTS.has(host)) {
+      if (segments.length !== 2 || segments[0].toLowerCase() !== "invite") {
+        return null;
+      }
+      const code = segments[1];
+      return DISCORD_INVITE_CODE_REGEX.test(code) ? code : null;
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Valida se a URL informada é um link oficial de convite de servidor Discord.
+ */
+export function isValidDiscordInviteUrl(url?: string | null): boolean {
+  return extractDiscordInviteCode(url) !== null;
+}
+
+/**
+ * Normaliza qualquer variante oficial de convite do Discord para `https://discord.gg/<codigo>`.
+ */
+export function normalizeDiscordInviteUrl(url?: string | null): string | null {
+  const code = extractDiscordInviteCode(url);
+  return code ? `https://discord.gg/${code}` : null;
+}
+
+/**
+ * Resolve o link público de convite do Discord e sua origem:
+ * Banco (`discord_settings.invite_url`) > Variável de Ambiente (`NEXT_PUBLIC_DISCORD_URL`) > Padrão do Código.
+ */
+export function resolveDiscordInviteUrlWithSource(
+  dbUrl?: string | null,
+  envUrl?: string | null
+): { url: string; source: DiscordInviteSource } {
+  const normalizedDb = normalizeDiscordInviteUrl(dbUrl);
+  if (normalizedDb) {
+    return { url: normalizedDb, source: "database" };
+  }
+
+  const normalizedEnv = normalizeDiscordInviteUrl(envUrl);
+  if (normalizedEnv) {
+    return { url: normalizedEnv, source: "env" };
+  }
+
+  return { url: DEFAULT_DISCORD_INVITE_URL, source: "default" };
+}
+
+/**
+ * Resolve apenas a URL ativa de convite do Discord seguindo a precedência Banco > .env > Padrão.
+ */
+export function resolveDiscordInviteUrl(
+  dbUrl?: string | null,
+  envUrl?: string | null
+): string {
+  return resolveDiscordInviteUrlWithSource(dbUrl, envUrl).url;
+}
+
+/**
+ * Consulta segura server-side do link público de convite do Discord para Header, Footer, Sidebar e Artigos.
+ * Usa service_role para ler apenas `invite_url` ou a RPC SECURITY DEFINER `get_discord_public_invite`
+ * quando apenas a anonKey está disponível, degradando silenciosamente para `.env` / padrão.
+ */
+export async function getPublicDiscordInviteUrl(): Promise<string> {
+  const envUrl = process.env.NEXT_PUBLIC_DISCORD_URL;
+
+  try {
+    const adminClient = createAdminClient();
+    if (adminClient) {
+      const { data, error } = await adminClient
+        .from("discord_settings")
+        .select("invite_url")
+        .eq("id", "default")
+        .maybeSingle();
+
+      if (!error && data && typeof (data as { invite_url?: unknown }).invite_url === "string") {
+        return resolveDiscordInviteUrl((data as { invite_url: string }).invite_url, envUrl);
+      }
+      return resolveDiscordInviteUrl(null, envUrl);
+    }
+
+    const publicClient = createServerClient();
+    if (publicClient) {
+      const { data, error } = await publicClient.rpc("get_discord_public_invite");
+      if (!error && data) {
+        const row = Array.isArray(data) ? data[0] : data;
+        const rpcInvite =
+          row && typeof (row as { invite_url?: unknown }).invite_url === "string"
+            ? (row as { invite_url: string }).invite_url
+            : null;
+        return resolveDiscordInviteUrl(rpcInvite, envUrl);
+      }
+    }
+  } catch {
+    // Fallback silencioso para não quebrar renderização pública se a migration ainda não tiver sido aplicada
+  }
+
+  return resolveDiscordInviteUrl(null, envUrl);
+}
 
 function hasConfiguredSupabaseUrl(): boolean {
   const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "").trim();
@@ -228,6 +370,17 @@ export async function updateDiscordSettingsAdmin(
       .single();
 
     if (error) {
+      const msg = error.message || "";
+      if (
+        msg.includes("invite_url") &&
+        (msg.includes("schema cache") || msg.includes("does not exist"))
+      ) {
+        return {
+          success: false,
+          error:
+            "A coluna 'invite_url' ainda não existe em discord_settings. Execute a migration 'supabase/migrations/20261215000001_discord_invite_url.sql' no Supabase SQL Editor.",
+        };
+      }
       return { success: false, error: error.message };
     }
 
@@ -308,6 +461,12 @@ export async function getDiscordKPIsAdmin(): Promise<DiscordAdminKPIs> {
   const serviceRoleOk = hasUrl ? hasSupabaseAdminConfig() : true;
 
   // Precedência Opção A: Override no banco (discord_settings) tem prioridade sobre .env
+  const inviteResolution = resolveDiscordInviteUrlWithSource(
+    settings.invite_url,
+    process.env.NEXT_PUBLIC_DISCORD_URL
+  );
+  const hasInviteDbOverride = Boolean(settings.invite_url && settings.invite_url.trim());
+
   const dealsResolution = resolveDiscordWebhookWithSource(
     settings.deals_webhook_url,
     process.env.DISCORD_WEBHOOK_FREE_GAMES
@@ -344,6 +503,9 @@ export async function getDiscordKPIsAdmin(): Promise<DiscordAdminKPIs> {
     isNewsEnabled: settings.is_news_enabled,
     dealsDisabledReason: settings.deals_disabled_reason,
     newsDisabledReason: settings.news_disabled_reason,
+    inviteUrl: inviteResolution.url,
+    inviteUrlSource: inviteResolution.source,
+    hasInviteDbOverride,
     isDealsWebhookConfigured,
     isNewsWebhookConfigured,
     dealsWebhookMasked: maskDiscordWebhookUrl(dealsResolution.url),

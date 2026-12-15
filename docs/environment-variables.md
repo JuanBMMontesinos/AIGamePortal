@@ -37,7 +37,7 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 | `NEXT_PUBLIC_ADSENSE_SLOT_MID` | Público (Browser & Server) | Opcional (Fase 3) | ID do slot de anúncio AdSense para o bloco no meio do texto (`in-article-mid`). | `1234567891` |
 | `NEXT_PUBLIC_ADSENSE_SLOT_SIDEBAR` | Público (Browser & Server) | Opcional (Fase 3) | ID do slot de anúncio AdSense para o banner lateral sticky (`sidebar-sticky`). | `1234567892` |
 | `NEXT_PUBLIC_TELEGRAM_URL` | Público (Browser & Server) | Opcional | Link público do Bot/Canal do Telegram oficial (placeholders e handles legados como `aigameportal_noticias` são rejeitados automaticamente com fallback para `https://t.me/MadeByAiGames`). | `https://t.me/MadeByAiGames` |
-| `NEXT_PUBLIC_DISCORD_URL` | Público (Browser & Server) | Opcional | Link de convite oficial para o servidor Discord do portal. | `https://discord.gg/C6tYRUBPd` |
+| `NEXT_PUBLIC_DISCORD_URL` | Público (Browser & Server) | Opcional | Fallback de convite para o servidor Discord do portal quando `discord_settings.invite_url` (editável em `/admin/discord`) não estiver definido no banco. | `https://discord.gg/9DuYpkecY9` |
 | `NEXT_PUBLIC_X_URL` | Público (Browser & Server) | Opcional | Link do perfil oficial no X (Twitter). | `https://x.com/MadeByAiGames` |
 | `NEXT_PUBLIC_YOUTUBE_URL` | Público (Browser & Server) | Opcional | Link do canal oficial do YouTube. | `https://www.youtube.com/@madebyaigames` |
 | `NEXT_PUBLIC_INSTAGRAM_URL` | Público (Browser & Server) | Opcional | Link do perfil oficial no Instagram. | `https://www.instagram.com/madebyaigames/` |
@@ -176,6 +176,13 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 
 ---
 
+### 2.12 `NEXT_PUBLIC_DISCORD_URL` (Opcional)
+- **Utilizada em**: [lib/constants/socials.ts](file:///h:/IAProjects/AIGamePortal/lib/constants/socials.ts), [lib/data/discord-admin.ts](file:///h:/IAProjects/AIGamePortal/lib/data/discord-admin.ts) e [app/api/admin/discord/route.ts](file:///h:/IAProjects/AIGamePortal/app/api/admin/discord/route.ts).
+- **Finalidade**: Fallback opcional para o link público de convite do servidor Discord quando `discord_settings.invite_url` (editável diretamente em `/admin/discord`) não estiver preenchido no banco.
+- **Precedência**: **Banco (`discord_settings.invite_url`) > `NEXT_PUBLIC_DISCORD_URL` > Padrão do Código (`https://discord.gg/9DuYpkecY9`)**. Alterações feitas pelo painel `/admin/discord` disparam `revalidatePath("/", "layout")` automaticamente, dispensando alterar variáveis ou refazer deploy na Vercel.
+
+---
+
 ### 2.13 `DISCORD_WEBHOOK_FREE_GAMES` (Fase 4)
 - **Utilizada em**: [scripts/discord-bot.ts](file:///h:/IAProjects/AIGamePortal/scripts/discord-bot.ts), [lib/services/discord-notifier.ts](file:///h:/IAProjects/AIGamePortal/lib/services/discord-notifier.ts), [lib/data/discord-admin.ts](file:///h:/IAProjects/AIGamePortal/lib/data/discord-admin.ts) e [app/api/admin/discord/route.ts](file:///h:/IAProjects/AIGamePortal/app/api/admin/discord/route.ts).
 - **Finalidade**: Webhook URL de fallback do Discord para canal público de gratuidades (Steam, Epic Games, Prime, GOG), utilizado quando `discord_settings.deals_webhook_url` não estiver preenchida no banco (precedência Opção A: Banco > ENV).
@@ -212,6 +219,7 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
    - `NEXT_PUBLIC_ADSENSE_SLOT_TOP` (Opcional)
    - `NEXT_PUBLIC_ADSENSE_SLOT_MID` (Opcional)
    - `NEXT_PUBLIC_ADSENSE_SLOT_SIDEBAR` (Opcional)
+   - `NEXT_PUBLIC_DISCORD_URL` (Opcional — fallback para `/admin/discord`)
    - `NEXT_PUBLIC_TELEGRAM_URL` (Opcional)
    - *(Opcional - Fase 2)* `TELEGRAM_BOT_TOKEN`
    - *(Opcional - Fase 2)* `TELEGRAM_CHAT_ID` (ou `TELEGRAM_CHANNEL_ID` como fallback compatível)

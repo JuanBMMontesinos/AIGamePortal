@@ -80,14 +80,26 @@ export function SocialIcon({
 interface SocialLinksProps {
   variant?: "header" | "footer" | "footer-bottom" | "sidebar" | "mobile" | "article";
   className?: string;
+  discordUrl?: string;
 }
 
-export function SocialLinks({ variant = "footer", className = "" }: SocialLinksProps) {
+export function SocialLinks({
+  variant = "footer",
+  className = "",
+  discordUrl,
+}: SocialLinksProps) {
+  const trimmedDiscordUrl = discordUrl?.trim();
+  const links = trimmedDiscordUrl
+    ? SOCIAL_LINKS_ARRAY.map((social) =>
+        social.id === "discord" ? { ...social, url: trimmedDiscordUrl } : social
+      )
+    : SOCIAL_LINKS_ARRAY;
+
   // 1. Header Variant: Ultra-compact, clean and discrete for micro-ticker
   if (variant === "header") {
     return (
       <div className={`flex items-center gap-2.5 ${className}`}>
-        {SOCIAL_LINKS_ARRAY.map((social) => (
+        {links.map((social) => (
           <a
             key={social.id}
             href={social.url}
@@ -112,7 +124,7 @@ export function SocialLinks({ variant = "footer", className = "" }: SocialLinksP
           Nossas Comunidades
         </span>
         <div className="flex items-center flex-wrap gap-2">
-          {SOCIAL_LINKS_ARRAY.map((social) => (
+          {links.map((social) => (
             <a
               key={social.id}
               href={social.url}
@@ -134,7 +146,7 @@ export function SocialLinks({ variant = "footer", className = "" }: SocialLinksP
   if (variant === "footer-bottom") {
     return (
       <div className={`flex items-center gap-3 ${className}`}>
-        {SOCIAL_LINKS_ARRAY.map((social) => (
+        {links.map((social) => (
           <a
             key={social.id}
             href={social.url}
@@ -177,7 +189,7 @@ export function SocialLinks({ variant = "footer", className = "" }: SocialLinksP
         </p>
 
         <div className="space-y-2">
-          {SOCIAL_LINKS_ARRAY.map((social) => (
+          {links.map((social) => (
             <a
               key={social.id}
               href={social.url}
@@ -223,7 +235,7 @@ export function SocialLinks({ variant = "footer", className = "" }: SocialLinksP
           Comunidades & Redes Sociais
         </div>
         <div className="grid grid-cols-2 gap-2">
-          {SOCIAL_LINKS_ARRAY.map((social) => (
+          {links.map((social) => (
             <a
               key={social.id}
               href={social.url}
@@ -253,7 +265,7 @@ export function SocialLinks({ variant = "footer", className = "" }: SocialLinksP
           </span>
         </div>
         <div className="flex items-center gap-2">
-          {SOCIAL_LINKS_ARRAY.map((social) => (
+          {links.map((social) => (
             <a
               key={social.id}
               href={social.url}
