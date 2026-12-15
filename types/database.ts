@@ -169,6 +169,8 @@ export interface DiscordSettings {
   updated_at: string;
 }
 
+export type TwitterPriorityMode = "all" | "official_only" | "high_impact";
+
 export interface SocialSettings {
   id: string;
   is_twitter_enabled: boolean;
@@ -177,6 +179,15 @@ export interface SocialSettings {
   twitter_disabled_reason: string | null;
   telegram_disabled_reason: string | null;
   instagram_disabled_reason: string | null;
+  twitter_priority_mode: TwitterPriorityMode;
+  twitter_min_reliability: number;
+  twitter_allow_rumors: boolean;
+  twitter_allowed_categories: string[];
+  twitter_daily_limit: number;
+  twitter_daily_count: number;
+  twitter_daily_count_date: string | null;
+  twitter_auto_pause_enabled: boolean;
+  twitter_include_url: boolean;
   last_twitter_dispatched_at: string | null;
   last_twitter_dispatch_status: "idle" | "success" | "failed" | "skipped" | string;
   last_twitter_dispatch_log: string | null;
@@ -224,6 +235,7 @@ export type FailureReasonCode =
   | "CONTENT_TOO_SHORT"
   | "RSS_FEED_UNREACHABLE"
   | "TWITTER_CREDITS_DEPLETED"
+  | "TWITTER_UNAUTHORIZED_401"
   | "TWITTER_FORBIDDEN_403"
   | "TWITTER_RATE_LIMITED"
   | "TWITTER_NOT_CONFIGURED"
@@ -639,14 +651,28 @@ export interface Database {
           id?: string;
           is_twitter_enabled?: boolean;
           is_telegram_enabled?: boolean;
+          is_instagram_enabled?: boolean;
           twitter_disabled_reason?: string | null;
           telegram_disabled_reason?: string | null;
+          instagram_disabled_reason?: string | null;
+          twitter_priority_mode?: TwitterPriorityMode;
+          twitter_min_reliability?: number;
+          twitter_allow_rumors?: boolean;
+          twitter_allowed_categories?: string[];
+          twitter_daily_limit?: number;
+          twitter_daily_count?: number;
+          twitter_daily_count_date?: string | null;
+          twitter_auto_pause_enabled?: boolean;
+          twitter_include_url?: boolean;
           last_twitter_dispatched_at?: string | null;
           last_twitter_dispatch_status?: string;
           last_twitter_dispatch_log?: string | null;
           last_telegram_dispatched_at?: string | null;
           last_telegram_dispatch_status?: string;
           last_telegram_dispatch_log?: string | null;
+          last_instagram_dispatched_at?: string | null;
+          last_instagram_dispatch_status?: string;
+          last_instagram_dispatch_log?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -654,14 +680,28 @@ export interface Database {
           id?: string;
           is_twitter_enabled?: boolean;
           is_telegram_enabled?: boolean;
+          is_instagram_enabled?: boolean;
           twitter_disabled_reason?: string | null;
           telegram_disabled_reason?: string | null;
+          instagram_disabled_reason?: string | null;
+          twitter_priority_mode?: TwitterPriorityMode;
+          twitter_min_reliability?: number;
+          twitter_allow_rumors?: boolean;
+          twitter_allowed_categories?: string[];
+          twitter_daily_limit?: number;
+          twitter_daily_count?: number;
+          twitter_daily_count_date?: string | null;
+          twitter_auto_pause_enabled?: boolean;
+          twitter_include_url?: boolean;
           last_twitter_dispatched_at?: string | null;
           last_twitter_dispatch_status?: string;
           last_twitter_dispatch_log?: string | null;
           last_telegram_dispatched_at?: string | null;
           last_telegram_dispatch_status?: string;
           last_telegram_dispatch_log?: string | null;
+          last_instagram_dispatched_at?: string | null;
+          last_instagram_dispatch_status?: string;
+          last_instagram_dispatch_log?: string | null;
           created_at?: string;
           updated_at?: string;
         };

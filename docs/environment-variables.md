@@ -21,10 +21,10 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 | `TELEGRAM_BOT_TOKEN` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Token de autenticação HTTP da Telegram Bot API gerado pelo @BotFather (placeholders `_example` são rejeitados). | `123456789:ABCdefGhIJKlm...` |
 | `TELEGRAM_CHAT_ID` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Identificador numérico ou username do canal/grupo do Telegram de destino (prioridade sobre `TELEGRAM_CHANNEL_ID`; placeholders `_example` e legados são rejeitados). | `@seu_canal_telegram_example` ou `-1001234567890` |
 | `TELEGRAM_CHANNEL_ID` | **Privado / Var** (Pipeline / Script) | Opcional (Fase 2) | Fallback compatível para o identificador do canal/grupo do Telegram quando `TELEGRAM_CHAT_ID` não estiver definido (placeholders `_example` e legados são rejeitados). | `@seu_canal_telegram_example` ou `-1001234567890` |
-| `TWITTER_API_KEY` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Consumer API Key gerada no Developer Portal do X (Twitter). | `eXamPleApiKey123...` |
-| `TWITTER_API_SECRET` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Consumer API Secret Key correspondente no Developer Portal do X. | `eXamPleApiSecret456...` |
-| `TWITTER_ACCESS_TOKEN` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | User Access Token gerado com permissões de 'Read and Write' na API v2. | `12345678-eXamPleToken...` |
-| `TWITTER_ACCESS_SECRET`| **Privado** (Pipeline / Script) | Opcional (Fase 2) | User Access Token Secret associado para assinatura OAuth 1.0a. | `eXamPleAccessSecret789...` |
+| `TWITTER_API_KEY` | **Privado** (Pipeline / Script / Vercel) | Opcional (Fase 2) | Consumer API Key gerada no Developer Portal do X (placeholders como `your-twitter*`, `_example`, `sua_api_*` são rejeitados por `resolveTwitterCredentials()`). | `eXamPleApiKey123...` |
+| `TWITTER_API_SECRET` | **Privado** (Pipeline / Script / Vercel) | Opcional (Fase 2) | Consumer API Secret Key correspondente no Developer Portal do X (placeholders rejeitados por `resolveTwitterCredentials()`). | `eXamPleApiSecret456...` |
+| `TWITTER_ACCESS_TOKEN` | **Privado** (Pipeline / Script / Vercel) | Opcional (Fase 2) | User Access Token gerado/regenerado com permissões **Read and Write** na API v2 (placeholders rejeitados). | `12345678-eXamPleToken...` |
+| `TWITTER_ACCESS_SECRET`| **Privado** (Pipeline / Script / Vercel) | Opcional (Fase 2) | User Access Token Secret associado para assinatura OAuth 1.0a (placeholders rejeitados). | `eXamPleAccessSecret789...` |
 | `INSTAGRAM_ACCESS_TOKEN` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | Token de acesso da Meta Graph API v19.0 para publicação no perfil Instagram Business (respeita chave-mestra `is_instagram_enabled` em `/admin/redes`). | `IGQVJ...` |
 | `INSTAGRAM_BUSINESS_ACCOUNT_ID` | **Privado** (Pipeline / Script) | Opcional (Fase 2) | ID numérico da conta Instagram Business vinculada à Página do Facebook na Meta Graph API. | `178414...` |
 | `REQUIRE_EMBEDDING_DEDUP` | **Privado** (Pipeline / Cron) | Opcional | Se `"true"`, aborta a publicação quando `generateEmbedding()` falhar (com log `is_retryable: true`); se `"false"`/omitida, usa fallback léxico de título nas últimas 48h. | `false` |
@@ -118,14 +118,18 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 ---
 
 ### 2.7 `TWITTER_API_KEY`, `TWITTER_API_SECRET`, `TWITTER_ACCESS_TOKEN`, `TWITTER_ACCESS_SECRET` (Fase 2)
-- **Utilizadas em**: [lib/services/social-publisher.ts](file:///d:/IAProjects/AIGamePortal/lib/services/social-publisher.ts).
-- **Finalidade**: Postagem de tweets automatizados de até 280 caracteres na conta oficial do portal via `twitter-api-v2` (plano gratuito API v2).
+- **Utilizadas em**: [lib/data/social-admin.ts](file:///d:/IAProjects/AIGamePortal/lib/data/social-admin.ts) (`resolveTwitterCredentials()`), [lib/services/social-publisher.ts](file:///d:/IAProjects/AIGamePortal/lib/services/social-publisher.ts) e [app/api/admin/social/route.ts](file:///d:/IAProjects/AIGamePortal/app/api/admin/social/route.ts).
+- **Finalidade & Modelo de Cobrança**: Postagem de tweets automatizados de até 280 caracteres na conta `@MadeByAiGames` via `twitter-api-v2` (OAuth 1.0a User Context). A API do X opera exclusivamente no modelo pré-pago **Pay-Per-Use** (sem saldo retorna `HTTP 402 credits depleted`, com tarifa diferenciada para posts **sem URL** ~US\$ 0,015 vs. **com URL** ~US\$ 0,20).
+- **Validação & Segurança**:
+  - `resolveTwitterCredentials()` rejeita automaticamente strings vazias ou placeholders (`your-twitter*`, `_example`, `placeholder`, `sua_api_*`, etc.) antes de tentar enviar ou testar tweets.
+  - Em `/admin/redes` é possível configurar filtro de prioridade editorial, teto diário (BRT), auto-pausa em falhas fatais (`HTTP 402/401/403`) e escolha personalizada entre tweets **com URL** ou **sem URL**.
 - **Como Obter**:
-  1. Acesse o [Developer Portal do X](https://developer.x.com/en/portal/dashboard) e crie um App dentro de um Project.
+  1. Acesse o [Developer Portal do X](https://developer.x.com/en/portal/dashboard), crie um App dentro de um Project e adicione créditos em **Billing / Credits**.
   2. Em *User authentication settings*, habilite OAuth 1.0a com permissões **Read and Write**.
-  3. Em *Keys and tokens*, gere e copie os pares de chaves:
-     - **Consumer Keys**: `TWITTER_API_KEY` (API Key) e `TWITTER_API_SECRET` (API Secret Key).
-     - **Authentication Tokens**: `TWITTER_ACCESS_TOKEN` (Access Token) e `TWITTER_ACCESS_SECRET` (Access Token Secret).
+  3. **Regenere** `Access Token` e `Access Secret` após alterar a permissão para *Read and Write* (senão a API retorna `HTTP 403`).
+  4. Em *Keys and tokens*, copie os pares para `.env.local`, GitHub Actions Secrets (`Environment: Production`) e Vercel:
+     - **Consumer Keys**: `TWITTER_API_KEY` e `TWITTER_API_SECRET`.
+     - **Authentication Tokens**: `TWITTER_ACCESS_TOKEN` e `TWITTER_ACCESS_SECRET`.
 
 ---
 

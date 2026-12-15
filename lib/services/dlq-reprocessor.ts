@@ -10,6 +10,7 @@ import {
   sendToTelegram,
   sendToTwitter,
 } from "./social-publisher";
+import { getSocialSettingsAdmin } from "@/lib/data/social-admin";
 import type { AISystemLog } from "@/types/database";
 
 export const RETRYABLE_SOCIAL_SERVICES = [
@@ -80,7 +81,7 @@ export async function reprocessFailedLogTask(
   const { data: postRow, error: postError } = await supabase
     .from("posts")
     .select(
-      "title, slug, tldr, cover_image_url, is_rumor, reliability_score, game_metadata, categories(name, slug)"
+      "title, slug, tldr, content, cover_image_url, is_rumor, reliability_score, game_metadata, categories(name, slug)"
     )
     .eq("slug", slug)
     .maybeSingle();
@@ -114,6 +115,7 @@ export async function reprocessFailedLogTask(
     slug: row.slug,
     url: `${siteUrl}/noticias/${row.slug}`,
     tldr: Array.isArray(row.tldr) ? row.tldr : [],
+    content: typeof row.content === "string" ? row.content : undefined,
     category: categorySlug,
     coverImageUrl: row.cover_image_url,
     isRumor: Boolean(row.is_rumor),
@@ -121,15 +123,18 @@ export async function reprocessFailedLogTask(
     platforms,
   };
 
-  const copy = generateSocialCopy(payload);
+  const settings = await getSocialSettingsAdmin();
+  const copy = generateSocialCopy(payload, {
+    twitterIncludeUrl: Boolean(settings.twitter_include_url),
+  });
   let channelResult: ChannelPublishResult;
 
   if (log.service === "social_telegram") {
-    channelResult = await sendToTelegram(payload, copy.telegram);
+    channelResult = await sendToTelegram(payload, copy.telegram, settings);
   } else if (log.service === "social_x") {
-    channelResult = await sendToTwitter(payload, copy.twitter);
+    channelResult = await sendToTwitter(payload, copy.twitter, settings);
   } else {
-    channelResult = await sendToInstagram(payload, copy.instagram);
+    channelResult = await sendToInstagram(payload, copy.instagram, settings);
   }
 
   if (!channelResult.success) {

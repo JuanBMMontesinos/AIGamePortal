@@ -20,10 +20,11 @@ Esta documentação foi estruturada para servir tanto a engenheiros humanos de s
 | **[database.md](file:///d:/IAProjects/AIGamePortal/docs/database.md)** | Modelagem relacional, dicionário de dados, extensões (`vector`), índices HNSW, RLS e RPCs. | DBAs & Backend |
 | **[ai-context.md](file:///d:/IAProjects/AIGamePortal/docs/ai-context.md)** | Guia canônico para agentes de IA: regras de negócio, pipeline n8n + Gemini, diretrizes E-E-A-T e política anti-alucinação. | Agentes de IA & Engenheiros |
 | **[gemini-redator-prompt.md](file:///d:/IAProjects/AIGamePortal/docs/gemini-redator-prompt.md)** | Especificação do Agente Redator & Otimizador SEO: System Prompt definitivo, Few-Shot, JSON Schema e parâmetros Gemini 1.5. | Engenheiros de IA & Redação |
-| **[social-automation.md](file:///d:/IAProjects/AIGamePortal/docs/social-automation.md)** | Módulo de Distribuição Multi-canal: Telegram Bot API, X/Twitter API v2, copywriter gamer e resiliência non-blocking. | Social Media & Engenheiros |
+| **[social-automation.md](file:///d:/IAProjects/AIGamePortal/docs/social-automation.md)** | Módulo de Distribuição Multi-canal: Telegram Bot API, X/Twitter API v2 (prioridade, teto diário, auto-pausa e com/sem URL), Instagram e resiliência non-blocking. | Social Media & Engenheiros |
+| **[admin-redes.md](file:///d:/IAProjects/AIGamePortal/docs/admin-redes.md)** | Guia operacional do Painel de Redes Sociais (/admin/redes): chaves mestras, filtro de prioridade do X, auto-pausa, escolha com/sem URL e testes. | Administradores, Social Media & IA |
 | **[discord-bot.md](file:///d:/IAProjects/AIGamePortal/docs/discord-bot.md)** | Bot de Alertas de Jogos Grátis & Breaking News no Discord (Fase 4): Webhook serverless, GamerPower API, Rich Embeds e cron. | Comunidade, DevOps & IA |
 | **[admin-discord.md](file:///d:/IAProjects/AIGamePortal/docs/admin-discord.md)** | Guia operacional do Painel Administrativo do Discord (/admin/discord): Chaves mestras de envio, link de convite editável, testes e histórico. | Administradores, DevOps & IA |
-| **[admin-logs.md](file:///d:/IAProjects/AIGamePortal/docs/admin-logs.md)** | Manual operacional da Central de Logs & Auditoria de IA (/admin/logs): Guia de interface, triagem de tarefas não concluídas e dicionário de 28 erros. | Administradores, Suporte & IA |
+| **[admin-logs.md](file:///d:/IAProjects/AIGamePortal/docs/admin-logs.md)** | Manual operacional da Central de Logs & Auditoria de IA (/admin/logs): Guia de interface, triagem de tarefas não concluídas e dicionário de códigos de erro. | Administradores, Suporte & IA |
 | **[security/hardening-phase8-logging.md](file:///d:/IAProjects/AIGamePortal/docs/security/hardening-phase8-logging.md)** | Hardening de Segurança (Fase 8): Mitigação de Log Injection (CWE-117), sanitização universal de credenciais (CWE-532), RLS estrito e defesas anti-DoS. | Segurança, DevSecOps & Backend |
 
 ---
@@ -94,7 +95,8 @@ d:/IAProjects/AIGamePortal/
 │   ├── api/
 │   │   ├── admin/
 │   │   │   ├── affiliates/route.ts     # CRUD de produtos e KPIs de afiliados
-│   │   │   └── auth/route.ts           # Autenticação administrativa com cookie HttpOnly
+│   │   │   ├── auth/route.ts           # Autenticação administrativa com cookie HttpOnly
+│   │   │   └── social/route.ts         # API de configurações, política do X e testes sociais
 │   │   ├── out/
 │   │   │   ├── [id]/route.ts           # Tracking e redirecionamento de afiliados (HTTP 307)
 │   │   │   └── search/route.ts         # Fallback de busca inteligente na Amazon Brasil
@@ -107,6 +109,9 @@ d:/IAProjects/AIGamePortal/
 │   │   ├── afiliados/                  # Painel de controle restrito de afiliados
 │   │   │   ├── admin-view.tsx          # Dashboard interativo com métricas e toggles
 │   │   │   ├── login-form.tsx          # Formulário de login com chave mestra
+│   │   │   └── page.tsx                # Server Component protegido contra crawlers
+│   │   ├── redes/                      # Painel de controle de redes sociais (X, Telegram, Instagram)
+│   │   │   ├── admin-view.tsx          # Filtro de prioridade, teto diário, auto-pausa e com/sem URL
 │   │   │   └── page.tsx                # Server Component protegido contra crawlers
 │   │   └── logs/                       # Central de Logs & Auditoria de IA
 │   │       ├── admin-view.tsx          # Dashboard forense com KPIs, filtros e modais
@@ -178,16 +183,19 @@ d:/IAProjects/AIGamePortal/
 │   ├── data/
 │   │   ├── affiliates.ts               # Camada de dados e consultas de afiliados
 │   │   ├── api.ts                      # Funções de busca com fallback gracioso
-│   │   └── mock-news.ts                # Dados mockados enriquecidos para preview
+│   │   ├── mock-news.ts                # Dados mockados enriquecidos para preview
+│   │   └── social-admin.ts             # Configurações sociais, resolveTwitterCredentials e auto-pausa
 │   ├── seo/
 │   │   └── structured-data.ts          # Builders JSON-LD (NewsArticle, BreadcrumbList)
 │   ├── services/
 │   │   ├── affiliate-matcher.ts        # Injetor contextual E-E-A-T de links
 │   │   ├── game-enricher.ts            # Enriquecimento RAWG/OpenCritic com sanitização
-│   │   └── social-publisher.ts         # Publicador multi-canal (Telegram, X)
+│   │   └── social-publisher.ts         # Publicador multi-canal (Telegram, X, Instagram)
 │   ├── supabase/
 │   │   ├── client.ts                   # Cliente browser Supabase
 │   │   └── server.ts                   # Cliente Server Components Supabase
+│   ├── utils/
+│   │   └── news-priority.ts            # Filtro de prioridade do X, breaking news e cota diária BRT
 │   └── utils.ts                        # Utilitários de URL canônica, datas (-03:00), sanitização e imagens
 ├── scripts/                            # Automações autônomas
 │   ├── sync-affiliates.ts              # Auditoria de links e integridade de afiliados
@@ -196,7 +204,8 @@ d:/IAProjects/AIGamePortal/
 │   ├── migrations/
 │   │   ├── 20260912000001_initial_schema.sql      # Schema mestre com pgvector e RLS
 │   │   ├── 20260914000002_affiliate_system.sql    # Tabelas affiliate_products e clicks
-│   │   └── 20261211000001_increment_post_views_rpc.sql # RPC atômica increment_post_views
+│   │   ├── 20261211000001_increment_post_views_rpc.sql # RPC atômica increment_post_views
+│   │   └── 20261215000002_twitter_controls_and_autopause.sql # Política editorial, cota e URL do X
 │   └── seed.sql                        # Categorias e fontes iniciais
 
 ├── types/

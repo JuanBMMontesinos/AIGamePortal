@@ -1,16 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  autoPauseTwitterChannel,
   getSocialSettingsAdmin,
   updateSocialSettingsAdmin,
   getSocialKPIsAdmin,
   recordSocialDispatchTelemetry,
   resolveTelegramCredentials,
+  resolveTwitterCredentials,
 } from "@/lib/data/social-admin";
 import { TwitterApi } from "twitter-api-v2";
 import { rateLimit, createRateLimitResponse } from "@/lib/utils/rate-limit";
 import { enforceAdminApiGuard, isServerAdminAuthenticated } from "@/lib/utils/admin-auth";
 import { getSiteUrl } from "@/lib/utils";
 import { logSocialDispatch } from "@/lib/services/logger";
+import { resetTwitterRuntimeGuards } from "@/lib/services/social-publisher";
+import { VALID_TWITTER_CATEGORY_SLUGS, normalizeCategorySlug } from "@/lib/utils/news-priority";
+import type { TwitterPriorityMode } from "@/types/database";
 
 /**
  * GET /api/admin/social
@@ -55,6 +60,13 @@ export async function PATCH(request: NextRequest) {
       twitter_disabled_reason,
       telegram_disabled_reason,
       instagram_disabled_reason,
+      twitter_priority_mode,
+      twitter_min_reliability,
+      twitter_allow_rumors,
+      twitter_allowed_categories,
+      twitter_daily_limit,
+      twitter_auto_pause_enabled,
+      twitter_include_url,
     } = body;
 
     const payload: Record<string, any> = {};
@@ -78,9 +90,105 @@ export async function PATCH(request: NextRequest) {
       payload.instagram_disabled_reason = instagram_disabled_reason.trim() || null;
     }
 
+    if (twitter_priority_mode !== undefined) {
+      const validModes: TwitterPriorityMode[] = ["all", "official_only", "high_impact"];
+      if (typeof twitter_priority_mode !== "string" || !validModes.includes(twitter_priority_mode as TwitterPriorityMode)) {
+        return NextResponse.json(
+          { error: "twitter_priority_mode inválido. Valores aceitos: all, official_only, high_impact." },
+          { status: 400 }
+        );
+      }
+      payload.twitter_priority_mode = twitter_priority_mode;
+    }
+
+    if (twitter_min_reliability !== undefined) {
+      const parsedMin = Number(twitter_min_reliability);
+      if (!Number.isInteger(parsedMin) || parsedMin < 1 || parsedMin > 5) {
+        return NextResponse.json(
+          { error: "twitter_min_reliability inválido. Informe um inteiro entre 1 e 5." },
+          { status: 400 }
+        );
+      }
+      payload.twitter_min_reliability = parsedMin;
+    }
+
+    if (twitter_allow_rumors !== undefined) {
+      if (typeof twitter_allow_rumors !== "boolean") {
+        return NextResponse.json(
+          { error: "twitter_allow_rumors inválido. Esperado booleano." },
+          { status: 400 }
+        );
+      }
+      payload.twitter_allow_rumors = twitter_allow_rumors;
+    }
+
+    if (twitter_allowed_categories !== undefined) {
+      if (!Array.isArray(twitter_allowed_categories)) {
+        return NextResponse.json(
+          { error: "twitter_allowed_categories inválido. Esperado array de slugs de categorias." },
+          { status: 400 }
+        );
+      }
+      const normalizedCategories: string[] = [];
+      for (const rawCat of twitter_allowed_categories) {
+        if (typeof rawCat !== "string") {
+          return NextResponse.json(
+            { error: "twitter_allowed_categories deve conter apenas strings." },
+            { status: 400 }
+          );
+        }
+        const slug = normalizeCategorySlug(rawCat);
+        if (!VALID_TWITTER_CATEGORY_SLUGS.has(slug)) {
+          return NextResponse.json(
+            { error: `Categoria inválida em twitter_allowed_categories: "${rawCat}".` },
+            { status: 400 }
+          );
+        }
+        if (!normalizedCategories.includes(slug)) {
+          normalizedCategories.push(slug);
+        }
+      }
+      payload.twitter_allowed_categories = normalizedCategories;
+    }
+
+    if (twitter_daily_limit !== undefined) {
+      const parsedLimit = Number(twitter_daily_limit);
+      if (!Number.isInteger(parsedLimit) || parsedLimit < 0 || parsedLimit > 200) {
+        return NextResponse.json(
+          { error: "twitter_daily_limit inválido. Informe um inteiro entre 0 e 200." },
+          { status: 400 }
+        );
+      }
+      payload.twitter_daily_limit = parsedLimit;
+    }
+
+    if (twitter_auto_pause_enabled !== undefined) {
+      if (typeof twitter_auto_pause_enabled !== "boolean") {
+        return NextResponse.json(
+          { error: "twitter_auto_pause_enabled inválido. Esperado booleano." },
+          { status: 400 }
+        );
+      }
+      payload.twitter_auto_pause_enabled = twitter_auto_pause_enabled;
+    }
+
+    if (twitter_include_url !== undefined) {
+      if (typeof twitter_include_url !== "boolean") {
+        return NextResponse.json(
+          { error: "twitter_include_url inválido. Esperado booleano." },
+          { status: 400 }
+        );
+      }
+      payload.twitter_include_url = twitter_include_url;
+    }
+
     const result = await updateSocialSettingsAdmin(payload);
     if (!result.success) {
       return NextResponse.json({ error: result.error }, { status: 400 });
+    }
+
+    if (payload.is_twitter_enabled === true) {
+      resetTwitterRuntimeGuards();
     }
 
     return NextResponse.json({
@@ -125,26 +233,39 @@ export async function POST(request: NextRequest) {
 
     // 1. Teste de conexão e envio de Tweet no X
     if (action === "test_twitter") {
-      const appKey = process.env.TWITTER_API_KEY?.trim();
-      const appSecret = process.env.TWITTER_API_SECRET?.trim();
-      const accessToken = process.env.TWITTER_ACCESS_TOKEN?.trim();
-      const accessSecret = process.env.TWITTER_ACCESS_SECRET?.trim();
+      const twitter = resolveTwitterCredentials();
 
-      if (!appKey || !appSecret || !accessToken || !accessSecret) {
-        return NextResponse.json(
-          { error: "Credenciais do X (Twitter) não configuradas no servidor (.env.local)." },
-          { status: 400 }
-        );
+      if (
+        !twitter.isConfigured ||
+        !twitter.apiKey ||
+        !twitter.apiSecret ||
+        !twitter.accessToken ||
+        !twitter.accessSecret
+      ) {
+        const msg =
+          twitter.placeholderFields.length > 0
+            ? `Credenciais do X contêm valores placeholder (${twitter.placeholderFields.join(", ")}). Substitua pelas chaves reais.`
+            : `Credenciais do X (Twitter) não configuradas no servidor (${twitter.missingFields.join(", ")}).`;
+        return NextResponse.json({ error: msg }, { status: 400 });
       }
 
+      const settings = await getSocialSettingsAdmin();
+      const includeUrl =
+        typeof body?.include_url === "boolean"
+          ? body.include_url
+          : Boolean(settings.twitter_include_url);
+
       const client = new TwitterApi({
-        appKey,
-        appSecret,
-        accessToken,
-        accessSecret,
+        appKey: twitter.apiKey,
+        appSecret: twitter.apiSecret,
+        accessToken: twitter.accessToken,
+        accessSecret: twitter.accessSecret,
       });
 
-      const testCopy = `🎮 Made By AI Games • Teste Operacional do Portal\n\nValidação de integração de API executada via Painel Administrativo (/admin/redes) em ${new Date().toLocaleString("pt-BR")}.\n\n#MadeByAiGames #Games`;
+      const timestamp = new Date().toLocaleString("pt-BR");
+      const testCopy = includeUrl
+        ? `🎮 Made By AI Games • Teste Operacional do Portal\n\nValidação de integração de API executada em ${timestamp}.\n\n👉 ${getSiteUrl()}\n\n#MadeByAiGames #Games`
+        : `🎮 Made By AI Games • Teste Operacional do Portal\n\nValidação de integração de API (modo econômico sem URL) executada via Painel Administrativo em ${timestamp}.\n\n#MadeByAiGames #Games`;
 
       try {
         const tweet = await client.readWrite.v2.tweet(testCopy);
@@ -160,6 +281,7 @@ export async function POST(request: NextRequest) {
           success: true,
           message: "Tweet de teste publicado com sucesso no X!",
           tweetId,
+          includeUrl,
           data: tweet.data,
         });
       } catch (tweetErr: any) {
@@ -167,17 +289,41 @@ export async function POST(request: NextRequest) {
         if (tweetErr?.data?.detail) {
           errorDetail = `${errorDetail} - ${tweetErr.data.detail}`;
         }
-        if (tweetErr?.code === 402 || tweetErr?.data?.detail?.includes("credits depleted")) {
+
+        const httpStatus = Number(tweetErr?.code || tweetErr?.status || tweetErr?.data?.status || 0);
+        let isFatalAuthOrCredits = false;
+        let reasonTag = "TWITTER_ERROR";
+
+        if (httpStatus === 402 || tweetErr?.data?.detail?.includes("credits depleted")) {
           errorDetail = "Saldo de créditos esgotado no X (HTTP 402 credits depleted). Adicione saldo em developer.x.com.";
+          isFatalAuthOrCredits = true;
+          reasonTag = "TWITTER_CREDITS_DEPLETED";
+        } else if (httpStatus === 401 || errorDetail.toLowerCase().includes("unauthorized")) {
+          errorDetail = `Credenciais inválidas ou expiradas no X (HTTP 401 Unauthorized). Detalhe: ${errorDetail}`;
+          isFatalAuthOrCredits = true;
+          reasonTag = "TWITTER_UNAUTHORIZED_401";
+        } else if (httpStatus === 403 || tweetErr?.data?.type?.includes("oauth1-permissions")) {
+          errorDetail = `Permissão insuficiente no X Developer Portal (HTTP 403 Forbidden). Regere os tokens com Read and Write. Detalhe: ${errorDetail}`;
+          isFatalAuthOrCredits = true;
+          reasonTag = "TWITTER_FORBIDDEN_403";
         }
 
-        await recordSocialDispatchTelemetry("twitter", "failed", errorDetail);
+        let autoPaused = false;
+        if (isFatalAuthOrCredits && settings.twitter_auto_pause_enabled !== false) {
+          const autoPauseReason = `Auto-pausado (${reasonTag}): ${errorDetail.slice(0, 350)}`;
+          autoPaused = await autoPauseTwitterChannel(autoPauseReason);
+        }
+
+        if (!autoPaused) {
+          await recordSocialDispatchTelemetry("twitter", "failed", errorDetail);
+        }
 
         return NextResponse.json(
           {
             error: `Falha ao postar no X: ${errorDetail}`,
+            autoPaused,
             details: tweetErr?.data || tweetErr?.message,
-            code: tweetErr?.code || tweetErr?.status,
+            code: httpStatus || tweetErr?.code || tweetErr?.status,
           },
           { status: 502 }
         );

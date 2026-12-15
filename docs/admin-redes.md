@@ -24,25 +24,33 @@ Para garantir que o portal opere com 100% de confiabilidade e sem desperdício d
 
 ## 3. Funcionalidades do Painel
 
-### 3.1 Chaves Mestras de Ativação
+### 3.1 Chaves Mestras de Ativação & Política do X
 - **X (Twitter)**: Switch Liga/Desliga para envios no perfil oficial `@MadeByAiGames`.
   - Permite definir a justificativa da pausa (ex: *"Aguardando recarga de créditos no X Developer Portal"*).
+  - **Filtro de Prioridade Editorial**: Escolha entre `high_impact` (apenas breaking news / anúncios de alto impacto com confiabilidade `>= 4` e sem rumores), `official_only` (sem rumores, respeitando a nota mínima) ou `all` (todas as notícias elegíveis, com opção dedicada para liberar/bloquear rumores).
+  - **Confiabilidade Mínima (1–5) e Categorias Permitidas**: Permite restringir os disparos apenas a categorias específicas (PlayStation, Xbox, Nintendo, PC Gaming, Hardware, Indústria, Geral) ou deixar todas habilitadas.
+  - **Limite Diário de Tweets & Estimativa de Gastos**: Teto configurável de `0` (ilimitado) a `200` tweets por dia no fuso `America/Sao_Paulo` (BRT), exibindo a contagem do dia e o custo máximo mensal estimado.
+  - **Auto-pausa Inteligente (`twitter_auto_pause_enabled`)**: Desativa `is_twitter_enabled` automaticamente em `social_settings` e ativa circuit breaker no run caso a API do X retorne falha fatal (`HTTP 402 credits depleted`, `HTTP 401 Unauthorized` ou `HTTP 403 Forbidden`), evitando erros repetidos e desperdício de tentativas.
+  - **Formato com ou sem URL (`twitter_include_url`)**: Permite escolher entre **Sem URL** (CTA *"Leia a matéria completa no link da bio!"*, sem links nem domínios, ~US$ 0,015/post) ou **Com URL** (link canônico da notícia + Twitter Card, ~US$ 0,20/post), com prévia ao vivo e contador `chars/280`.
 - **Telegram**: Switch Liga/Desliga para envios no canal configurado via `TELEGRAM_CHAT_ID` (ou fallback `TELEGRAM_CHANNEL_ID`), aceitando username público (ex.: `@madebyaigames`) ou ID numérico (`-100...`) e rejeitando automaticamente valores legados/placeholders (`@aigameportal_noticias`, `@aigameportalbot`, `_example`) via `resolveTelegramCredentials()`.
 - **Instagram Business**: Switch Liga/Desliga (`is_instagram_enabled`, padrão `false`) para publicações via Meta Graph API (`INSTAGRAM_ACCESS_TOKEN` + `INSTAGRAM_BUSINESS_ACCOUNT_ID`), com polling automático de container até `status_code === "FINISHED"` antes de `media_publish` e gravação de telemetria `last_instagram_*`.
 
 ### 3.2 Disparos de Teste Controlados
 O painel inclui botões dedicados de teste:
-- **Testar Tweet**: Executa uma chamada direta à API do X publicando uma mensagem de validação com data e hora. Ideal para testar se os novos créditos recarregados no X estão ativos sem esperar um cron.
+- **Testar Tweet**: Executa uma chamada direta à API do X publicando uma mensagem de validação com data e hora, validando credenciais via `resolveTwitterCredentials()`, respeitando a opção **Com URL** ou **Sem URL** selecionada na tela e acionando `autoPauseTwitterChannel()` se a API retornar `HTTP 402`, `401` ou `403` com a auto-pausa habilitada. Ideal para confirmar se os créditos recarregados estão ativos sem esperar um cron.
 - **Testar Mensagem no Telegram**: Envia um card de teste para o canal do Telegram validando o bot (com timeout de 10s, gravação de telemetria `last_telegram_*` e registro de auditoria em `ai_system_logs` para sucessos e falhas).
 
-### 3.3 Telemetria e Diagnóstico
+### 3.3 Telemetria, Validação de Credenciais & Diagnóstico
 - Exibe o status da última tentativa de envio de cada canal (`OK`, `Pulado`, `Falhou`).
 - Registra no banco o log detalhado do último disparo e a data/hora exata da execução.
-- Exibe dinamicamente o destino resolvido do Telegram (`telegramChatId` válido via `resolveTelegramCredentials()` e a origem `TELEGRAM_CHAT_ID` / `TELEGRAM_CHANNEL_ID`, filtrando placeholders e handles legados) e o mascaramento de segurança das credenciais ativas (`TWITTER_API_KEY`, `TWITTER_ACCESS_TOKEN`, `TELEGRAM_BOT_TOKEN`).
+- Valida credenciais do X via `resolveTwitterCredentials()`, rejeitando valores vazios ou placeholders (`your-twitter-*`, `_example`, etc.) antes de tentar publicar ou testar.
+- Exibe dinamicamente a cota diária do X (`Enviados hoje: X / Y`), o destino resolvido do Telegram (`telegramChatId` válido via `resolveTelegramCredentials()` e a origem `TELEGRAM_CHAT_ID` / `TELEGRAM_CHANNEL_ID`, filtrando placeholders e handles legados) e o mascaramento de segurança das credenciais ativas (`TWITTER_API_KEY`, `TWITTER_ACCESS_TOKEN`, `TELEGRAM_BOT_TOKEN`).
 
 ---
 
 ## 4. Como Reativar o X Quando Tiver Créditos
+
+Antes de configurar e salvar as novas políticas avançadas em produção, certifique-se de aplicar a migration `supabase/migrations/20261215000002_twitter_controls_and_autopause.sql` no Supabase.
 
 Quando você optar por adicionar saldo à conta de desenvolvedor do X:
 
@@ -52,8 +60,9 @@ Quando você optar por adicionar saldo à conta de desenvolvedor do X:
    http://localhost:3000/admin/redes
    ```
 3. Digite sua senha de administrador (`ADMIN_SECRET_KEY`).
-4. Clique no botão **Testar Tweet** para confirmar que a API do X aceitou o crédito.
-5. Ligue o switch **"Envios Automáticos para o X"**.
-6. Clique no botão azul **"Salvar Configurações de Redes"**.
+4. Ajuste o filtro de prioridade, o teto diário, a auto-pausa e o formato (**Sem URL** ou **Com URL**).
+5. Clique no botão **Testar Tweet** para confirmar que a API do X aceitou o crédito.
+6. Ligue o switch **"Envios Automáticos para o X"**.
+7. Clique no botão azul **"Salvar Configurações de Redes"**.
 
-Pronto! A partir desse momento, todas as novas notícias mineradas e geradas pela inteligência artificial serão automaticamente publicadas no feed do X e no Telegram.
+Pronto! A partir desse momento, as notícias elegíveis pelo filtro de prioridade serão publicadas no feed do `@MadeByAiGames` até o teto diário configurado.

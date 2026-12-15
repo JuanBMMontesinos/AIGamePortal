@@ -50,6 +50,7 @@ import {
   probeRemoteImage,
 } from "../lib/services/cover-resolver";
 import { logAITask, logAISuccess, logAIFailure, logSocialDispatch } from "../lib/services/logger";
+import { isHighImpactBreakingNews } from "../lib/utils/news-priority";
 import {
   safeFetchExternal,
   validateExternalFetchUrl,
@@ -1047,42 +1048,6 @@ async function triggerISRRevalidation(
  * Avalia se a notícia tem impacto crítico (Nível 5/5) para disparar alerta urgente no Discord
  * Exemplos: Anúncios de novos consoles, trailers mundiais, aquisições de peso ou encerramentos de estúdios.
  */
-function isHighImpactBreakingNews(
-  title: string,
-  content: string,
-  reliabilityScore: number,
-  category?: string
-): boolean {
-  // Apenas fontes de altíssima confiabilidade (nota 4 ou 5) podem acionar breaking news
-  if (reliabilityScore < 4) return false;
-
-  const textToScan = `${title} ${content.slice(0, 1000)}`.toLowerCase();
-
-  // Padrões de alto impacto na indústria gamer
-  const impactPatterns = [
-    // Hardware e Novos Consoles
-    /\b(switch\s*2|playstation\s*6|ps6|xbox\s*next|novo\s*console|sucessor\s*do|novo\s*hardware)\b/i,
-    // Revelações Globais e Grandes Franquias
-    /\b(anunciado\s*oficialmente|revelado\s*oficialmente|data\s*de\s*lan[çc]amento\s*confirmada|world\s*premiere|gta\s*6|gta\s*vi|novo\s*trailer\s*mundial)\b/i,
-    // Terremotos na Indústria (Cancelamentos, Fechamentos, Aquisições)
-    /\b(est[uú]dio\s*fechado|encerra\s*atividades|fechamento\s*de\s*est[uú]dio|cancelamento\s*definitivo|cancelado\s*pela|aquisi[çc][ãa]o\s*bilion[áa]ria|comprada\s*pela)\b/i,
-  ];
-
-  const hasHighImpactMatch = impactPatterns.some((pattern) => pattern.test(textToScan));
-
-  // Categoria Hardware / Indústria de fontes oficiais tem peso adicional
-  const normCategory = (category || "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .trim();
-  const isOfficialHardware =
-    (normCategory === "hardware" || normCategory === "industria") &&
-    reliabilityScore === 5;
-
-  return hasHighImpactMatch || (isOfficialHardware && /\b(novo|an[úu]ncio|revela[çc][ãa]o)\b/i.test(textToScan));
-}
-
 /**
  * Consulta autorização de Breaking News no painel admin e resolve o webhook (Opção A: Banco > ENV)
  */
@@ -1745,7 +1710,8 @@ export async function runNewsSync() {
           slug: saved.slug,
           url: canonicalArticleUrl,
           tldr: generated.tldr || [],
-          category: feedConfig.defaultCategorySlug || generated.suggested_category || "geral",
+          content: generated.content,
+          category: resolvedCategorySlug || feedConfig.defaultCategorySlug || generated.suggested_category || "geral",
           coverImageUrl: safeCoverImageUrl,
           isRumor: isRumor,
           reliabilityScore: reliabilityScore,

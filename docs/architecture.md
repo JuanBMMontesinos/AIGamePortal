@@ -222,8 +222,10 @@ Para maximizar a tração orgânica e o engajamento imediato com a comunidade ga
   - Legenda rica com formatação HTML sanitizada (`parse_mode: 'HTML'`).
   - Botão inline interativo *"Ler Matéria Completa 🎮"* com link canônico para o portal.
 - **X (Twitter)**:
-  - Integração oficial com `twitter-api-v2` sob OAuth 1.0a User Context.
-  - Algoritmo de compressão dinâmico com garantia matemática de cumprimento do limite estrito de **280 caracteres** (compensando os 23 caracteres fixos da URL via `t.co`).
+  - Integração oficial com `twitter-api-v2` sob OAuth 1.0a User Context, com validação anti-placeholder em `resolveTwitterCredentials()`.
+  - **Governança de Custo & Prioridade (`/admin/redes` + `lib/utils/news-priority.ts`)**: filtro editorial (`high_impact`, `official_only`, `all`), confiabilidade mínima (`1–5`), controle de rumores, filtro por categorias e teto diário no fuso BRT (`America/Sao_Paulo`).
+  - **Auto-pausa Inteligente**: erros fatais (`HTTP 402/401/403`) desativam `is_twitter_enabled` automaticamente no banco (`autoPauseTwitterChannel`) e ativam circuit breaker em memória no mesmo run (sem afetar Telegram/Discord).
+  - **Escolha Com URL vs. Sem URL**: permite alternar entre envio com link canônico (`t.co` de 23 caracteres, ~US\$ 0,20/post) ou CTA textual sem links/domínios (*"🔗 Leia a matéria completa no link da bio!"*, ~US\$ 0,015/post), sempre com compressão progressiva garantindo `<= 280` caracteres.
   - Hashtags estratégicas geradas dinamicamente com base na categoria e plataformas do jogo.
 
 ### 6.3 Viralidade Orgânica & Compartilhamento por Visitantes ([components/share-buttons.tsx](file:///d:/IAProjects/AIGamePortal/components/share-buttons.tsx))
@@ -502,7 +504,7 @@ flowchart TD
 
 ### 12.1 Princípios de Resiliência Implementados
 1. **Falhas Não-Bloqueantes (Non-Blocking Failures)**:
-   - Uma falha em rede social (ex: `TWITTER_CREDITS_DEPLETED`) ou erro ao gerar imagem de enriquecimento nunca interrompe o ciclo principal nem aborta a gravação da notícia no portal.
+   - Uma falha em rede social (ex: `TWITTER_CREDITS_DEPLETED`, `TWITTER_UNAUTHORIZED_401`, `TWITTER_FORBIDDEN_403`) ou erro ao gerar imagem de enriquecimento nunca interrompe o ciclo principal nem aborta a gravação da notícia no portal; no caso de falhas fatais do X com `twitter_auto_pause_enabled = true`, o canal do X é auto-pausado imediatamente em `social_settings` e via circuit breaker em memória.
    - O pipeline registra a falha com `task_completed = false`, marca a ocorrência para posterior auditoria humana e prossegue com a entrega da notícia no site.
 2. **De-duplicação Consecutiva em Memória**:
    - Falhas repetidas dentro da mesma janela de 60 segundos são agregadas no mesmo registro (`repeat_count`), prevenindo estouro de conexões e inchaço do banco.
