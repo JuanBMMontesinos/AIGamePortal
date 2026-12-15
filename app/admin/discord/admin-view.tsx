@@ -24,7 +24,11 @@ import {
 } from "lucide-react";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { DiscordSettings, FreeGameHistory } from "@/types/database";
-import type { DiscordAdminKPIs, DiscordWebhookSource } from "@/lib/data/discord-admin";
+import type {
+  DiscordAdminKPIs,
+  DiscordInviteSource,
+  DiscordWebhookSource,
+} from "@/lib/data/discord-admin";
 
 interface AdminDiscordViewProps {
   initialSettings: DiscordSettings;
@@ -56,9 +60,22 @@ export function AdminDiscordView({
   const [newsReason, setNewsReason] = useState(initialSettings.news_disabled_reason || "");
   const [dealsWebhookInput, setDealsWebhookInput] = useState("");
   const [newsWebhookInput, setNewsWebhookInput] = useState("");
+  const [inviteUrlInput, setInviteUrlInput] = useState(initialSettings.invite_url || "");
 
   // Estados de carregamento e feedback
   const [savingSettings, setSavingSettings] = useState(false);
+  const [savingInviteUrl, setSavingInviteUrl] = useState(false);
+  const [verifyingInvite, setVerifyingInvite] = useState(false);
+  const [inviteCheckResult, setInviteCheckResult] = useState<{
+    valid: boolean;
+    isPermanent?: boolean;
+    expiresAt?: string | null;
+    guildName?: string | null;
+    channelName?: string | null;
+    memberCount?: number | null;
+    normalizedUrl?: string;
+    message: string;
+  } | null>(null);
   const [savingDealsWebhook, setSavingDealsWebhook] = useState(false);
   const [savingNewsWebhook, setSavingNewsWebhook] = useState(false);
   const [testingDeals, setTestingDeals] = useState(false);
@@ -117,6 +134,26 @@ export function AdminDiscordView({
     }
   };
 
+  const getInviteSourceBadge = (source?: DiscordInviteSource) => {
+    switch (source) {
+      case "database":
+        return {
+          label: "Override no Banco (Supabase)",
+          classes: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30",
+        };
+      case "env":
+        return {
+          label: "Variável de Ambiente (.env)",
+          classes: "bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30",
+        };
+      default:
+        return {
+          label: "Padrão do Código",
+          classes: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30",
+        };
+    }
+  };
+
   // Atualiza KPIs, configurações e histórico sem recarregar a página inteira
   const refreshDashboardData = async () => {
     try {
@@ -129,7 +166,10 @@ export function AdminDiscordView({
       const res = await fetch(`/api/admin/discord?${params.toString()}`);
       const data = await res.json();
       if (res.ok) {
-        if (data.settings) setSettings(data.settings);
+        if (data.settings) {
+          setSettings(data.settings);
+          setInviteUrlInput(data.settings.invite_url || "");
+        }
         if (data.kpis) setKpis(data.kpis);
         if (data.history) setHistory(data.history);
       }
@@ -250,6 +290,139 @@ export function AdminDiscordView({
     } finally {
       setTestingNews(false);
       await refreshDashboardData();
+    }
+  };
+
+  // Salvar link público de convite do Discord no banco (Banco > .env > Padrão)
+  const handleSaveInviteUrl = async () => {
+    const trimmed = inviteUrlInput.trim();
+    if (!trimmed) {
+      setFeedback({
+        type: "error",
+        text: "Informe o link de convite do Discord (ex: https://discord.gg/codigo) antes de salvar.",
+      });
+      return;
+    }
+
+    setSavingInviteUrl(true);
+    setFeedback(null);
+
+    try {
+      const res = await fetch("/api/admin/discord", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invite_url: trimmed }),
+      });
+
+      const data = await res.json();
+
+      if (res.ok && data.success) {
+        setInviteUrlInput(data.settings?.invite_url || trimmed);
+        setInviteCheckResult(null);
+        setFeedback({
+          type: "success",
+          text: "Link de convite do Discord salvo e aplicado em todo o portal!",
+        });
+        await refreshDashboardData();
+        router.refresh();
+      } else {
+        setFeedback({
+          type: "error",
+          text: data.error || "Erro ao salvar link de convite do Discord.",
+        });
+      }
+    } catch (err: any) {
+      setFeedback({
+        type: "error",
+        text: err?.message || "Erro de rede ao salvar link de convite do Discord.",
+      });
+    } finally {
+      setSavingInviteUrl(false);
+    }
+  };
+
+  // Remover override de convite do banco para voltar ao fallback (.env ou padrão do código)
+  const handleClearInviteOverride = async () => {
+    setSavingInviteUrl(true);
+    setFeedback(null);
+
+    try {
+      const res = await fetch("/api/admin/discord", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invite_url: null }),
+      });
+
+      const data = await res.json();
+
+      if (res.ok && data.success) {
+        setInviteUrlInput("");
+        setInviteCheckResult(null);
+        setFeedback({
+          type: "success",
+          text: "Override do convite removido. O portal agora usa NEXT_PUBLIC_DISCORD_URL (.env) ou o padrão do código.",
+        });
+        await refreshDashboardData();
+        router.refresh();
+      } else {
+        setFeedback({
+          type: "error",
+          text: data.error || "Erro ao remover override de convite.",
+        });
+      }
+    } catch (err: any) {
+      setFeedback({
+        type: "error",
+        text: err?.message || "Erro de rede ao remover override de convite.",
+      });
+    } finally {
+      setSavingInviteUrl(false);
+    }
+  };
+
+  // Validar link de convite ao vivo na API do Discord
+  const handleVerifyInvite = async () => {
+    setVerifyingInvite(true);
+    setInviteCheckResult(null);
+
+    try {
+      const candidate = inviteUrlInput.trim();
+      const res = await fetch("/api/admin/discord", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "verify_invite",
+          ...(candidate ? { invite_url: candidate } : {}),
+        }),
+      });
+
+      const data = await res.json();
+
+      if (res.ok && data.valid) {
+        setInviteCheckResult({
+          valid: true,
+          isPermanent: data.isPermanent,
+          expiresAt: data.expiresAt ?? null,
+          guildName: data.guildName ?? null,
+          channelName: data.channelName ?? null,
+          memberCount: typeof data.memberCount === "number" ? data.memberCount : null,
+          normalizedUrl: data.normalizedUrl,
+          message: data.message,
+        });
+      } else {
+        setInviteCheckResult({
+          valid: false,
+          normalizedUrl: data.normalizedUrl,
+          message: data.error || "Não foi possível validar o convite no Discord.",
+        });
+      }
+    } catch (err: any) {
+      setInviteCheckResult({
+        valid: false,
+        message: err?.message || "Erro de rede ao validar convite na API do Discord.",
+      });
+    } finally {
+      setVerifyingInvite(false);
     }
   };
 
@@ -410,7 +583,7 @@ export function AdminDiscordView({
               Painel do Discord
             </h1>
             <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1">
-              Gerencie com segurança a habilitação e os disparos de Jogos Grátis e Breaking News para o Discord.
+              Gerencie com segurança o link de convite público, a habilitação e os disparos de Jogos Grátis e Breaking News para o Discord.
             </p>
           </div>
 
@@ -636,6 +809,149 @@ export function AdminDiscordView({
             <Sliders className="w-4 h-4" />
             <span>{savingSettings ? "Salvando Alterações..." : "Salvar Configurações de Envio"}</span>
           </button>
+        </div>
+
+        {/* ==================================================================== */}
+        {/* 2.5 LINK PÚBLICO DE CONVITE DO SERVIDOR                              */}
+        {/* ==================================================================== */}
+        <div className="bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 sm:p-7 space-y-5 shadow-sm dark:shadow-none">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-200 dark:border-zinc-800 pb-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-[#5865F2]/15 text-[#5865F2] border border-[#5865F2]/30 flex items-center justify-center shrink-0">
+                <MessageSquare className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-black text-zinc-900 dark:text-white flex items-center gap-2">
+                  Link Público de Convite do Servidor
+                </h2>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                  Atualiza imediatamente o ícone do Discord no topo, menu mobile, barra lateral, artigos e rodapé sem precisar redeployar na Vercel.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span
+                className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                  getInviteSourceBadge(kpis.inviteUrlSource).classes
+                }`}
+              >
+                {getInviteSourceBadge(kpis.inviteUrlSource).label}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
+            <div className="lg:col-span-5 space-y-1.5">
+              <span className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 block">
+                Link Ativo no Portal (Precedência: Banco &gt; .env &gt; Padrão):
+              </span>
+              <div className="flex items-center gap-2 bg-zinc-50 dark:bg-zinc-950/80 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2">
+                <span className="text-xs font-mono text-zinc-800 dark:text-zinc-200 truncate flex-1">
+                  {kpis.inviteUrl}
+                </span>
+                <a
+                  href={kpis.inviteUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#5865F2] hover:underline shrink-0"
+                >
+                  <span>Abrir convite</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 space-y-1.5">
+              <label
+                htmlFor="discord-invite-url-input"
+                className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 flex items-center gap-1.5"
+              >
+                <Link2 className="w-3.5 h-3.5 text-[#5865F2]" />
+                <span>Editar Link de Convite (discord.gg/codigo ou discord.com/invite/codigo)</span>
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  id="discord-invite-url-input"
+                  type="url"
+                  value={inviteUrlInput}
+                  onChange={(e) => setInviteUrlInput(e.target.value)}
+                  placeholder="https://discord.gg/9DuYpkecY9"
+                  className="flex-1 bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-xl px-3.5 py-2 text-xs font-mono text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-600 focus:outline-none focus:border-[#5865F2] transition-colors"
+                />
+                <button
+                  type="button"
+                  onClick={handleVerifyInvite}
+                  disabled={verifyingInvite || savingInviteUrl}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#5865F2]/10 hover:bg-[#5865F2]/20 text-[#5865F2] dark:text-indigo-300 border border-[#5865F2]/30 transition-colors disabled:opacity-40 cursor-pointer shrink-0 inline-flex items-center justify-center gap-1.5"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>{verifyingInvite ? "Validando..." : "Validar no Discord"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveInviteUrl}
+                  disabled={savingInviteUrl || !inviteUrlInput.trim()}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-[#5865F2] hover:bg-[#4752C4] text-white transition-colors disabled:opacity-40 cursor-pointer shrink-0 shadow-sm"
+                >
+                  {savingInviteUrl ? "Salvando..." : "Salvar Link de Convite"}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
+            <span>
+              Dica: no Discord, configure <strong>Expirar após: Nunca</strong> e{" "}
+              <strong>Número máximo de usos: Sem limite</strong> para evitar que o convite expire.
+            </span>
+            {kpis.hasInviteDbOverride && (
+              <button
+                type="button"
+                onClick={handleClearInviteOverride}
+                disabled={savingInviteUrl}
+                className="inline-flex items-center gap-1.5 font-semibold text-amber-700 dark:text-amber-300 hover:text-amber-900 dark:hover:text-amber-200 transition-colors disabled:opacity-40 cursor-pointer"
+              >
+                <Trash2 className="w-3 h-3" />
+                <span>Remover override do banco (voltar ao padrão)</span>
+              </button>
+            )}
+          </div>
+
+          {inviteCheckResult && (
+            <div
+              className={`p-3.5 rounded-2xl border text-xs flex items-start gap-2.5 ${
+                !inviteCheckResult.valid
+                  ? "bg-red-500/10 border-red-500/30 text-red-700 dark:text-red-300"
+                  : inviteCheckResult.isPermanent
+                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                  : "bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300"
+              }`}
+            >
+              {inviteCheckResult.valid && inviteCheckResult.isPermanent ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+              ) : (
+                <AlertTriangle
+                  className={`w-4 h-4 shrink-0 mt-0.5 ${
+                    inviteCheckResult.valid
+                      ? "text-amber-600 dark:text-amber-400"
+                      : "text-red-600 dark:text-red-400"
+                  }`}
+                />
+              )}
+              <div className="space-y-1">
+                <p className="font-semibold">{inviteCheckResult.message}</p>
+                {inviteCheckResult.valid && (
+                  <p className="text-[11px] opacity-85">
+                    {inviteCheckResult.normalizedUrl ? `URL normalizada: ${inviteCheckResult.normalizedUrl}` : ""}
+                    {inviteCheckResult.isPermanent ? " • Expiração: Permanente (Nunca expira)" : ""}
+                    {typeof inviteCheckResult.memberCount === "number"
+                      ? ` • Membros estimados: ${inviteCheckResult.memberCount}`
+                      : ""}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* ==================================================================== */}

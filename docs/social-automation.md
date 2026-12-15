@@ -11,7 +11,7 @@ O **Made By AI Games** mantém presença ativa nas seguintes plataformas oficiai
 | Canal | Handle / Nome | Link de Acesso | Finalidade no Ecossistema |
 | :--- | :--- | :--- | :--- |
 | **X (Twitter)** | `@MadeByAiGames` | [x.com/MadeByAiGames](https://x.com/MadeByAiGames) | Breaking news, enquetes e atualizações velozes. |
-| **Discord** | Comunidade VIP | [discord.gg/C6tYRUBPd](https://discord.gg/C6tYRUBPd) | Alertas de jogos 100% grátis e fórum da comunidade. |
+| **Discord** | Comunidade VIP | [discord.gg/9DuYpkecY9](https://discord.gg/9DuYpkecY9) | Alertas de jogos 100% grátis e fórum da comunidade. |
 | **YouTube** | `@madebyaigames` | [youtube.com/@madebyaigames](https://www.youtube.com/@madebyaigames) | Trailers oficiais, resumos e análises em vídeo. |
 | **Telegram Bot** | `@MadeByAiGamesBot` | [t.me/MadeByAiGamesBot](https://t.me/MadeByAiGamesBot) | Alertas instantâneos de notícias urgentes no celular. |
 | **Instagram** | `@madebyaigames` | [instagram.com/madebyaigames](https://www.instagram.com/madebyaigames/) | Reels, infográficos gerados por IA e bastidores. |

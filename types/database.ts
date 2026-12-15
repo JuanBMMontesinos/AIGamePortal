@@ -156,6 +156,7 @@ export interface DiscordSettings {
   is_news_enabled: boolean;
   deals_disabled_reason: string | null;
   news_disabled_reason: string | null;
+  invite_url?: string | null;
   deals_webhook_url?: string | null;
   news_webhook_url?: string | null;
   last_deals_dispatched_at: string | null;
@@ -600,6 +601,7 @@ export interface Database {
           is_news_enabled?: boolean;
           deals_disabled_reason?: string | null;
           news_disabled_reason?: string | null;
+          invite_url?: string | null;
           deals_webhook_url?: string | null;
           news_webhook_url?: string | null;
           last_deals_dispatched_at?: string | null;
@@ -617,6 +619,7 @@ export interface Database {
           is_news_enabled?: boolean;
           deals_disabled_reason?: string | null;
           news_disabled_reason?: string | null;
+          invite_url?: string | null;
           deals_webhook_url?: string | null;
           news_webhook_url?: string | null;
           last_deals_dispatched_at?: string | null;
@@ -669,6 +672,12 @@ export interface Database {
       [_ in never]: never;
     };
     Functions: {
+      get_discord_public_invite: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          invite_url: string | null;
+        }[];
+      };
       match_recent_articles: {
         Args: {
           query_embedding: number[] | string;

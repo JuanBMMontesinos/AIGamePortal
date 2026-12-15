@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import {
   getDiscordSettingsAdmin,
   updateDiscordSettingsAdmin,
@@ -7,6 +8,10 @@ import {
   maskDiscordWebhookUrl,
   isValidDiscordWebhookUrl,
   resolveDiscordWebhookUrl,
+  extractDiscordInviteCode,
+  isValidDiscordInviteUrl,
+  normalizeDiscordInviteUrl,
+  resolveDiscordInviteUrl,
   recordDiscordDealsDispatchTelemetry,
   recordDiscordNewsDispatchTelemetry,
 } from "@/lib/data/discord-admin";
@@ -73,6 +78,7 @@ export async function PATCH(request: NextRequest) {
       is_news_enabled,
       deals_disabled_reason,
       news_disabled_reason,
+      invite_url,
       deals_webhook_url,
       news_webhook_url,
     } = body;
@@ -85,6 +91,24 @@ export async function PATCH(request: NextRequest) {
       payload.deals_disabled_reason = deals_disabled_reason.trim();
     if (typeof news_disabled_reason === "string")
       payload.news_disabled_reason = news_disabled_reason.trim();
+    if (invite_url === null) {
+      payload.invite_url = null;
+    } else if (typeof invite_url === "string") {
+      const trimmedInvite = invite_url.trim();
+      if (!trimmedInvite) {
+        payload.invite_url = null;
+      } else if (!isValidDiscordInviteUrl(trimmedInvite)) {
+        return NextResponse.json(
+          {
+            error:
+              "URL de convite do Discord inválida. Informe um link oficial como https://discord.gg/codigo ou https://discord.com/invite/codigo.",
+          },
+          { status: 400 }
+        );
+      } else {
+        payload.invite_url = normalizeDiscordInviteUrl(trimmedInvite);
+      }
+    }
     if (deals_webhook_url === null) {
       payload.deals_webhook_url = null;
     } else if (typeof deals_webhook_url === "string") {
@@ -121,6 +145,14 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: result.error }, { status: 400 });
     }
 
+    if ("invite_url" in payload) {
+      try {
+        revalidatePath("/", "layout");
+      } catch {
+        // Ignora caso executado fora do runtime completo de revalidação do Next.js
+      }
+    }
+
     const safeSettings = result.settings
       ? {
           ...result.settings,
@@ -144,30 +176,158 @@ export async function PATCH(request: NextRequest) {
 
 /**
  * POST /api/admin/discord
- * Executa disparos de teste controlados diretamente para os webhooks
+ * Executa validação ao vivo do link de convite ou disparos de teste controlados para os webhooks
  */
 export async function POST(request: NextRequest) {
   if (!(await isServerAdminAuthenticated(request))) {
     return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
   }
 
-  // Rate limit: Máximo de 3 disparos de teste por minuto por IP
-  const rl = await rateLimit(request, {
-    limit: 3,
-    windowSeconds: 60,
-    prefix: "admin_discord_test",
-  });
-
-  if (!rl.success) {
-    return createRateLimitResponse(
-      rl,
-      "Limite de disparos de teste do Discord excedido (máximo 3 por minuto). Por favor, aguarde."
-    );
-  }
-
   try {
     const body = await request.json();
     const action = body?.action;
+
+    // 0. Validação ao vivo de convite oficial na API do Discord
+    if (action === "verify_invite") {
+      const rlVerify = await rateLimit(request, {
+        limit: 10,
+        windowSeconds: 60,
+        prefix: "admin_discord_verify_invite",
+      });
+
+      if (!rlVerify.success) {
+        return createRateLimitResponse(
+          rlVerify,
+          "Limite de verificações de convite excedido (máximo 10 por minuto). Por favor, aguarde."
+        );
+      }
+
+      const rawInvite = typeof body?.invite_url === "string" ? body.invite_url.trim() : "";
+      let targetUrl: string;
+
+      if (rawInvite) {
+        const normalized = normalizeDiscordInviteUrl(rawInvite);
+        if (!normalized) {
+          return NextResponse.json(
+            {
+              error:
+                "URL de convite do Discord inválida. Informe um link oficial como https://discord.gg/codigo ou https://discord.com/invite/codigo.",
+            },
+            { status: 400 }
+          );
+        }
+        targetUrl = normalized;
+      } else {
+        const settings = await getDiscordSettingsAdmin();
+        targetUrl = resolveDiscordInviteUrl(
+          settings?.invite_url,
+          process.env.NEXT_PUBLIC_DISCORD_URL
+        );
+      }
+
+      const code = extractDiscordInviteCode(targetUrl);
+      if (!code) {
+        return NextResponse.json(
+          { error: "Não foi possível extrair o código do convite do Discord." },
+          { status: 400 }
+        );
+      }
+
+      try {
+        const discordRes = await fetch(
+          `https://discord.com/api/v10/invites/${encodeURIComponent(code)}?with_counts=true&with_expiration=true`,
+          {
+            cache: "no-store",
+            signal: AbortSignal.timeout(6000),
+          }
+        );
+
+        if (discordRes.status === 404) {
+          return NextResponse.json(
+            {
+              success: false,
+              valid: false,
+              normalizedUrl: targetUrl,
+              code,
+              error:
+                "Convite inválido ou expirado no Discord (HTTP 404). Gere um novo link com expiração 'Nunca'.",
+            },
+            { status: 422 }
+          );
+        }
+
+        if (!discordRes.ok) {
+          return NextResponse.json(
+            {
+              success: false,
+              valid: false,
+              normalizedUrl: targetUrl,
+              code,
+              error: `A API do Discord retornou status ${discordRes.status} ao verificar o convite.`,
+            },
+            { status: 502 }
+          );
+        }
+
+        const data = (await discordRes.json()) as {
+          expires_at?: string | null;
+          guild?: { name?: string | null } | null;
+          channel?: { name?: string | null } | null;
+          approximate_member_count?: number;
+        };
+
+        const expiresAt = data.expires_at ?? null;
+        const isPermanent = expiresAt === null;
+        const guildName = data.guild?.name ?? null;
+        const channelName = data.channel?.name ?? null;
+        const memberCount =
+          typeof data.approximate_member_count === "number"
+            ? data.approximate_member_count
+            : null;
+
+        const message = isPermanent
+          ? `Convite permanente válido${guildName ? ` para "${guildName}"` : ""}${channelName ? ` (#${channelName})` : ""}.`
+          : `Convite válido${guildName ? ` para "${guildName}"` : ""}, porém temporário (expira em ${new Date(expiresAt).toLocaleString("pt-BR")}). Recomenda-se gerar um link com expiração 'Nunca'.`;
+
+        return NextResponse.json({
+          success: true,
+          valid: true,
+          normalizedUrl: targetUrl,
+          code,
+          isPermanent,
+          expiresAt,
+          guildName,
+          channelName,
+          memberCount,
+          message,
+        });
+      } catch (verifyErr: any) {
+        return NextResponse.json(
+          {
+            success: false,
+            valid: false,
+            normalizedUrl: targetUrl,
+            code,
+            error: `Falha ao consultar a API do Discord: ${verifyErr?.message || "timeout ou erro de rede"}`,
+          },
+          { status: 502 }
+        );
+      }
+    }
+
+    // Rate limit para disparos de teste: Máximo de 3 disparos de teste por minuto por IP
+    const rl = await rateLimit(request, {
+      limit: 3,
+      windowSeconds: 60,
+      prefix: "admin_discord_test",
+    });
+
+    if (!rl.success) {
+      return createRateLimitResponse(
+        rl,
+        "Limite de disparos de teste do Discord excedido (máximo 3 por minuto). Por favor, aguarde."
+      );
+    }
 
     // 1. Teste de Alerta de Jogo Grátis
     if (action === "test_deal") {
@@ -299,7 +459,7 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json(
-      { error: "Ação não reconhecida. Use 'test_deal' ou 'test_news'." },
+      { error: "Ação não reconhecida. Use 'verify_invite', 'test_deal' ou 'test_news'." },
       { status: 400 }
     );
   } catch (err: any) {

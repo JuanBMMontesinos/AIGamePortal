@@ -38,7 +38,8 @@ AIGamePortal/
 │       └── discord-admin.ts             # Camada de dados e telemetria para o painel
 ├── supabase/
 │   └── migrations/
-│       └── 20260916000005_discord_settings.sql # Tabela discord_settings com padrão desabilitado
+│       ├── 20260916000005_discord_settings.sql # Tabela discord_settings com padrão desabilitado
+│       └── 20261215000001_discord_invite_url.sql # Coluna invite_url editável + RPC pública segura
 └── docs/
     └── admin-discord.md                 # Esta documentação
 ```
@@ -58,7 +59,15 @@ O painel oferece controle granular e desacoplado para as duas frentes de automa�
 
 - **Campo de Motivo/Justificativa**: Permite registrar o motivo da pausa (ex: *"Pausado temporariamente para manutenção no servidor do Discord"*), que é gravado em banco e exibido nos logs do sistema.
 
-### 3.2 Diagnóstico, Overrides e Disparo de Testes Controlados
+### 3.2 Link Público de Convite do Servidor (Editável sem Redeploy)
+
+Permite atualizar o link de convite exibido no cabeçalho, menu mobile, barra lateral, rodapé e artigos diretamente pelo painel, sem depender de alterações em variáveis de ambiente na Vercel:
+- **Precedência de Resolução**: **Banco (`discord_settings.invite_url`) > Variável de Ambiente (`NEXT_PUBLIC_DISCORD_URL`) > Padrão do Código (`DEFAULT_DISCORD_INVITE_URL`)**.
+- **Validação & Normalização**: Aceita URLs HTTPS oficiais (`discord.gg/codigo`, `discord.com/invite/codigo`, `discordapp.com/invite/codigo`, `ptb.discord.com/invite/codigo`, `canary.discord.com/invite/codigo`) via `isValidDiscordInviteUrl()` e normaliza para `https://discord.gg/<codigo>`.
+- **Validação ao Vivo na API do Discord (`action: "verify_invite"`)**: Botão **"Validar no Discord"** no `POST /api/admin/discord` consulta `https://discord.com/api/v10/invites/<codigo>?with_counts=true&with_expiration=true` e informa se o convite é válido, permanente (`expires_at === null`) ou temporário, além do servidor e canal de destino.
+- **Revalidação Imediata & Blindagem RLS**: Ao salvar ou remover `invite_url` no `PATCH /api/admin/discord`, o endpoint executa `revalidatePath("/", "layout")` para propagar o novo link imediatamente no portal. A tabela `discord_settings` mantém leitura direta restrita a `service_role`, e a leitura pública com `anonKey` utiliza a RPC `SECURITY DEFINER` `public.get_discord_public_invite()` (definida em `20261215000001_discord_invite_url.sql`).
+
+### 3.3 Diagnóstico, Overrides e Disparo de Testes Controlados
 
 Permite gerenciar overrides e homologar os canais do Discord em tempo real sem depender de novas notícias ou promoções externas:
 - **Exibição Protegida e Precedência de Webhooks**: As URLs de webhook são resolvidas pela precedência **Opção A (Override do Banco > Variável de Ambiente)** — `discord_settings.deals_webhook_url || DISCORD_WEBHOOK_FREE_GAMES` e `discord_settings.news_webhook_url || DISCORD_WEBHOOK_NEWS` — validando estritamente cada candidato (`discord.com`, `discordapp.com`, `ptb.discord.com`, `canary.discord.com`, incluindo query `?thread_id=...`). Caso o banco possua uma URL corrompida ou mascarada, o sistema cai automaticamente para a variável de ambiente válida e exibe o token mascarado com badge indicando a origem ativa (`Override no Banco (Supabase)` vs `Variável de Ambiente (.env)`).
@@ -66,14 +75,14 @@ Permite gerenciar overrides e homologar os canais do Discord em tempo real sem d
 - **Botão "Disparar Alerta de Teste (Deals)"**: Envia um Rich Embed esmeralda formatado com capa promocional e botões de resgate usando o webhook resolvido (corpo da requisição > banco > `.env`) e registra a telemetria do disparo (`last_deals_*`) em `discord_settings`.
 - **Botão "Disparar Alerta de Teste (News)"**: Envia um Rich Embed vermelho de Breaking News urgente usando o webhook resolvido (corpo da requisição > banco > `.env`) e registra a telemetria do disparo (`last_news_*`) em `discord_settings`.
 
-### 3.3 Cards de Indicadores (KPIs)
+### 3.4 Cards de Indicadores (KPIs)
 
 - **Total de Ofertas Notificadas**: Contagem exata de registros na tabela `free_games_history`.
 - **Último Ciclo de Jogos Grátis**: Data/hora formatada em PT-BR, status (`idle`, `success`, `failed` ou `skipped`) e resumo da última execução (alimentado por `scripts/discord-bot.ts` e testes do painel).
 - **Último Disparo de Breaking News**: Data/hora formatada em PT-BR, status (`idle`, `success`, `failed` ou `skipped`) e log do último alerta urgente (alimentado por `scripts/sync-news.ts` e testes do painel).
 - **Frequência dos Crons**: Indicação das rotinas no GitHub Actions (`Deals: 2h • News: 4h`).
 
-### 3.4 Histórico e Auditoria de Ofertas
+### 3.5 Histórico e Auditoria de Ofertas
 
 - Tabela interativa com busca em tempo real por título do jogo ou plataforma.
 - Exibe miniatura da capa, título, ID da promoção no GamerPower, plataforma (Steam, Epic, etc.), valor original e data do envio. (As miniaturas do GamerPower — `gamerpower.com` / `*.gamerpower.com` — são autorizadas explicitamente na diretiva `img-src` da CSP e em `images.remotePatterns` no `next.config.ts`.)

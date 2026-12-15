@@ -386,11 +386,12 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
   export interface SocialLinksProps {
     variant?: "header" | "footer" | "footer-bottom" | "sidebar" | "mobile" | "article";
     className?: string;
+    discordUrl?: string;
   }
   ```
 - **Redes Suportadas**:
   * **X (Twitter)** (`@MadeByAiGames` / `https://x.com/MadeByAiGames`): Breaking news e posts de impacto.
-  * **Discord** (Comunidade VIP / `https://discord.gg/C6tYRUBPd`): Alertas de jogos grátis e chat gamer.
+  * **Discord** (Comunidade VIP / `https://discord.gg/9DuYpkecY9`, editável via `/admin/discord`): Alertas de jogos grátis e chat gamer.
   * **YouTube** (`@madebyaigames` / `https://www.youtube.com/@madebyaigames`): Trailers, resumos e gameplays em vídeo.
   * **Telegram Bot** (`@MadeByAiGamesBot` / `https://t.me/MadeByAiGamesBot`): Alertas instantâneos no smartphone.
   * **Instagram** (`@madebyaigames` / `https://www.instagram.com/madebyaigames/`): Reels, bastidores e infográficos.

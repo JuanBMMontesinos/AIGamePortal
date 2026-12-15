@@ -19,9 +19,10 @@ import { BrandLogo } from "./brand-logo";
 
 interface HeaderProps {
   categories: Category[];
+  discordInviteUrl?: string;
 }
 
-export function Header({ categories }: HeaderProps) {
+export function Header({ categories, discordInviteUrl }: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const pathname = usePathname();
 
@@ -57,7 +58,7 @@ export function Header({ categories }: HeaderProps) {
               Transparência & Diretrizes E-E-A-T
             </Link>
             <span className="text-zinc-300 dark:text-zinc-700">•</span>
-            <SocialLinks variant="header" />
+            <SocialLinks variant="header" discordUrl={discordInviteUrl} />
           </div>
         </div>
       </div>
@@ -259,7 +260,7 @@ export function Header({ categories }: HeaderProps) {
                 Diretrizes de IA e Transparência
               </Link>
 
-              <SocialLinks variant="mobile" />
+              <SocialLinks variant="mobile" discordUrl={discordInviteUrl} />
             </div>
           </div>
         )}
