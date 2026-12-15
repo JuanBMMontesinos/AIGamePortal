@@ -6,33 +6,39 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
 
 ## 1. Componentes Estruturais Globais
 
-### `<Header categories={categories} />`
+### `<Header categories={categories} discordInviteUrl={discordInviteUrl} />`
 - **Arquivo**: [components/header.tsx](file:///d:/IAProjects/AIGamePortal/components/header.tsx)
 - **Tipo**: Client Component (`"use client"`)
 - **Props**:
   ```typescript
   interface HeaderProps {
     categories: Category[];
+    discordInviteUrl?: string;
   }
   ```
 - **Funcionalidades**:
   - Logo gamer minimalista com gradiente dinâmico (`from-brand-purple to-brand-cyan`).
-  - Barra de status de micro-ticker no topo indicando se o pipeline de IA está ativo, quantidade de fontes monitoradas e atalhos discretos para as redes sociais oficiais (`<SocialLinks variant="header" />`).
+  - Barra de status de micro-ticker no topo indicando se o pipeline de IA está ativo, quantidade de fontes monitoradas e atalhos discretos para as redes sociais oficiais (`<SocialLinks variant="header" discordUrl={discordInviteUrl} />`).
   - Navegação responsiva de categorias com destaque para a rota ativa via `usePathname()`.
   - Botão alternador de tema claro/escuro (`<ThemeToggle />`).
-  - Gaveta móvel (drawer) com navegação completa e grade de canais sociais (`<SocialLinks variant="mobile" />`) para telas menores que `1024px`.
+  - Gaveta móvel (drawer) com navegação completa e grade de canais sociais (`<SocialLinks variant="mobile" discordUrl={discordInviteUrl} />`) para telas menores que `1024px`.
 - **Acessibilidade**: Atributos `aria-label` em botões e navegação semântica com `<header>` e `<nav>`.
 
 ---
 
-### `<Footer />`
+### `<Footer discordInviteUrl={discordInviteUrl} />`
 - **Arquivo**: [components/footer.tsx](file:///d:/IAProjects/AIGamePortal/components/footer.tsx)
 - **Tipo**: Server Component
-- **Props**: Nenhuma.
+- **Props**:
+  ```typescript
+  interface FooterProps {
+    discordInviteUrl?: string;
+  }
+  ```
 - **Funcionalidades**:
   - Banner superior de garantia editorial E-E-A-T e política anti-alucinação.
-  - Quatro colunas estruturadas: Identidade da Marca (com botões de comunidades oficiais via `<SocialLinks variant="footer" />`), Plataformas, Governança/Transparência (incluindo link direto para `/feed.xml`) e Feeds Homologados.
-  - Barra inferior (Bottom Bar) com copyright, termos de uso, link de reporte e ícones minimalistas de redes sociais (`<SocialLinks variant="footer-bottom" />`).
+  - Quatro colunas estruturadas: Identidade da Marca (com botões de comunidades oficiais via `<SocialLinks variant="footer" discordUrl={discordInviteUrl} />`), Plataformas, Governança/Transparência (incluindo link direto para `/feed.xml`) e Feeds Homologados.
+  - Barra inferior (Bottom Bar) com copyright, termos de uso, link de reporte e ícones minimalistas de redes sociais (`<SocialLinks variant="footer-bottom" discordUrl={discordInviteUrl} />`).
 
 ---
 
@@ -77,7 +83,7 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
 
 ---
 
-### `<Sidebar trendingPosts={trendingPosts} categories={categories} />`
+### `<Sidebar trendingPosts={trendingPosts} categories={categories} discordInviteUrl={discordInviteUrl} />`
 - **Arquivo**: [components/sidebar.tsx](file:///d:/IAProjects/AIGamePortal/components/sidebar.tsx)
 - **Tipo**: Server Component
 - **Props**:
@@ -85,6 +91,10 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
   interface SidebarProps {
     trendingPosts: Post[];
     categories: Category[];
+    pulsePosts?: Post[];
+    showAdBanner?: boolean;
+    featuredProduct?: AffiliateProduct | null;
+    discordInviteUrl?: string;
   }
   ```
 - **Funcionalidades**:

@@ -26,13 +26,15 @@ AIGamePortal/
 ├── app/
 │   ├── admin/
 │   │   └── discord/
-│   │       ├── page.tsx                 # Server Component com verificação de sessão e SSR
-│   │       ├── login-form.tsx           # Formulário gamer de login por senha mestra
-│   │       └── admin-view.tsx           # Interface reativa com switches, testes e tabela
+│   │       ├── page.tsx                 # Server Component com verificação de sessão (AdminLoginGate) e SSR
+│   │       └── admin-view.tsx           # Interface reativa com switches, convite editável, testes e tabela
 │   └── api/
 │       └── admin/
 │           └── discord/
-│               └── route.ts             # API REST (GET dados, PATCH toggles, POST testes)
+│               └── route.ts             # API REST (GET dados, PATCH toggles/webhooks/invite_url + revalidatePath, POST verify_invite/testes)
+├── components/
+│   └── admin/
+│       └── admin-login-card.tsx         # Card unificado de login administrativo (AdminLoginGate)
 ├── lib/
 │   └── data/
 │       └── discord-admin.ts             # Camada de dados e telemetria para o painel

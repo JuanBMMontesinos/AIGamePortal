@@ -83,7 +83,7 @@ npm run start
 - `/admin/metricas` (`app/admin/metricas/page.tsx`): **Painel de Métricas B2B & Patrocínio**, visualização de KPIs comerciais (Página 5 do plano), CAC de IA, distribuição por plataforma e gerador de Pitch Deck para marcas.
 - `/admin/afiliados` (`app/admin/afiliados/page.tsx`): **Painel de Afiliados**, gestão de produtos parceiros e métricas de cliques.
 - `/admin/newsletter` (`app/admin/newsletter/page.tsx`): **Painel da Newsletter**, controle de ativação/pausa de envios, diagnóstico Resend e gestão de inscritos.
-- `/admin/discord` (`app/admin/discord/page.tsx`): **Painel do Discord**, controle de ativação/pausa de envios (jogos grátis e breaking news), diagnóstico de webhooks e histórico de alertas.
+- `/admin/discord` (`app/admin/discord/page.tsx`): **Painel do Discord**, gestão do link público de convite (com validação ao vivo), controle de ativação/pausa de envios (jogos grátis e breaking news), diagnóstico de webhooks e histórico de alertas.
 - `/admin/redes` (`app/admin/redes/page.tsx`): **Painel de Redes Sociais**, controle de disparo para X/Twitter e Telegram com status de faturamento e testes manuais.
 - `/admin/logs` (`app/admin/logs/page.tsx`): **Central de Logs & Auditoria de IA**, telemetria de agentes, triagem de tarefas não concluídas pela IA (`task_completed = false`), análise de causas-raiz e expurgo de retenção.
 - `/api/metrics/summary` (`app/api/metrics/summary/route.ts`): **Rota de Telemetria Interna Protegida** (Fase 7), acesso restrito a administradores (HMAC/Cookie/x-admin-key), rate limiting contra DoS e dados confidenciais consolidados.

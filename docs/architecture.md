@@ -333,6 +333,7 @@ O AIGamePortal integra uma arquitetura de bots baseada em **Discord Webhooks Ser
 - **Isolamento Modular**: Painel independente dos módulos de afiliados e newsletter com autenticação via `admin_session`.
 - **Padrão Desabilitado por Segurança**: Inicializa com envios 100% desabilitados em `public.discord_settings` (`is_deals_enabled: false` e `is_news_enabled: false`), bloqueando execuções de cron e disparos de notícias até habilitação expressa.
 - **Controles Granulares**: Chaves mestras independentes para Deals e News, com campo de justificativa de pausa.
+- **Link Público de Convite Editável**: Gestão de `discord_settings.invite_url` com precedência **Banco > `.env` > Padrão**, validação ao vivo na API do Discord (`action: "verify_invite"`) e revalidação automática do layout (`revalidatePath("/", "layout")`) sem redeploy.
 - **Diagnóstico & Testes**: Monitoramento de URLs com token mascarado e botões de disparo de teste em tempo real.
 - **Histórico & Auditoria**: Visualização e busca de todos os alertas disparados no acervo com paginação server-side.
 

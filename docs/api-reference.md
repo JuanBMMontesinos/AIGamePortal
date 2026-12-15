@@ -731,6 +731,30 @@ Resolve a URL ativa de webhook e sua origem (`"database"` | `"env"` | `"none"`) 
 Atalho que retorna apenas a URL resolvida por `resolveDiscordWebhookWithSource(dbUrl, envUrl)`.
 - **Assinatura**: `export function resolveDiscordWebhookUrl(dbUrl?: string | null, envUrl?: string | null): string | null`
 
+### `extractDiscordInviteCode(url?)`
+Extrai o código de convite de uma URL oficial do Discord (`discord.gg/<código>`, `www.discord.gg/<código>`, `discord.com/invite/<código>`, `discordapp.com/invite/<código>`, `ptb.discord.com/invite/<código>`, `canary.discord.com/invite/<código>`), rejeitando HTTP sem TLS, credenciais embutidas, portas customizadas, webhooks ou domínios externos.
+- **Assinatura**: `export function extractDiscordInviteCode(url?: string | null): string | null`
+
+### `isValidDiscordInviteUrl(url?)`
+Valida se a string informada representa um link oficial de convite de servidor Discord (`extractDiscordInviteCode(url) !== null`).
+- **Assinatura**: `export function isValidDiscordInviteUrl(url?: string | null): boolean`
+
+### `normalizeDiscordInviteUrl(url?)`
+Normaliza qualquer variante oficial de convite do Discord para o formato canônico `https://discord.gg/<código>`.
+- **Assinatura**: `export function normalizeDiscordInviteUrl(url?: string | null): string | null`
+
+### `resolveDiscordInviteUrlWithSource(dbUrl?, envUrl?)`
+Resolve o link público de convite do servidor e sua origem (`"database"` | `"env"` | `"default"`) com precedência **Banco (`discord_settings.invite_url`) > Variável de Ambiente (`NEXT_PUBLIC_DISCORD_URL`) > Padrão do Código (`DEFAULT_DISCORD_INVITE_URL`)**.
+- **Assinatura**: `export function resolveDiscordInviteUrlWithSource(dbUrl?: string | null, envUrl?: string | null): { url: string; source: DiscordInviteSource }`
+
+### `resolveDiscordInviteUrl(dbUrl?, envUrl?)`
+Atalho que retorna apenas a URL resolvida por `resolveDiscordInviteUrlWithSource(dbUrl, envUrl)`.
+- **Assinatura**: `export function resolveDiscordInviteUrl(dbUrl?: string | null, envUrl?: string | null): string`
+
+### `getPublicDiscordInviteUrl()`
+Consulta segura server-side do link público de convite do Discord para Header, Footer, Sidebar e artigos. Lê apenas `invite_url` via `createAdminClient()` ou via RPC `SECURITY DEFINER` `public.get_discord_public_invite()` quando apenas `anonKey` está disponível, degradando silenciosamente para `.env` / `DEFAULT_DISCORD_INVITE_URL` se a coluna ainda não existir ou sem Supabase.
+- **Assinatura**: `export async function getPublicDiscordInviteUrl(): Promise<string>`
+
 ### `recordDiscordDealsDispatchTelemetry(status, log, clientOverride?)`
 Persiste `last_deals_dispatched_at`, `last_deals_dispatch_status` (`idle` | `success` | `failed` | `skipped`) e `last_deals_dispatch_log` em `public.discord_settings`.
 - **Assinatura**: `export async function recordDiscordDealsDispatchTelemetry(status: "idle" | "success" | "failed" | "skipped", log: string, clientOverride?: SupabaseClient<any> | null): Promise<void>`
@@ -740,7 +764,7 @@ Persiste `last_news_dispatched_at`, `last_news_dispatch_status` (`idle` | `succe
 - **Assinatura**: `export async function recordDiscordNewsDispatchTelemetry(status: "idle" | "success" | "failed" | "skipped", log: string, clientOverride?: SupabaseClient<any> | null): Promise<void>`
 
 ### `getDiscordKPIsAdmin()`
-Consolida métricas de ofertas enviadas, status e origem de webhooks (`dealsWebhookSource`, `newsWebhookSource`, `hasDealsDbOverride`, `hasNewsDbOverride`) com precedência **Banco > ENV** e mascaramento de segurança, além das datas/status dos últimos disparos de Deals e Breaking News.
+Consolida métricas de ofertas enviadas, origem e URL ativa do convite público (`inviteUrl`, `inviteUrlSource`, `hasInviteDbOverride` com precedência **Banco > .env > Padrão**), status e origem de webhooks (`dealsWebhookSource`, `newsWebhookSource`, `hasDealsDbOverride`, `hasNewsDbOverride`) com precedência **Banco > ENV** e mascaramento de segurança, além das datas/status dos últimos disparos de Deals e Breaking News.
 - **Assinatura**: `export async function getDiscordKPIsAdmin(): Promise<DiscordAdminKPIs>`
 
 ### `getDiscordDealsHistoryAdmin(options?)`
@@ -754,8 +778,9 @@ Consulta paginada do histórico de promoções já notificadas no Discord a part
 Rotas protegidas por autenticação via cookie `admin_session` ou header `x-admin-key`.
 
 - **`GET /api/admin/discord`**: Retorna `{ settings, kpis, history }` com suporte a paginação e busca textual.
-- **`PATCH /api/admin/discord`**: Atualiza switches de habilitação (`is_deals_enabled`, `is_news_enabled`), justificativas de pausa e overrides de webhook (`deals_webhook_url`, `news_webhook_url` — aceita `null` ou string vazia para remover o override e voltar ao `.env`) validados via `isValidDiscordWebhookUrl()`.
-- **`POST /api/admin/discord`**: Dispara alertas de teste controlados resolvendo o webhook na ordem **corpo da requisição > `discord_settings` (banco) > `.env`**:
+- **`PATCH /api/admin/discord`**: Atualiza switches de habilitação (`is_deals_enabled`, `is_news_enabled`), justificativas de pausa, o link público de convite do servidor (`invite_url` — validado via `isValidDiscordInviteUrl()`, normalizado para `https://discord.gg/<código>`, aceitando `null` ou string vazia para remover o override e executando `revalidatePath("/", "layout")` para atualizar imediatamente o portal) e overrides de webhook (`deals_webhook_url`, `news_webhook_url` — aceita `null` ou string vazia para remover o override e voltar ao `.env`) validados via `isValidDiscordWebhookUrl()`.
+- **`POST /api/admin/discord`**: Executa validação ao vivo do link de convite ou dispara alertas de teste controlados resolvendo o webhook na ordem **corpo da requisição > `discord_settings` (banco) > `.env`**:
+  - `{ "action": "verify_invite", "invite_url"?: string }`: Rate limit dedicado (10 req/min). Consulta `GET https://discord.com/api/v10/invites/<código>?with_counts=true&with_expiration=true` retornando validade, se o convite é permanente (`expires_at === null`) ou temporário, servidor (`guildName`) e canal (`channelName`).
   - `{ "action": "test_deal" }`: Homologa o canal de jogos grátis com um Rich Embed de demonstração e atualiza a telemetria `last_deals_*` em `discord_settings`.
   - `{ "action": "test_news" }`: Homologa o canal de breaking news com um Rich Embed urgente de demonstração e atualiza a telemetria `last_news_*` em `discord_settings`.
 

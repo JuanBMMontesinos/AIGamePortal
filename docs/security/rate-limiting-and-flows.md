@@ -48,7 +48,9 @@ Quando o limite de taxa é excedido, o helper `createRateLimitResponse` injeta o
 | `/api/newsletter/confirm` | `POST` | 5 confirmações | 1 minuto (60s) | Proteção contra força bruta em tokens HMAC de confirmação Double Opt-In. |
 | `/api/revalidate` | `GET`, `POST` | 60 revalidações | 1 minuto (60s) | Suporta lotes do pipeline/Supabase Webhooks prevenindo DoS por recompilação excessiva (ISR Storm). |
 | `/api/posts/[slug]/view` | `POST` | 1 visualização | 5 minutos (300s) por IP+slug | Evita inflação artificial de `views_count` (com filtragem adicional de bots por `User-Agent`). |
-| `/api/admin/discord` | `POST` | 3 testes | 1 minuto (60s) | Proteção contra rate limits da API do Discord e spam involuntário nos canais de ofertas e notícias. |
+| `/api/admin/discord` | `PATCH` | 30 requisições | 1 minuto (60s) | Proteção contra abuso nas alterações de chaves mestras, webhooks e link de convite (`admin_discord_write`). |
+| `/api/admin/discord` | `POST` (`test_deal` / `test_news`) | 3 testes | 1 minuto (60s) | Proteção contra rate limits da API do Discord e spam involuntário nos canais de ofertas e notícias (`admin_discord_test`). |
+| `/api/admin/discord` | `POST` (`verify_invite`) | 10 verificações | 1 minuto (60s) | Limita consultas ao vivo na API pública de convites do Discord a partir do painel (`admin_discord_verify_invite`). |
 | `/api/admin/social` | `POST` | 3 testes | 1 minuto (60s) | Proteção contra esgotamento precoce de créditos pagos no X (Twitter) e spam na API de bots do Telegram. |
 | `/api/newsletter/unsubscribe` | `POST` | 5 cancelamentos | 1 minuto (60s) | Proteção contra enumeração maliciosa de e-mails e sobrecarga do banco de dados. |
 

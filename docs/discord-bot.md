@@ -177,6 +177,7 @@ Todos os envios para o Discord contam com um painel de gerenciamento exclusivo e
 
 - **Padrão Desabilitado por Segurança**: Inicializa com envios 100% desligados (`is_deals_enabled: false` e `is_news_enabled: false`) até que você ative expressamente no painel.
 - **Toggles Independentes**: Habilite ou pause os alertas de Jogos Grátis ou de Breaking News de forma isolada.
+- **Link Público de Convite Editável**: Atualize e valide ao vivo (`Validar no Discord`) o link de convite exibido no cabeçalho, menu mobile, barra lateral, artigos e rodapé com precedência **Banco (`invite_url`) > `.env` > Padrão**, sem precisar mexer na Vercel.
 - **Diagnóstico com Disparos de Teste**: Botões para validação instantânea dos webhooks com Rich Embeds de homologação.
 - **Auditoria de Histórico**: Tabela de acompanhamento de todas as ofertas já enviadas no canal.
 - Para instruções operacionais detalhadas, consulte o **[Guia do Painel Administrativo do Discord](file:///d:/IAProjects/AIGamePortal/docs/admin-discord.md)**.
