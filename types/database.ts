@@ -174,9 +174,14 @@ export interface SocialSettings {
   is_twitter_enabled: boolean;
   is_telegram_enabled: boolean;
   is_instagram_enabled: boolean;
+  is_facebook_enabled: boolean;
+  is_reddit_enabled: boolean;
   twitter_disabled_reason: string | null;
   telegram_disabled_reason: string | null;
   instagram_disabled_reason: string | null;
+  facebook_disabled_reason: string | null;
+  reddit_disabled_reason: string | null;
+  reddit_target_subreddit: string | null;
   last_twitter_dispatched_at: string | null;
   last_twitter_dispatch_status: "idle" | "success" | "failed" | "skipped" | string;
   last_twitter_dispatch_log: string | null;
@@ -186,6 +191,12 @@ export interface SocialSettings {
   last_instagram_dispatched_at: string | null;
   last_instagram_dispatch_status: "idle" | "success" | "failed" | "skipped" | string;
   last_instagram_dispatch_log: string | null;
+  last_facebook_dispatched_at: string | null;
+  last_facebook_dispatch_status: "idle" | "success" | "failed" | "skipped" | string;
+  last_facebook_dispatch_log: string | null;
+  last_reddit_dispatched_at: string | null;
+  last_reddit_dispatch_status: "idle" | "success" | "failed" | "skipped" | string;
+  last_reddit_dispatch_log: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -202,6 +213,8 @@ export type LogService =
   | "social_telegram"
   | "social_discord"
   | "social_instagram"
+  | "social_facebook"
+  | "social_reddit"
   | "rss_scraper"
   | "game_enricher"
   | "affiliate_sync"
@@ -237,6 +250,18 @@ export type FailureReasonCode =
   | "DISCORD_RATE_LIMITED"
   | "INSTAGRAM_API_ERROR"
   | "INSTAGRAM_NOT_CONFIGURED"
+  | "INSTAGRAM_AUTH_EXPIRED"
+  | "INSTAGRAM_RATE_LIMITED"
+  | "INSTAGRAM_MEDIA_ERROR"
+  | "FACEBOOK_API_ERROR"
+  | "FACEBOOK_NOT_CONFIGURED"
+  | "FACEBOOK_AUTH_EXPIRED"
+  | "FACEBOOK_RATE_LIMITED"
+  | "REDDIT_API_ERROR"
+  | "REDDIT_NOT_CONFIGURED"
+  | "REDDIT_AUTH_ERROR"
+  | "REDDIT_RATE_LIMITED"
+  | "REDDIT_FORBIDDEN_ERROR"
   | "GAMERPOWER_API_ERROR"
   | "RESEND_BATCH_ERROR"
   | "RESEND_KEY_MISSING"
@@ -639,14 +664,30 @@ export interface Database {
           id?: string;
           is_twitter_enabled?: boolean;
           is_telegram_enabled?: boolean;
+          is_instagram_enabled?: boolean;
+          is_facebook_enabled?: boolean;
+          is_reddit_enabled?: boolean;
           twitter_disabled_reason?: string | null;
           telegram_disabled_reason?: string | null;
+          instagram_disabled_reason?: string | null;
+          facebook_disabled_reason?: string | null;
+          reddit_disabled_reason?: string | null;
+          reddit_target_subreddit?: string | null;
           last_twitter_dispatched_at?: string | null;
           last_twitter_dispatch_status?: string;
           last_twitter_dispatch_log?: string | null;
           last_telegram_dispatched_at?: string | null;
           last_telegram_dispatch_status?: string;
           last_telegram_dispatch_log?: string | null;
+          last_instagram_dispatched_at?: string | null;
+          last_instagram_dispatch_status?: string;
+          last_instagram_dispatch_log?: string | null;
+          last_facebook_dispatched_at?: string | null;
+          last_facebook_dispatch_status?: string;
+          last_facebook_dispatch_log?: string | null;
+          last_reddit_dispatched_at?: string | null;
+          last_reddit_dispatch_status?: string;
+          last_reddit_dispatch_log?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -654,14 +695,30 @@ export interface Database {
           id?: string;
           is_twitter_enabled?: boolean;
           is_telegram_enabled?: boolean;
+          is_instagram_enabled?: boolean;
+          is_facebook_enabled?: boolean;
+          is_reddit_enabled?: boolean;
           twitter_disabled_reason?: string | null;
           telegram_disabled_reason?: string | null;
+          instagram_disabled_reason?: string | null;
+          facebook_disabled_reason?: string | null;
+          reddit_disabled_reason?: string | null;
+          reddit_target_subreddit?: string | null;
           last_twitter_dispatched_at?: string | null;
           last_twitter_dispatch_status?: string;
           last_twitter_dispatch_log?: string | null;
           last_telegram_dispatched_at?: string | null;
           last_telegram_dispatch_status?: string;
           last_telegram_dispatch_log?: string | null;
+          last_instagram_dispatched_at?: string | null;
+          last_instagram_dispatch_status?: string;
+          last_instagram_dispatch_log?: string | null;
+          last_facebook_dispatched_at?: string | null;
+          last_facebook_dispatch_status?: string;
+          last_facebook_dispatch_log?: string | null;
+          last_reddit_dispatched_at?: string | null;
+          last_reddit_dispatch_status?: string;
+          last_reddit_dispatch_log?: string | null;
           created_at?: string;
           updated_at?: string;
         };

@@ -10,7 +10,9 @@ ensureIsolatedTestEnv("test-social-publisher.ts", {
 import {
   generateSocialCopy,
   publishToSocialNetworks,
+  sendToFacebook,
   sendToInstagram,
+  sendToReddit,
   sendToTelegram,
 } from "../lib/services/social-publisher";
 import { logAITask, resetLoggerDeduplicationCache } from "../lib/services/logger";
@@ -498,8 +500,18 @@ async function runAutomatedPhase3Tests(payload: SocialArticlePayload) {
   assert(
     "telegram" in multiResult &&
       "twitter" in multiResult &&
-      "instagram" in multiResult,
-    "14.1 publishToSocialNetworks retorna estrutura completa com telegram, twitter e instagram"
+      "instagram" in multiResult &&
+      "facebook" in multiResult &&
+      "reddit" in multiResult,
+    "14.1 publishToSocialNetworks retorna estrutura completa com telegram, twitter, instagram, facebook e reddit"
+  );
+
+  // CENÁRIO 14.2: Facebook & Reddit pausados/sem credenciais em modo isolado
+  const fbSkipResult = await sendToFacebook(payload, copies.facebook);
+  const rdSkipResult = await sendToReddit(payload, copies.redditTitle, copies.redditComment);
+  assert(
+    fbSkipResult.skipped === true && rdSkipResult.skipped === true,
+    "14.2 sendToFacebook e sendToReddit degradam com skipped: true quando pausados ou sem credenciais"
   );
 
   // ----------------------------------------------------------------------------
@@ -576,6 +588,10 @@ async function run() {
   console.log(`   - TWITTER_ACCESS_SECRET: ${process.env.TWITTER_ACCESS_SECRET ? "✅ Configurado" : "❌ Ausente"}`);
   console.log(`   - INSTAGRAM_ACCESS_TOKEN: ${process.env.INSTAGRAM_ACCESS_TOKEN ? "✅ Configurado" : "❌ Ausente"}`);
   console.log(`   - INSTAGRAM_BUSINESS_ACCOUNT_ID: ${process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID ? "✅ Configurado" : "❌ Ausente"}`);
+  console.log(`   - FACEBOOK_PAGE_ID: ${process.env.FACEBOOK_PAGE_ID ? "✅ Configurado" : "❌ Ausente"}`);
+  console.log(`   - FACEBOOK_PAGE_ACCESS_TOKEN: ${process.env.FACEBOOK_PAGE_ACCESS_TOKEN ? "✅ Configurado" : "❌ Ausente"}`);
+  console.log(`   - REDDIT_CLIENT_ID: ${process.env.REDDIT_CLIENT_ID ? "✅ Configurado" : "❌ Ausente"}`);
+  console.log(`   - REDDIT_REFRESH_TOKEN: ${process.env.REDDIT_REFRESH_TOKEN ? "✅ Configurado" : "❌ Ausente"}`);
   console.log(`   - DISCORD_WEBHOOK_NEWS: ${process.env.DISCORD_WEBHOOK_NEWS ? "✅ Configurado" : "❌ Ausente"}`);
   console.log(`   - DISCORD_WEBHOOK_FREE_GAMES: ${process.env.DISCORD_WEBHOOK_FREE_GAMES ? "✅ Configurado" : "❌ Ausente"}`);
 
@@ -590,6 +606,13 @@ async function run() {
 
   console.log("\n--- [Instagram Copy] ---");
   console.log(copies.instagram);
+
+  console.log("\n--- [Facebook Copy] ---");
+  console.log(copies.facebook);
+
+  console.log("\n--- [Reddit Title & Comment] ---");
+  console.log(copies.redditTitle);
+  console.log(copies.redditComment);
 
   if (!isLive) {
     // Roda os testes automatizados da Fase 3

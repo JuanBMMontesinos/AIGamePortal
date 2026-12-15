@@ -87,6 +87,8 @@ export interface SystemLogsAdminKPIs {
     telegram: number;
     discord: number;
     instagram: number;
+    facebook: number;
+    reddit: number;
   };
   topFailureReasons: Array<{ reason: string; count: number }>;
   servicesHealth: Array<{
@@ -275,6 +277,8 @@ export async function getSystemLogsKPIsAdmin(): Promise<SystemLogsAdminKPIs> {
       telegram: 0,
       discord: 0,
       instagram: 0,
+      facebook: 0,
+      reddit: 0,
     },
     topFailureReasons: [],
     servicesHealth: [],
@@ -353,6 +357,8 @@ export async function getSystemLogsKPIsAdmin(): Promise<SystemLogsAdminKPIs> {
       telegram: 0,
       discord: 0,
       instagram: 0,
+      facebook: 0,
+      reddit: 0,
     };
 
     const failureReasonMap: Record<string, number> = {};
@@ -395,6 +401,8 @@ export async function getSystemLogsKPIsAdmin(): Promise<SystemLogsAdminKPIs> {
         else if (service === "social_telegram") failuresBySocialNetwork.telegram += 1;
         else if (service === "social_discord") failuresBySocialNetwork.discord += 1;
         else if (service === "social_instagram") failuresBySocialNetwork.instagram += 1;
+        else if (service === "social_facebook") failuresBySocialNetwork.facebook += 1;
+        else if (service === "social_reddit") failuresBySocialNetwork.reddit += 1;
 
         // Frequência de causas de falha
         if (row.failure_reason_code) {

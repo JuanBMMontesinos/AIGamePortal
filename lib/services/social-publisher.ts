@@ -3,11 +3,27 @@ import { isValidImageUrl } from "../utils";
 import {
   getSocialSettingsAdmin,
   recordSocialDispatchTelemetry,
+  resolveFacebookCredentials,
   resolveInstagramCredentials,
+  resolveRedditCredentials,
   resolveTelegramCredentials,
 } from "../data/social-admin";
+import { resolveInstagramEditorialCardUrl } from "./instagram-card";
 import { logAITask, logSocialDispatch } from "./logger";
 import { FailureReasonCode, SocialSettings } from "@/types/database";
+
+const DEFAULT_META_GRAPH_API_VERSION = "v25.0";
+
+/**
+ * Resolve a versão ativa da Meta Graph API (padrão v25.0).
+ */
+export function getMetaGraphApiVersion(): string {
+  const configured = process.env.META_GRAPH_API_VERSION?.trim();
+  if (configured && /^v\d+\.\d+$/i.test(configured)) {
+    return configured.toLowerCase();
+  }
+  return DEFAULT_META_GRAPH_API_VERSION;
+}
 
 // ============================================================================
 // TIPAGEM & INTERFACES
@@ -29,6 +45,9 @@ export interface SocialCopy {
   telegram: string;
   twitter: string;
   instagram: string;
+  facebook: string;
+  redditTitle: string;
+  redditComment: string;
   hook: string;
   bullets: string[];
   hashtags: string[];
@@ -39,6 +58,7 @@ export interface ChannelPublishResult {
   messageId?: string | number;
   tweetId?: string;
   postId?: string;
+  postUrl?: string;
   error?: string;
   skipped?: boolean;
 }
@@ -47,6 +67,8 @@ export interface SocialPublishResult {
   telegram: ChannelPublishResult;
   twitter: ChannelPublishResult;
   instagram: ChannelPublishResult;
+  facebook: ChannelPublishResult;
+  reddit: ChannelPublishResult;
 }
 
 // ============================================================================
@@ -308,29 +330,94 @@ export function generateSocialCopy(payload: SocialArticlePayload): SocialCopy {
   });
 
   // --------------------------------------------------------------------------
-  // C. Formatação para Instagram (Legenda limpa com gancho, bullets e CTA)
+  // C. Formatação para Instagram (Legenda limpa com CTA para link na bio, <= 2200 chars)
   // --------------------------------------------------------------------------
-  const bulletsInstagram = rawBullets.map((b) => `▪️ ${b}`).join("\n");
-  const instagramCopy = [
-    rawHook,
-    "",
-    bulletsInstagram,
-    "",
-    `🔗 Leia a matéria completa no Made By AI Games: ${url}`,
-    "",
+  const instagramCopy = buildInstagramCopy({
+    hook: rawHook,
+    bullets: rawBullets,
     hashtagsLine,
+  });
+
+  // --------------------------------------------------------------------------
+  // D. Formatação para Facebook Page (Link Card Open Graph via campo `link`)
+  // --------------------------------------------------------------------------
+  const facebookCopy = buildFacebookCopy({
+    hook: rawHook,
+    bullets: rawBullets,
+    hashtagsLine,
+  });
+
+  // --------------------------------------------------------------------------
+  // E. Formatação para Reddit (Título <= 300 chars + Comentário Markdown TL;DR)
+  // --------------------------------------------------------------------------
+  const cleanRedditBaseTitle = isRumor ? `[Rumor] ${title.trim()}` : title.trim();
+  const redditTitle =
+    cleanRedditBaseTitle.length > 300
+      ? `${cleanRedditBaseTitle.slice(0, 297).trim()}...`
+      : cleanRedditBaseTitle;
+
+  const redditBullets = rawBullets.map((b) => `- ${b}`).join("\n");
+  const redditComment = [
+    redditBullets ? `**Resumo (TL;DR):**\n${redditBullets}` : "",
+    `🔗 [Leia a matéria completa no Made By AI Games](${url})`,
+    `*Postagem automática oficial do portal Made By AI Games.*`,
   ]
     .filter(Boolean)
-    .join("\n");
+    .join("\n\n");
 
   return {
     telegram: telegramCopy,
     twitter: twitterCopy,
     instagram: instagramCopy,
+    facebook: facebookCopy,
+    redditTitle,
+    redditComment,
     hook: rawHook,
     bullets: rawBullets,
     hashtags,
   };
+}
+
+/**
+ * Constrói legenda do Instagram respeitando o limite máximo de 2.200 caracteres
+ * e evitando URL crua não-clicável na legenda do Feed.
+ */
+export function buildInstagramCopy(input: {
+  hook: string;
+  bullets: string[];
+  hashtagsLine: string;
+}): string {
+  const { hook, bullets, hashtagsLine } = input;
+  const MAX_INSTAGRAM_CAPTION = 2200;
+  const ctaLine = "🔗 Leia a matéria completa pelo link na bio (madebyai.work)";
+  const bulletsText = bullets.map((b) => `▪️ ${b}`).join("\n");
+
+  const fullCaption = [hook, bulletsText, ctaLine, hashtagsLine].filter(Boolean).join("\n\n");
+  if (fullCaption.length <= MAX_INSTAGRAM_CAPTION) {
+    return fullCaption;
+  }
+
+  const compactCaption = [hook, ctaLine, hashtagsLine].filter(Boolean).join("\n\n");
+  if (compactCaption.length <= MAX_INSTAGRAM_CAPTION) {
+    return compactCaption;
+  }
+
+  return `${compactCaption.slice(0, MAX_INSTAGRAM_CAPTION - 3).trim()}...`;
+}
+
+/**
+ * Constrói mensagem da Página do Facebook (o link canônico é enviado no campo nativo `link` do `/feed`).
+ */
+export function buildFacebookCopy(input: {
+  hook: string;
+  bullets: string[];
+  hashtagsLine: string;
+}): string {
+  const { hook, bullets, hashtagsLine } = input;
+  const bulletsText = bullets.map((b) => `▪️ ${b}`).join("\n");
+  const ctaLine = "📰 Confira todos os detalhes na matéria abaixo:";
+
+  return [hook, bulletsText, ctaLine, hashtagsLine].filter(Boolean).join("\n\n");
 }
 
 /**
@@ -711,6 +798,69 @@ export async function sendToTwitter(
 }
 
 // ============================================================================
+// AUXILIARES DE ERRO META GRAPH API (INSTAGRAM & FACEBOOK)
+// ============================================================================
+
+export function classifyMetaApiError(
+  channel: "instagram" | "facebook",
+  errCode?: number | string | null,
+  errSubcode?: number | string | null,
+  errMsg?: string
+): { reasonCode: FailureReasonCode; isRetryable: boolean } {
+  const codeNum = Number(errCode);
+  const subcodeNum = Number(errSubcode);
+  const lower = (errMsg || "").toLowerCase();
+
+  if (
+    codeNum === 190 ||
+    lower.includes("error validating access token") ||
+    lower.includes("session has expired") ||
+    lower.includes("invalid oauth access token")
+  ) {
+    return {
+      reasonCode: channel === "instagram" ? "INSTAGRAM_AUTH_EXPIRED" : "FACEBOOK_AUTH_EXPIRED",
+      isRetryable: false,
+    };
+  }
+
+  if (
+    codeNum === 4 ||
+    codeNum === 9 ||
+    codeNum === 17 ||
+    codeNum === 32 ||
+    codeNum === 613 ||
+    subcodeNum === 2207042 ||
+    lower.includes("rate limit") ||
+    lower.includes("application request limit")
+  ) {
+    return {
+      reasonCode: channel === "instagram" ? "INSTAGRAM_RATE_LIMITED" : "FACEBOOK_RATE_LIMITED",
+      isRetryable: true,
+    };
+  }
+
+  if (
+    channel === "instagram" &&
+    (codeNum === 36001 ||
+      codeNum === 9004 ||
+      subcodeNum === 2207052 ||
+      lower.includes("aspect ratio") ||
+      lower.includes("media download") ||
+      lower.includes("photo size"))
+  ) {
+    return {
+      reasonCode: "INSTAGRAM_MEDIA_ERROR",
+      isRetryable: false,
+    };
+  }
+
+  return {
+    reasonCode: channel === "instagram" ? "INSTAGRAM_API_ERROR" : "FACEBOOK_API_ERROR",
+    isRetryable: true,
+  };
+}
+
+// ============================================================================
 // ENVIO INSTAGRAM (META GRAPH API CONTENT PUBLISHING)
 // ============================================================================
 
@@ -724,16 +874,18 @@ export async function waitForInstagramContainerReady(
     maxAttempts?: number;
     pollIntervalMs?: number;
     fetchFn?: typeof fetch;
+    graphApiVersion?: string;
   }
 ): Promise<{ ready: boolean; statusCode: string; error?: string }> {
   const maxAttempts = options?.maxAttempts ?? 8;
   const pollIntervalMs = options?.pollIntervalMs ?? 2500;
   const fetchImpl = options?.fetchFn ?? fetch;
+  const graphVersion = options?.graphApiVersion || getMetaGraphApiVersion();
   let lastStatusCode = "IN_PROGRESS";
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      const statusUrl = `https://graph.facebook.com/v19.0/${encodeURIComponent(
+      const statusUrl = `https://graph.facebook.com/${graphVersion}/${encodeURIComponent(
         creationId
       )}?fields=status_code,status&access_token=${encodeURIComponent(token)}`;
       const res = await fetchImpl(statusUrl, {
@@ -813,26 +965,28 @@ export async function sendToInstagram(
     return { success: false, skipped: true, error: reason };
   }
 
-  // Validação estrita de imagem pública
-  const imageUrl = payload.coverImageUrl;
-  if (!imageUrl || !isValidImageUrl(imageUrl)) {
-    const reason = `Publicação no Instagram requer imagem de capa válida. Disparo pulado para "${payload.title}".`;
+  // Resolução da imagem para o Instagram: Card Editorial 4:5 (1080x1350 JPEG) com fallback seguro
+  const imageUrl = resolveInstagramEditorialCardUrl(payload);
+  if (!imageUrl) {
+    const reason = `Publicação no Instagram requer imagem/card público HTTPS válido. Disparo pulado para "${payload.title}".`;
     console.warn(`  ℹ️ [SocialPublisher:Instagram] ${reason}`);
     await recordSocialDispatchTelemetry("instagram", "skipped", reason);
     await logSocialDispatch(
       "instagram",
       "skipped",
       reason,
-      { invalid_image: true, coverImageUrl: imageUrl || null },
+      { invalid_image: true, coverImageUrl: payload.coverImageUrl || null },
       undefined,
-      "INSTAGRAM_NOT_CONFIGURED"
+      "INSTAGRAM_MEDIA_ERROR"
     );
     return { success: false, skipped: true, error: "Imagem de capa inválida para o Instagram" };
   }
 
+  const graphVersion = getMetaGraphApiVersion();
+
   try {
     // Etapa 1: Criação do Container de Mídia na Meta Graph API
-    const containerUrl = `https://graph.facebook.com/v19.0/${accountId}/media`;
+    const containerUrl = `https://graph.facebook.com/${graphVersion}/${encodeURIComponent(accountId)}/media`;
     const containerRes = await fetch(containerUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -848,13 +1002,21 @@ export async function sendToInstagram(
 
     if (!containerRes.ok || !containerData.id) {
       const errMsg = containerData.error?.message || `HTTP ${containerRes.status} na criação do container`;
-      throw new Error(`Meta Graph API Container Error: ${errMsg}`);
+      const metaErr = new Error(`Meta Graph API Container Error: ${errMsg}`) as Error & {
+        metaCode?: number;
+        metaSubcode?: number;
+      };
+      metaErr.metaCode = containerData.error?.code;
+      metaErr.metaSubcode = containerData.error?.error_subcode;
+      throw metaErr;
     }
 
     const creationId = containerData.id;
 
     // Etapa 2: Polling até status FINISHED antes de publicar
-    const readiness = await waitForInstagramContainerReady(creationId, token);
+    const readiness = await waitForInstagramContainerReady(creationId, token, {
+      graphApiVersion: graphVersion,
+    });
     if (!readiness.ready) {
       throw new Error(
         readiness.error ||
@@ -863,7 +1025,7 @@ export async function sendToInstagram(
     }
 
     // Etapa 3: Publicação do Container de Mídia
-    const publishUrl = `https://graph.facebook.com/v19.0/${accountId}/media_publish`;
+    const publishUrl = `https://graph.facebook.com/${graphVersion}/${encodeURIComponent(accountId)}/media_publish`;
     const publishRes = await fetch(publishUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -878,7 +1040,13 @@ export async function sendToInstagram(
 
     if (!publishRes.ok || !publishData.id) {
       const errMsg = publishData.error?.message || `HTTP ${publishRes.status} no despacho de publicação`;
-      throw new Error(`Meta Graph API Publish Error: ${errMsg}`);
+      const metaErr = new Error(`Meta Graph API Publish Error: ${errMsg}`) as Error & {
+        metaCode?: number;
+        metaSubcode?: number;
+      };
+      metaErr.metaCode = publishData.error?.code;
+      metaErr.metaSubcode = publishData.error?.error_subcode;
+      throw metaErr;
     }
 
     const postId = publishData.id;
@@ -889,11 +1057,19 @@ export async function sendToInstagram(
       container_id: creationId,
       title: payload.title,
       slug: payload.slug,
+      image_url: imageUrl,
+      graph_version: graphVersion,
     });
 
     return { success: true, postId, messageId: postId };
   } catch (err: any) {
     const errMsg = err?.message || String(err);
+    const { reasonCode, isRetryable } = classifyMetaApiError(
+      "instagram",
+      err?.metaCode,
+      err?.metaSubcode,
+      errMsg
+    );
     console.error(`  ❌ [SocialPublisher:Instagram] Falha na Meta Graph API: ${errMsg}`);
     await recordSocialDispatchTelemetry("instagram", "failed", errMsg);
     await logAITask({
@@ -902,7 +1078,7 @@ export async function sendToInstagram(
       level: "error",
       status: "failed",
       task_completed: false,
-      failure_reason_code: "INSTAGRAM_API_ERROR",
+      failure_reason_code: reasonCode,
       message: `Erro ao publicar no Instagram: ${errMsg.slice(0, 300)}`,
       error: err,
       metadata: {
@@ -910,10 +1086,410 @@ export async function sendToInstagram(
         slug: payload.slug,
         accountId,
         imageUrl,
+        graph_version: graphVersion,
+        meta_code: err?.metaCode ?? null,
+        meta_subcode: err?.metaSubcode ?? null,
       },
-      is_retryable: true,
+      is_retryable: isRetryable,
     });
 
+    return { success: false, error: errMsg };
+  }
+}
+
+// ============================================================================
+// ENVIO FACEBOOK PAGE (META GRAPH API)
+// ============================================================================
+
+/**
+ * Envia publicação com Link Card Open Graph para a Página oficial do Facebook via Meta Graph API.
+ * Requer FACEBOOK_PAGE_ID e FACEBOOK_PAGE_ACCESS_TOKEN (com App em Live Mode para visibilidade pública).
+ */
+export async function sendToFacebook(
+  payload: SocialArticlePayload,
+  copy: string,
+  preloadedSettings?: SocialSettings
+): Promise<ChannelPublishResult> {
+  const settings = preloadedSettings ?? (await getSocialSettingsAdmin());
+  if (!settings.is_facebook_enabled) {
+    const reason =
+      settings.facebook_disabled_reason ||
+      "Envio para o Facebook pausado pelo administrador no painel /admin/redes";
+    console.log(`  ℹ️ [SocialPublisher:Facebook] ${reason}. Disparo pulado.`);
+    await recordSocialDispatchTelemetry("facebook", "skipped", reason);
+    await logSocialDispatch("facebook", "skipped", reason, { disabled_by_admin: true });
+    return { success: false, skipped: true, error: reason };
+  }
+
+  const { pageId, accessToken, missingFields } = resolveFacebookCredentials();
+  if (!pageId || !accessToken) {
+    const reason = `Credenciais do Facebook não configuradas (${missingFields.join(" e ")} ausentes). Disparo pulado.`;
+    console.warn(`  ℹ️ [SocialPublisher:Facebook] ${reason}`);
+    await recordSocialDispatchTelemetry("facebook", "skipped", "Credenciais do Facebook ausentes");
+    await logSocialDispatch(
+      "facebook",
+      "skipped",
+      reason,
+      { missing_credentials: true, missing_fields: missingFields },
+      undefined,
+      "FACEBOOK_NOT_CONFIGURED"
+    );
+    return { success: false, skipped: true, error: "Credenciais do Facebook ausentes" };
+  }
+
+  const graphVersion = getMetaGraphApiVersion();
+
+  try {
+    const feedUrl = `https://graph.facebook.com/${graphVersion}/${encodeURIComponent(pageId)}/feed`;
+    const res = await fetch(feedUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: copy,
+        link: payload.url,
+        access_token: accessToken,
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok || !data?.id) {
+      const errMsg = data?.error?.message || `HTTP ${res.status} ao publicar na Página do Facebook`;
+      const metaErr = new Error(`Facebook Graph API Error: ${errMsg}`) as Error & {
+        metaCode?: number;
+        metaSubcode?: number;
+      };
+      metaErr.metaCode = data?.error?.code;
+      metaErr.metaSubcode = data?.error?.error_subcode;
+      throw metaErr;
+    }
+
+    const postId = String(data.id);
+    console.log(`  📘 [SocialPublisher:Facebook] Post publicado na Página com sucesso! (ID: ${postId})`);
+    await recordSocialDispatchTelemetry("facebook", "success", `Post publicado com sucesso (ID: ${postId})`);
+    await logSocialDispatch("facebook", "success", `Post publicado com sucesso no Facebook (ID: ${postId})`, {
+      post_id: postId,
+      page_id: pageId,
+      title: payload.title,
+      slug: payload.slug,
+      graph_version: graphVersion,
+    });
+
+    return { success: true, postId, messageId: postId };
+  } catch (err: any) {
+    const errMsg = err?.message || String(err);
+    const { reasonCode, isRetryable } = classifyMetaApiError(
+      "facebook",
+      err?.metaCode,
+      err?.metaSubcode,
+      errMsg
+    );
+    console.error(`  ❌ [SocialPublisher:Facebook] Falha na Meta Graph API: ${errMsg}`);
+    await recordSocialDispatchTelemetry("facebook", "failed", errMsg);
+    await logAITask({
+      service: "social_facebook",
+      action: "publish_post",
+      level: "error",
+      status: "failed",
+      task_completed: false,
+      failure_reason_code: reasonCode,
+      message: `Erro ao publicar no Facebook: ${errMsg.slice(0, 300)}`,
+      error: err,
+      metadata: {
+        title: payload.title,
+        slug: payload.slug,
+        pageId,
+        graph_version: graphVersion,
+        meta_code: err?.metaCode ?? null,
+        meta_subcode: err?.metaSubcode ?? null,
+      },
+      is_retryable: isRetryable,
+    });
+
+    return { success: false, error: errMsg };
+  }
+}
+
+// ============================================================================
+// ENVIO REDDIT (OAUTH2 — PREPARADO & PAUSADO POR PADRÃO)
+// ============================================================================
+
+function parseRedditJsonErrors(
+  errors: unknown
+): { code: string; message: string } | null {
+  if (!Array.isArray(errors) || errors.length === 0) return null;
+  const first = errors[0];
+  if (Array.isArray(first)) {
+    const code = String(first[0] || "REDDIT_API_ERROR").toUpperCase();
+    const message = String(first[1] || first.join(": "));
+    return { code, message };
+  }
+  return { code: "REDDIT_API_ERROR", message: String(first) };
+}
+
+/**
+ * Envia link da matéria para o subreddit oficial configurado via OAuth2 (`POST /api/submit`).
+ * Mantido pausado por padrão até aprovação na Responsible Builder Policy do Reddit.
+ */
+export async function sendToReddit(
+  payload: SocialArticlePayload,
+  redditTitle: string,
+  redditComment: string,
+  preloadedSettings?: SocialSettings
+): Promise<ChannelPublishResult> {
+  const settings = preloadedSettings ?? (await getSocialSettingsAdmin());
+  if (!settings.is_reddit_enabled) {
+    const reason =
+      settings.reddit_disabled_reason ||
+      "Envio para o Reddit pausado (aguardando aprovação na Responsible Builder Policy)";
+    console.log(`  ℹ️ [SocialPublisher:Reddit] ${reason}. Disparo pulado.`);
+    await recordSocialDispatchTelemetry("reddit", "skipped", reason);
+    await logSocialDispatch("reddit", "skipped", reason, { disabled_by_admin: true });
+    return { success: false, skipped: true, error: reason };
+  }
+
+  const reddit = resolveRedditCredentials(settings.reddit_target_subreddit);
+  if (!reddit.isConfigured || !reddit.clientId || !reddit.clientSecret || !reddit.refreshToken) {
+    const reason = `Credenciais do Reddit não configuradas (${reddit.missingFields.join(", ")} ausentes). Disparo pulado.`;
+    console.warn(`  ℹ️ [SocialPublisher:Reddit] ${reason}`);
+    await recordSocialDispatchTelemetry("reddit", "skipped", "Credenciais do Reddit ausentes");
+    await logSocialDispatch(
+      "reddit",
+      "skipped",
+      reason,
+      { missing_credentials: true, missing_fields: reddit.missingFields, subreddit: reddit.subreddit },
+      undefined,
+      "REDDIT_NOT_CONFIGURED"
+    );
+    return { success: false, skipped: true, error: "Credenciais do Reddit ausentes" };
+  }
+
+  try {
+    // 1. Troca do refresh_token por access_token OAuth2
+    const basicAuth = Buffer.from(`${reddit.clientId}:${reddit.clientSecret}`).toString("base64");
+    const tokenBody = new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: reddit.refreshToken,
+    });
+
+    const tokenRes = await fetch("https://www.reddit.com/api/v1/access_token", {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${basicAuth}`,
+        "User-Agent": reddit.userAgent,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: tokenBody.toString(),
+      signal: AbortSignal.timeout(10000),
+    });
+
+    const tokenData = await tokenRes.json().catch(() => ({}));
+    if (!tokenRes.ok || !tokenData?.access_token) {
+      const errMsg =
+        tokenData?.error_description ||
+        tokenData?.error ||
+        `HTTP ${tokenRes.status} ao obter access_token do Reddit`;
+      await recordSocialDispatchTelemetry("reddit", "failed", errMsg);
+      await logAITask({
+        service: "social_reddit",
+        action: "oauth_token",
+        level: "error",
+        status: "failed",
+        task_completed: false,
+        failure_reason_code: "REDDIT_AUTH_ERROR",
+        message: `Falha OAuth2 no Reddit: ${errMsg.slice(0, 300)}`,
+        error: tokenData,
+        metadata: { subreddit: reddit.subreddit, slug: payload.slug, http_status: tokenRes.status },
+        is_retryable: tokenRes.status >= 500 || tokenRes.status === 429,
+      });
+      return { success: false, error: errMsg };
+    }
+
+    const accessToken = String(tokenData.access_token);
+
+    // 2. Submissão do link em /api/submit
+    const submitBody = new URLSearchParams({
+      api_type: "json",
+      kind: "link",
+      sr: reddit.subreddit,
+      title: redditTitle.slice(0, 300),
+      url: payload.url,
+      resubmit: "false",
+      sendreplies: "true",
+    });
+
+    const submitRes = await fetch("https://oauth.reddit.com/api/submit", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "User-Agent": reddit.userAgent,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: submitBody.toString(),
+      signal: AbortSignal.timeout(15000),
+    });
+
+    const submitData = await submitRes.json().catch(() => ({}));
+
+    if (submitRes.status === 429) {
+      const errMsg = "Rate limit atingido na API do Reddit (HTTP 429)";
+      await recordSocialDispatchTelemetry("reddit", "failed", errMsg);
+      await logAITask({
+        service: "social_reddit",
+        action: "publish_post",
+        level: "warn",
+        status: "failed",
+        task_completed: false,
+        failure_reason_code: "REDDIT_RATE_LIMITED",
+        message: errMsg,
+        metadata: { subreddit: reddit.subreddit, slug: payload.slug, http_status: 429 },
+        is_retryable: true,
+      });
+      return { success: false, error: errMsg };
+    }
+
+    if (submitRes.status === 401 || submitRes.status === 403) {
+      const errMsg = submitData?.message || `HTTP ${submitRes.status} sem permissão no Reddit`;
+      await recordSocialDispatchTelemetry("reddit", "failed", errMsg);
+      await logAITask({
+        service: "social_reddit",
+        action: "publish_post",
+        level: "error",
+        status: "failed",
+        task_completed: false,
+        failure_reason_code: submitRes.status === 401 ? "REDDIT_AUTH_ERROR" : "REDDIT_FORBIDDEN_ERROR",
+        message: `Erro de permissão no Reddit: ${errMsg}`,
+        metadata: { subreddit: reddit.subreddit, slug: payload.slug, http_status: submitRes.status },
+        is_retryable: false,
+      });
+      return { success: false, error: errMsg };
+    }
+
+    // Reddit frequentemente retorna erros semânticos dentro de HTTP 200 OK (json.errors)
+    const redditJsonErr = parseRedditJsonErrors(submitData?.json?.errors);
+    if (redditJsonErr) {
+      if (redditJsonErr.code === "ALREADY_SUB") {
+        const skipReason = `Link já publicado anteriormente em r/${reddit.subreddit} (${redditJsonErr.message})`;
+        console.log(`  ℹ️ [SocialPublisher:Reddit] ${skipReason}. Disparo pulado.`);
+        await recordSocialDispatchTelemetry("reddit", "skipped", skipReason);
+        await logSocialDispatch("reddit", "skipped", skipReason, {
+          subreddit: reddit.subreddit,
+          slug: payload.slug,
+          already_submitted: true,
+        });
+        return { success: false, skipped: true, error: skipReason };
+      }
+
+      const isRateLimit = redditJsonErr.code.includes("RATELIMIT");
+      const isForbidden =
+        redditJsonErr.code.includes("SUBREDDIT_") ||
+        redditJsonErr.code.includes("NO_LINKS") ||
+        redditJsonErr.code.includes("NOTALLOWED");
+
+      const reasonCode: FailureReasonCode = isRateLimit
+        ? "REDDIT_RATE_LIMITED"
+        : isForbidden
+        ? "REDDIT_FORBIDDEN_ERROR"
+        : "REDDIT_API_ERROR";
+
+      const errMsg = `Reddit API Error [${redditJsonErr.code}]: ${redditJsonErr.message}`;
+      console.error(`  ❌ [SocialPublisher:Reddit] ${errMsg}`);
+      await recordSocialDispatchTelemetry("reddit", "failed", errMsg);
+      await logAITask({
+        service: "social_reddit",
+        action: "publish_post",
+        level: "error",
+        status: "failed",
+        task_completed: false,
+        failure_reason_code: reasonCode,
+        message: errMsg.slice(0, 300),
+        metadata: {
+          subreddit: reddit.subreddit,
+          slug: payload.slug,
+          reddit_error_code: redditJsonErr.code,
+        },
+        is_retryable: isRateLimit,
+      });
+      return { success: false, error: errMsg };
+    }
+
+    if (!submitRes.ok) {
+      const errMsg = submitData?.message || `HTTP ${submitRes.status} ao publicar no Reddit`;
+      await recordSocialDispatchTelemetry("reddit", "failed", errMsg);
+      await logAITask({
+        service: "social_reddit",
+        action: "publish_post",
+        level: "error",
+        status: "failed",
+        task_completed: false,
+        failure_reason_code: "REDDIT_API_ERROR",
+        message: errMsg,
+        metadata: { subreddit: reddit.subreddit, slug: payload.slug, http_status: submitRes.status },
+        is_retryable: submitRes.status >= 500,
+      });
+      return { success: false, error: errMsg };
+    }
+
+    const postData = submitData?.json?.data || {};
+    const postId = postData.id || postData.name || undefined;
+    const thingName = postData.name ? String(postData.name) : null;
+    const postUrl = postData.url ? String(postData.url) : undefined;
+
+    // 3. Comentário complementar com TL;DR (best-effort, não-bloqueante)
+    if (thingName && redditComment.trim()) {
+      try {
+        const commentBody = new URLSearchParams({
+          api_type: "json",
+          thing_id: thingName,
+          text: redditComment,
+        });
+        await fetch("https://oauth.reddit.com/api/comment", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "User-Agent": reddit.userAgent,
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: commentBody.toString(),
+          signal: AbortSignal.timeout(8000),
+        });
+      } catch {
+        // Não-bloqueante: o post principal já foi criado com sucesso
+      }
+    }
+
+    console.log(`  👽 [SocialPublisher:Reddit] Post publicado em r/${reddit.subreddit}! (ID: ${postId || "OK"})`);
+    await recordSocialDispatchTelemetry(
+      "reddit",
+      "success",
+      `Post publicado em r/${reddit.subreddit} (ID: ${postId || "OK"})`
+    );
+    await logSocialDispatch("reddit", "success", `Post publicado no Reddit r/${reddit.subreddit}`, {
+      post_id: postId || null,
+      post_url: postUrl || null,
+      subreddit: reddit.subreddit,
+      title: payload.title,
+      slug: payload.slug,
+    });
+
+    return { success: true, postId, postUrl, messageId: postId };
+  } catch (err: any) {
+    const errMsg = err?.message || String(err);
+    console.error(`  ❌ [SocialPublisher:Reddit] Exceção na requisição: ${errMsg}`);
+    await recordSocialDispatchTelemetry("reddit", "failed", errMsg);
+    await logAITask({
+      service: "social_reddit",
+      action: "publish_post",
+      level: "error",
+      status: "failed",
+      task_completed: false,
+      failure_reason_code: "REDDIT_API_ERROR",
+      message: `Exceção ao publicar no Reddit: ${errMsg.slice(0, 300)}`,
+      error: err,
+      metadata: { subreddit: reddit.subreddit, slug: payload.slug },
+      is_retryable: true,
+    });
     return { success: false, error: errMsg };
   }
 }
@@ -923,8 +1499,8 @@ export async function sendToInstagram(
 // ============================================================================
 
 /**
- * Dispara automaticamente publicações nas redes sociais conectadas (Telegram, X/Twitter e Instagram)
- * de forma 100% não-bloqueante e segura contra exceções.
+ * Dispara automaticamente publicações nas redes sociais conectadas
+ * (Telegram, X/Twitter, Instagram, Facebook e Reddit) de forma 100% não-bloqueante.
  */
 export async function publishToSocialNetworks(
   payload: SocialArticlePayload
@@ -936,40 +1512,42 @@ export async function publishToSocialNetworks(
   const settings = await getSocialSettingsAdmin();
 
   // Executa o disparo para todos os canais de forma paralela e resiliente
-  const [telegramOutcome, twitterOutcome, instagramOutcome] = await Promise.allSettled([
-    sendToTelegram(payload, copy.telegram, settings),
-    sendToTwitter(payload, copy.twitter, settings),
-    sendToInstagram(payload, copy.instagram, settings),
-  ]);
+  const [telegramOutcome, twitterOutcome, instagramOutcome, facebookOutcome, redditOutcome] =
+    await Promise.allSettled([
+      sendToTelegram(payload, copy.telegram, settings),
+      sendToTwitter(payload, copy.twitter, settings),
+      sendToInstagram(payload, copy.instagram, settings),
+      sendToFacebook(payload, copy.facebook, settings),
+      sendToReddit(payload, copy.redditTitle, copy.redditComment, settings),
+    ]);
 
-  const telegramResult: ChannelPublishResult =
-    telegramOutcome.status === "fulfilled"
-      ? telegramOutcome.value
-      : { success: false, error: telegramOutcome.reason?.message || String(telegramOutcome.reason) };
+  const toResult = (outcome: PromiseSettledResult<ChannelPublishResult>): ChannelPublishResult =>
+    outcome.status === "fulfilled"
+      ? outcome.value
+      : { success: false, error: outcome.reason?.message || String(outcome.reason) };
 
-  const twitterResult: ChannelPublishResult =
-    twitterOutcome.status === "fulfilled"
-      ? twitterOutcome.value
-      : { success: false, error: twitterOutcome.reason?.message || String(twitterOutcome.reason) };
+  const telegramResult = toResult(telegramOutcome);
+  const twitterResult = toResult(twitterOutcome);
+  const instagramResult = toResult(instagramOutcome);
+  const facebookResult = toResult(facebookOutcome);
+  const redditResult = toResult(redditOutcome);
 
-  const instagramResult: ChannelPublishResult =
-    instagramOutcome.status === "fulfilled"
-      ? instagramOutcome.value
-      : { success: false, error: instagramOutcome.reason?.message || String(instagramOutcome.reason) };
+  const fmt = (r: ChannelPublishResult) =>
+    r.success ? "✅ OK" : r.skipped ? "⏭️ Pulado" : "❌ Falhou";
 
   console.log(
-    `📢 [SocialPublisher] Concluído: Telegram: ${
-      telegramResult.success ? "✅ OK" : telegramResult.skipped ? "⏭️ Pulado" : "❌ Falhou"
-    } | X/Twitter: ${
-      twitterResult.success ? "✅ OK" : twitterResult.skipped ? "⏭️ Pulado" : "❌ Falhou"
-    } | Instagram: ${
-      instagramResult.success ? "✅ OK" : instagramResult.skipped ? "⏭️ Pulado" : "❌ Falhou"
-    }`
+    `📢 [SocialPublisher] Concluído: Telegram: ${fmt(telegramResult)} | X/Twitter: ${fmt(
+      twitterResult
+    )} | Instagram: ${fmt(instagramResult)} | Facebook: ${fmt(facebookResult)} | Reddit: ${fmt(
+      redditResult
+    )}`
   );
 
   return {
     telegram: telegramResult,
     twitter: twitterResult,
     instagram: instagramResult,
+    facebook: facebookResult,
+    reddit: redditResult,
   };
 }

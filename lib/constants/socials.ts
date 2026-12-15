@@ -141,7 +141,7 @@ export function resolveTelegramPublicLink(rawUrl?: string | null): ResolvedTeleg
 const telegramLink = resolveTelegramPublicLink(process.env.NEXT_PUBLIC_TELEGRAM_URL);
 
 export interface SocialLink {
-  id: "x" | "discord" | "youtube" | "telegram" | "instagram";
+  id: "x" | "discord" | "youtube" | "telegram" | "instagram" | "facebook";
   name: string;
   handle: string;
   url: string;
@@ -200,6 +200,15 @@ export const SOCIAL_LINKS: Record<SocialLink["id"], SocialLink> = {
     description: "Destaques visuais e bastidores gamer",
     brandColor: "#E1306C",
     hoverColorClass: "hover:text-[#E1306C] hover:border-[#E1306C]/50",
+  },
+  facebook: {
+    id: "facebook",
+    name: "Facebook",
+    handle: "@madebyaigames",
+    url: process.env.NEXT_PUBLIC_FACEBOOK_URL || "https://www.facebook.com/madebyaigames/",
+    description: "Notícias e discussões na página oficial",
+    brandColor: "#1877F2",
+    hoverColorClass: "hover:text-[#1877F2] hover:border-[#1877F2]/50",
   },
 };
 

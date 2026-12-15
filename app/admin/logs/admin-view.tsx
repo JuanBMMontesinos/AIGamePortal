@@ -265,7 +265,7 @@ export function AdminLogsView({
     !log.resolved_at &&
     !log.task_completed &&
     log.is_retryable &&
-    ["social_telegram", "social_x", "social_instagram"].includes(log.service) &&
+    ["social_telegram", "social_x", "social_instagram", "social_facebook", "social_reddit"].includes(log.service) &&
     typeof log.metadata?.slug === "string" &&
     log.metadata.slug.trim().length > 0;
 
@@ -440,6 +440,20 @@ export function AdminLogsView({
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono bg-pink-500/15 text-pink-700 dark:text-pink-300 border border-pink-500/30">
             <Share2 className="w-3 h-3 text-pink-600 dark:text-pink-400" />
             social_instagram
+          </span>
+        );
+      case "social_facebook":
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono bg-blue-600/15 text-blue-700 dark:text-blue-300 border border-blue-600/30">
+            <Share2 className="w-3 h-3 text-blue-600 dark:text-blue-400" />
+            social_facebook
+          </span>
+        );
+      case "social_reddit":
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono bg-orange-600/15 text-orange-700 dark:text-orange-300 border border-orange-600/30">
+            <Share2 className="w-3 h-3 text-orange-600 dark:text-orange-400" />
+            social_reddit
           </span>
         );
       case "rss_scraper":
@@ -649,7 +663,9 @@ export function AdminLogsView({
                   kpis.failuresBySocialNetwork.x +
                   kpis.failuresBySocialNetwork.telegram +
                   kpis.failuresBySocialNetwork.discord +
-                  kpis.failuresBySocialNetwork.instagram
+                  kpis.failuresBySocialNetwork.instagram +
+                  kpis.failuresBySocialNetwork.facebook +
+                  kpis.failuresBySocialNetwork.reddit
                 ).toLocaleString("pt-BR")}
               </div>
               <div className="flex flex-wrap items-center gap-1 mt-2 text-[10px] text-zinc-600 dark:text-zinc-400 font-mono">
@@ -660,6 +676,10 @@ export function AdminLogsView({
                 <span title="Discord">DC:{kpis.failuresBySocialNetwork.discord}</span>
                 <span>•</span>
                 <span title="Instagram">IG:{kpis.failuresBySocialNetwork.instagram}</span>
+                <span>•</span>
+                <span title="Facebook">FB:{kpis.failuresBySocialNetwork.facebook}</span>
+                <span>•</span>
+                <span title="Reddit">RD:{kpis.failuresBySocialNetwork.reddit}</span>
               </div>
             </div>
           </div>
@@ -821,6 +841,8 @@ export function AdminLogsView({
                 <option value="social_telegram">social_telegram (Canal)</option>
                 <option value="social_discord">social_discord (Webhooks)</option>
                 <option value="social_instagram">social_instagram (Feed)</option>
+                <option value="social_facebook">social_facebook (Página)</option>
+                <option value="social_reddit">social_reddit (Subreddit)</option>
                 <option value="rss_scraper">rss_scraper (Feeds)</option>
                 <option value="game_enricher">game_enricher (Metadados)</option>
                 <option value="affiliate_sync">affiliate_sync (Lojas)</option>

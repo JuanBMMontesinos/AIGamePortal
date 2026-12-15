@@ -4,8 +4,16 @@ import {
   updateSocialSettingsAdmin,
   getSocialKPIsAdmin,
   recordSocialDispatchTelemetry,
+  resolveFacebookCredentials,
+  resolveInstagramCredentials,
+  resolveRedditCredentials,
   resolveTelegramCredentials,
+  sanitizeSubredditName,
 } from "@/lib/data/social-admin";
+import {
+  getMetaGraphApiVersion,
+  waitForInstagramContainerReady,
+} from "@/lib/services/social-publisher";
 import { TwitterApi } from "twitter-api-v2";
 import { rateLimit, createRateLimitResponse } from "@/lib/utils/rate-limit";
 import { enforceAdminApiGuard, isServerAdminAuthenticated } from "@/lib/utils/admin-auth";
@@ -52,9 +60,14 @@ export async function PATCH(request: NextRequest) {
       is_twitter_enabled,
       is_telegram_enabled,
       is_instagram_enabled,
+      is_facebook_enabled,
+      is_reddit_enabled,
       twitter_disabled_reason,
       telegram_disabled_reason,
       instagram_disabled_reason,
+      facebook_disabled_reason,
+      reddit_disabled_reason,
+      reddit_target_subreddit,
     } = body;
 
     const payload: Record<string, any> = {};
@@ -68,6 +81,12 @@ export async function PATCH(request: NextRequest) {
     if (typeof is_instagram_enabled === "boolean") {
       payload.is_instagram_enabled = is_instagram_enabled;
     }
+    if (typeof is_facebook_enabled === "boolean") {
+      payload.is_facebook_enabled = is_facebook_enabled;
+    }
+    if (typeof is_reddit_enabled === "boolean") {
+      payload.is_reddit_enabled = is_reddit_enabled;
+    }
     if (typeof twitter_disabled_reason === "string") {
       payload.twitter_disabled_reason = twitter_disabled_reason.trim() || null;
     }
@@ -76,6 +95,27 @@ export async function PATCH(request: NextRequest) {
     }
     if (typeof instagram_disabled_reason === "string") {
       payload.instagram_disabled_reason = instagram_disabled_reason.trim() || null;
+    }
+    if (typeof facebook_disabled_reason === "string") {
+      payload.facebook_disabled_reason = facebook_disabled_reason.trim() || null;
+    }
+    if (typeof reddit_disabled_reason === "string") {
+      payload.reddit_disabled_reason = reddit_disabled_reason.trim() || null;
+    }
+    if (typeof reddit_target_subreddit === "string") {
+      const trimmedSub = reddit_target_subreddit.trim();
+      if (trimmedSub) {
+        const cleanSub = sanitizeSubredditName(trimmedSub);
+        if (!cleanSub) {
+          return NextResponse.json(
+            { error: "Nome de subreddit inválido. Use de 3 a 21 caracteres alfanuméricos ou underscore (ex: MadeByAiGames)." },
+            { status: 400 }
+          );
+        }
+        payload.reddit_target_subreddit = cleanSub;
+      } else {
+        payload.reddit_target_subreddit = "MadeByAiGames";
+      }
     }
 
     const result = await updateSocialSettingsAdmin(payload);
@@ -266,8 +306,295 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // 3. Teste de publicação na Página do Facebook (Meta Graph API)
+    if (action === "test_facebook") {
+      const fb = resolveFacebookCredentials();
+      if (!fb.isConfigured || !fb.pageId || !fb.accessToken) {
+        return NextResponse.json(
+          {
+            error: `Credenciais do Facebook não configuradas (${fb.missingFields.join(", ")}).`,
+          },
+          { status: 400 }
+        );
+      }
+
+      const siteUrl = getSiteUrl();
+      const graphVersion = getMetaGraphApiVersion();
+      const testMessage = `🎮 Made By AI Games • Teste Operacional do Portal\n\nValidação de integração com a Meta Graph API (${graphVersion}) executada via Painel Administrativo (/admin/redes) em ${new Date().toLocaleString("pt-BR")}.\n\n#MadeByAiGames #Games`;
+
+      try {
+        const res = await fetch(
+          `https://graph.facebook.com/${graphVersion}/${encodeURIComponent(fb.pageId)}/feed`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              message: testMessage,
+              link: siteUrl,
+              access_token: fb.accessToken,
+            }),
+            signal: AbortSignal.timeout(15000),
+          }
+        );
+
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.id) {
+          const postId = String(data.id);
+          const successMsg = `Post de teste publicado na Página do Facebook via Painel Admin (ID: ${postId})`;
+          await recordSocialDispatchTelemetry("facebook", "success", successMsg);
+          await logSocialDispatch("facebook", "success", successMsg, {
+            post_id: postId,
+            page_id: fb.pageId,
+            graph_version: graphVersion,
+            test: true,
+          });
+
+          return NextResponse.json({
+            success: true,
+            message: "Post de teste publicado com sucesso na Página do Facebook!",
+            postId,
+          });
+        }
+
+        const errMsg = data?.error?.message || `HTTP ${res.status}`;
+        await recordSocialDispatchTelemetry("facebook", "failed", errMsg);
+        await logSocialDispatch(
+          "facebook",
+          "failed",
+          `Falha no teste do Facebook: ${errMsg}`,
+          { page_id: fb.pageId, graph_version: graphVersion, test: true },
+          data
+        );
+        return NextResponse.json(
+          { error: `Falha ao postar no Facebook: ${errMsg}`, details: data },
+          { status: 502 }
+        );
+      } catch (fbErr: any) {
+        const errMsg = fbErr?.message || String(fbErr);
+        await recordSocialDispatchTelemetry("facebook", "failed", errMsg);
+        await logSocialDispatch(
+          "facebook",
+          "failed",
+          `Exceção no teste do Facebook: ${errMsg}`,
+          { page_id: fb.pageId, test: true },
+          fbErr
+        );
+        return NextResponse.json(
+          { error: `Falha de rede/timeout ao enviar para o Facebook: ${errMsg}` },
+          { status: 502 }
+        );
+      }
+    }
+
+    // 4. Teste de publicação no Instagram Business com Card Editorial 4:5
+    if (action === "test_instagram") {
+      const ig = resolveInstagramCredentials();
+      if (!ig.isConfigured || !ig.accessToken || !ig.accountId) {
+        return NextResponse.json(
+          {
+            error: `Credenciais do Instagram não configuradas (${ig.missingFields.join(", ")}).`,
+          },
+          { status: 400 }
+        );
+      }
+
+      const siteUrl = getSiteUrl();
+      if (
+        !siteUrl.startsWith("https://") ||
+        siteUrl.includes("localhost") ||
+        siteUrl.includes("127.0.0.1")
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "O teste do Instagram exige NEXT_PUBLIC_SITE_URL público em HTTPS para que a Meta consiga baixar o Card Editorial (/api/social/instagram-card/__test__).",
+          },
+          { status: 400 }
+        );
+      }
+
+      const graphVersion = getMetaGraphApiVersion();
+      const cardImageUrl = `${siteUrl}/api/social/instagram-card/__test__`;
+      const caption = `🎮 Made By AI Games • Teste Operacional do Card Editorial 4:5\n\nValidação de integração com a Meta Graph API (${graphVersion}) executada em ${new Date().toLocaleString("pt-BR")}.\n\n🔗 Acesse o portal pelo link na bio (madebyai.work)\n\n#MadeByAiGames #Games`;
+
+      try {
+        const containerRes = await fetch(
+          `https://graph.facebook.com/${graphVersion}/${encodeURIComponent(ig.accountId)}/media`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              image_url: cardImageUrl,
+              caption,
+              access_token: ig.accessToken,
+            }),
+            signal: AbortSignal.timeout(15000),
+          }
+        );
+        const containerData = await containerRes.json().catch(() => ({}));
+        if (!containerRes.ok || !containerData?.id) {
+          const errMsg = containerData?.error?.message || `HTTP ${containerRes.status} ao criar container`;
+          await recordSocialDispatchTelemetry("instagram", "failed", errMsg);
+          return NextResponse.json(
+            { error: `Falha ao criar container no Instagram: ${errMsg}`, details: containerData },
+            { status: 502 }
+          );
+        }
+
+        const creationId = String(containerData.id);
+        const readiness = await waitForInstagramContainerReady(creationId, ig.accessToken, {
+          graphApiVersion: graphVersion,
+        });
+        if (!readiness.ready) {
+          const errMsg = readiness.error || `Container não ficou pronto (${readiness.statusCode})`;
+          await recordSocialDispatchTelemetry("instagram", "failed", errMsg);
+          return NextResponse.json({ error: errMsg }, { status: 502 });
+        }
+
+        const publishRes = await fetch(
+          `https://graph.facebook.com/${graphVersion}/${encodeURIComponent(ig.accountId)}/media_publish`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              creation_id: creationId,
+              access_token: ig.accessToken,
+            }),
+            signal: AbortSignal.timeout(15000),
+          }
+        );
+        const publishData = await publishRes.json().catch(() => ({}));
+        if (!publishRes.ok || !publishData?.id) {
+          const errMsg = publishData?.error?.message || `HTTP ${publishRes.status} ao publicar mídia`;
+          await recordSocialDispatchTelemetry("instagram", "failed", errMsg);
+          return NextResponse.json(
+            { error: `Falha ao publicar no Instagram: ${errMsg}`, details: publishData },
+            { status: 502 }
+          );
+        }
+
+        const postId = String(publishData.id);
+        const successMsg = `Post de teste publicado no Instagram via Painel Admin (ID: ${postId})`;
+        await recordSocialDispatchTelemetry("instagram", "success", successMsg);
+        await logSocialDispatch("instagram", "success", successMsg, {
+          post_id: postId,
+          container_id: creationId,
+          image_url: cardImageUrl,
+          graph_version: graphVersion,
+          test: true,
+        });
+
+        return NextResponse.json({
+          success: true,
+          message: "Card Editorial 4:5 publicado com sucesso no Instagram!",
+          postId,
+        });
+      } catch (igErr: any) {
+        const errMsg = igErr?.message || String(igErr);
+        await recordSocialDispatchTelemetry("instagram", "failed", errMsg);
+        return NextResponse.json(
+          { error: `Falha de rede/timeout ao testar Instagram: ${errMsg}` },
+          { status: 502 }
+        );
+      }
+    }
+
+    // 5. Teste de conexão e envio no Reddit (OAuth2)
+    if (action === "test_reddit") {
+      const settings = await getSocialSettingsAdmin();
+      const reddit = resolveRedditCredentials(settings.reddit_target_subreddit);
+      if (!reddit.isConfigured || !reddit.clientId || !reddit.clientSecret || !reddit.refreshToken) {
+        return NextResponse.json(
+          {
+            error: `Credenciais do Reddit não configuradas (${reddit.missingFields.join(", ")}).`,
+          },
+          { status: 400 }
+        );
+      }
+
+      try {
+        const basicAuth = Buffer.from(`${reddit.clientId}:${reddit.clientSecret}`).toString("base64");
+        const tokenRes = await fetch("https://www.reddit.com/api/v1/access_token", {
+          method: "POST",
+          headers: {
+            Authorization: `Basic ${basicAuth}`,
+            "User-Agent": reddit.userAgent,
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: new URLSearchParams({
+            grant_type: "refresh_token",
+            refresh_token: reddit.refreshToken,
+          }).toString(),
+          signal: AbortSignal.timeout(10000),
+        });
+
+        const tokenData = await tokenRes.json().catch(() => ({}));
+        if (!tokenRes.ok || !tokenData?.access_token) {
+          const errMsg = tokenData?.error_description || tokenData?.error || `HTTP ${tokenRes.status}`;
+          await recordSocialDispatchTelemetry("reddit", "failed", errMsg);
+          return NextResponse.json(
+            { error: `Falha OAuth2 no Reddit: ${errMsg}`, details: tokenData },
+            { status: 502 }
+          );
+        }
+
+        const submitRes = await fetch("https://oauth.reddit.com/api/submit", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokenData.access_token}`,
+            "User-Agent": reddit.userAgent,
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: new URLSearchParams({
+            api_type: "json",
+            kind: "self",
+            sr: reddit.subreddit,
+            title: `Made By AI Games • Teste Operacional (${new Date().toLocaleString("pt-BR")})`,
+            text: `Validação automatizada de conexão OAuth2 via Painel Administrativo (/admin/redes).\n\nPortal: ${getSiteUrl()}`,
+          }).toString(),
+          signal: AbortSignal.timeout(15000),
+        });
+
+        const submitData = await submitRes.json().catch(() => ({}));
+        const jsonErr = Array.isArray(submitData?.json?.errors) ? submitData.json.errors[0] : null;
+        if (!submitRes.ok || jsonErr) {
+          const errMsg = jsonErr ? jsonErr.join(": ") : submitData?.message || `HTTP ${submitRes.status}`;
+          await recordSocialDispatchTelemetry("reddit", "failed", errMsg);
+          return NextResponse.json(
+            { error: `Falha ao postar no Reddit r/${reddit.subreddit}: ${errMsg}`, details: submitData },
+            { status: 502 }
+          );
+        }
+
+        const postId = submitData?.json?.data?.id || submitData?.json?.data?.name || "OK";
+        const successMsg = `Post de teste publicado em r/${reddit.subreddit} via Painel Admin (ID: ${postId})`;
+        await recordSocialDispatchTelemetry("reddit", "success", successMsg);
+        await logSocialDispatch("reddit", "success", successMsg, {
+          post_id: postId,
+          subreddit: reddit.subreddit,
+          test: true,
+        });
+
+        return NextResponse.json({
+          success: true,
+          message: `Post de teste publicado com sucesso em r/${reddit.subreddit}!`,
+          postId,
+        });
+      } catch (rdErr: any) {
+        const errMsg = rdErr?.message || String(rdErr);
+        await recordSocialDispatchTelemetry("reddit", "failed", errMsg);
+        return NextResponse.json(
+          { error: `Falha de rede/timeout ao testar Reddit: ${errMsg}` },
+          { status: 502 }
+        );
+      }
+    }
+
     return NextResponse.json(
-      { error: "Ação não reconhecida. Use 'test_twitter' ou 'test_telegram'." },
+      {
+        error:
+          "Ação não reconhecida. Use 'test_twitter', 'test_telegram', 'test_facebook', 'test_instagram' ou 'test_reddit'.",
+      },
       { status: 400 }
     );
   } catch (err: any) {

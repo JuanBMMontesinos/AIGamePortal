@@ -1,7 +1,16 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["@supabase/supabase-js"],
+  serverExternalPackages: ["@supabase/supabase-js", "sharp"],
+  outputFileTracingIncludes: {
+    "/api/social/instagram-card/[slug]": [
+      "./node_modules/@fontsource/inter/files/inter-latin-400-normal.woff",
+      "./node_modules/@fontsource/inter/files/inter-latin-700-normal.woff",
+      "./node_modules/@fontsource/inter/files/inter-latin-800-normal.woff",
+      "./public/logo-icon.jpg",
+      "./public/og-image.png",
+    ],
+  },
   images: {
     unoptimized: true,
     formats: ["image/avif", "image/webp"],
@@ -154,6 +163,24 @@ const nextConfig: NextConfig = {
           {
             key: "Cloudflare-CDN-Cache-Control",
             value: "public, s-maxage=1800, stale-while-revalidate=86400",
+          },
+        ],
+      },
+      // Cache de Edge para Cards Editoriais do Instagram (4:5 JPEG)
+      {
+        source: "/api/social/instagram-card/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, s-maxage=86400, stale-while-revalidate=604800",
+          },
+          {
+            key: "CDN-Cache-Control",
+            value: "public, s-maxage=86400, stale-while-revalidate=604800",
+          },
+          {
+            key: "Cloudflare-CDN-Cache-Control",
+            value: "public, s-maxage=86400, stale-while-revalidate=604800",
           },
         ],
       },

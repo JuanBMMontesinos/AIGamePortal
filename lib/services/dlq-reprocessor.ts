@@ -6,7 +6,9 @@ import {
   ChannelPublishResult,
   SocialArticlePayload,
   generateSocialCopy,
+  sendToFacebook,
   sendToInstagram,
+  sendToReddit,
   sendToTelegram,
   sendToTwitter,
 } from "./social-publisher";
@@ -16,6 +18,8 @@ export const RETRYABLE_SOCIAL_SERVICES = [
   "social_telegram",
   "social_x",
   "social_instagram",
+  "social_facebook",
+  "social_reddit",
 ] as const;
 
 export type RetryableSocialService = (typeof RETRYABLE_SOCIAL_SERVICES)[number];
@@ -128,6 +132,10 @@ export async function reprocessFailedLogTask(
     channelResult = await sendToTelegram(payload, copy.telegram);
   } else if (log.service === "social_x") {
     channelResult = await sendToTwitter(payload, copy.twitter);
+  } else if (log.service === "social_facebook") {
+    channelResult = await sendToFacebook(payload, copy.facebook);
+  } else if (log.service === "social_reddit") {
+    channelResult = await sendToReddit(payload, copy.redditTitle, copy.redditComment);
   } else {
     channelResult = await sendToInstagram(payload, copy.instagram);
   }

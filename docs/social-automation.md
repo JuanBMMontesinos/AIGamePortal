@@ -14,7 +14,8 @@ O **Made By AI Games** mantém presença ativa nas seguintes plataformas oficiai
 | **Discord** | Comunidade VIP | [discord.gg/9DuYpkecY9](https://discord.gg/9DuYpkecY9) | Alertas de jogos 100% grátis e fórum da comunidade. |
 | **YouTube** | `@madebyaigames` | [youtube.com/@madebyaigames](https://www.youtube.com/@madebyaigames) | Trailers oficiais, resumos e análises em vídeo. |
 | **Telegram** | `@MadeByAiGames` | [t.me/MadeByAiGames](https://t.me/MadeByAiGames) | Alertas instantâneos de notícias urgentes no celular. |
-| **Instagram** | `@madebyaigames` | [instagram.com/madebyaigames](https://www.instagram.com/madebyaigames/) | Reels, infográficos gerados por IA e bastidores. |
+| **Instagram** | `@madebyaigames` | [instagram.com/madebyaigames](https://www.instagram.com/madebyaigames/) | Cards editoriais 4:5 gerados automaticamente, destaques e bastidores. |
+| **Facebook** | `@madebyaigames` | [facebook.com/madebyaigames](https://www.facebook.com/madebyaigames/) | Publicações automáticas com Link Card Open Graph na Página oficial. |
 
 Todas as constantes estão centralizadas no módulo tipado [lib/constants/socials.ts](file:///d:/IAProjects/AIGamePortal/lib/constants/socials.ts) (com normalização e proteção contra placeholders legados via `resolveTelegramPublicUrl()` / `resolveTelegramPublicLink()`) e renderizadas pelos componentes [components/social-links.tsx](file:///d:/IAProjects/AIGamePortal/components/social-links.tsx) e [components/AdBanner.tsx](file:///d:/IAProjects/AIGamePortal/components/AdBanner.tsx).
 
@@ -26,6 +27,10 @@ Assim que uma notícia inédita e verificada é gravada no banco de dados e seu 
 
 1. **Telegram**: Envio via Bot API (`sendPhoto` ou `sendMessage`) para canal público ou grupo gamer, com formatação HTML rica, capa e botão inline interativo.
 2. **X (Twitter)**: Publicação de tweet via `twitter-api-v2` utilizando OAuth 1.0a User Context, respeitando rigorosamente o limite de 280 caracteres.
+3. **Facebook (Página Oficial)**: Publicação automática via Meta Graph API (`v25.0`, `POST /{page-id}/feed`) com Link Card Open Graph (`og:image`, `og:title`, `og:description`) apontando para o artigo canônico.
+4. **Instagram Business**: Publicação automática via Meta Graph API (`v25.0`, container + polling até `FINISHED` + `media_publish`) usando **Card Editorial 4:5 (`1080x1350` JPEG sRGB)** gerado dinamicamente em `/api/social/instagram-card/[slug]` (`lib/services/instagram-card.tsx`) com legenda adaptada e CTA para link na bio.
+5. **Reddit (Preparado / Pausado por padrão)**: Conector OAuth2 (`POST /api/submit` + comentário opcional com TL;DR) mantido desabilitado (`is_reddit_enabled: false`) até aprovação na *Responsible Builder Policy* do Reddit, restrito a subreddit próprio oficial (`r/MadeByAiGames`).
+6. **YouTube (Fora de escopo automático)**: A YouTube Data API v3 não oferece endpoint público para *Community Posts* (texto + imagem); a automação eventual de Shorts em vídeo exigiria pipeline próprio de renderização e *Compliance Audit* no Google Cloud.
 
 ```mermaid
 flowchart LR
@@ -37,10 +42,16 @@ flowchart LR
         D --> E[generateSocialCopy]
         E --> F1[Telegram Bot API]
         E --> F2[Twitter API v2]
+        E --> F3[Meta Graph API v25.0 Facebook]
+        E --> F4[Card 4:5 JPEG + Instagram v25.0]
+        E -.-> F5[Reddit OAuth2 - Pausado por padrão]
     end
     
     F1 -->|Foto + HTML + Botão| G1[Canal Telegram]
     F2 -->|Tweet <= 280 chars| G2[Feed X/Twitter]
+    F3 -->|Link Card Open Graph| G3[Página Facebook]
+    F4 -->|Card 1080x1350 JPEG| G4[Feed Instagram]
+    F5 -.->|Somente após aprovação API| G5[r/MadeByAiGames]
 ```
 
 ---
@@ -118,6 +129,27 @@ A função `generateSocialCopy(payload)` transforma os metadados brutos do artig
     4. Remoção de bullets (Hook + URL + Hashtags).
     5. Truncamento com reticências no Hook para assegurar `<= 280` caracteres.
 
+### 3.3 Facebook (Página Oficial via Meta Graph API v25.0)
+
+- **Endpoint**: `POST https://graph.facebook.com/{META_GRAPH_API_VERSION}/{FACEBOOK_PAGE_ID}/feed`
+- **Payload**: `{ message, link, access_token }`, aproveitando automaticamente as metatags Open Graph (`og:title`, `og:description`, `og:image`) já emitidas em `app/noticias/[slug]/page.tsx`.
+- **Requisito de visibilidade pública**: O Meta App deve estar em **Live Mode** (em *Development Mode*, posts publicados via API na Página ficam visíveis apenas a administradores/desenvolvedores/testadores do App).
+
+### 3.4 Instagram Business (Card Editorial 4:5 JPEG via Meta Graph API v25.0)
+
+- **Geração de Mídia (`lib/services/instagram-card.tsx` + `/api/social/instagram-card/[slug]`)**:
+  - A Meta rejeita imagens WebP/PNG e banners ultrawide fora do intervalo `4:5` a `1.91:1`.
+  - O endpoint `/api/social/instagram-card/[slug]` baixa a capa com proteção anti-SSRF (`safeFetchExternal`), aplica corte inteligente via `sharp`, compõe o overlay editorial (`next/og` + `@fontsource/inter`) com selo de categoria/rumor, manchete, resumo TL;DR e assinatura `MADE BY AI GAMES`, retornando um arquivo **JPEG sRGB `1080x1350` (`4:5`)**.
+  - Pode ser desativado com `INSTAGRAM_USE_EDITORIAL_CARD=false` para enviar a capa original diretamente.
+- **Legenda (`buildInstagramCopy`)**: Respeita o limite de 2.200 caracteres e substitui links crus não-clicáveis por CTA orientado à bio (`madebyai.work`).
+- **Fluxo de publicação**: `POST /{ig-user-id}/media` → polling `waitForInstagramContainerReady()` até `FINISHED` → `POST /{ig-user-id}/media_publish`.
+
+### 3.5 Reddit (OAuth2 — Preparado e Pausado por Padrão)
+
+- **Endpoints**: `POST https://www.reddit.com/api/v1/access_token` (`refresh_token`) → `POST https://oauth.reddit.com/api/submit` (`kind=link`) → comentário best-effort com TL;DR em `POST https://oauth.reddit.com/api/comment`.
+- **Parser de erros em HTTP 200 OK**: O Reddit retorna erros como `RATELIMIT` e `ALREADY_SUB` dentro do JSON `json.errors` mesmo com status HTTP 200; o conector trata `ALREADY_SUB` como `skipped: true` e `RATELIMIT` como retentável.
+- **Política anti-spam**: Configure exclusivamente um subreddit oficial próprio (ex.: `r/MadeByAiGames`), nunca subreddits comunitários de terceiros.
+
 ---
 
 ## 4. Como Configurar as Credenciais
@@ -162,6 +194,43 @@ A função `generateSocialCopy(payload)` transforma os metadados brutos do artig
    - A API do X opera no modelo pré-pago por uso (*pay-as-you-go*).
    - Contas de desenvolvedor novas começam com saldo zerado ($0.00). Ao tentar criar tweets sem saldo, o X retorna `HTTP 402 Payment Required: credits depleted`.
    - Para publicar no X, acesse a aba **Billing** / **Credits** no [X Developer Portal](https://developer.x.com/) e faça uma recarga de créditos (normalmente a partir de $5 USD).
+
+### 4.3 Meta Business Portfolio, Facebook Page e Instagram Business
+
+> **O que é o Meta Business Portfolio?**
+> É o painel empresarial gratuito da Meta ([business.facebook.com](https://business.facebook.com/)) onde você centraliza sua **Página do Facebook**, sua **Conta Profissional do Instagram** e seu **App do Meta for Developers**. Usar um **System User (Usuário do Sistema)** dentro do Business Portfolio permite gerar um **Token permanente (sem expiração de 60 dias)** para o GitHub Actions e para a Vercel.
+
+1. Acesse [business.facebook.com](https://business.facebook.com/) e crie (ou abra) o seu **Portfólio Empresarial** (Business Portfolio).
+2. Em **Configurações do negócio > Contas**:
+   - **Páginas**: adicione/reivindique a Página `https://www.facebook.com/madebyaigames/`.
+   - **Contas do Instagram**: adicione `@madebyaigames` (garantindo que esteja como conta **Profissional/Business** e vinculada à Página do Facebook).
+3. Acesse [developers.facebook.com](https://developers.facebook.com/), crie um App do tipo **Business** e associe-o ao seu Portfólio Empresarial.
+4. No painel do App, adicione a URL de Política de Privacidade (`https://madebyai.work/privacidade`) em **Configurações básicas** e alterne o App de **Development** para **Live Mode** (obrigatório para que os posts do Facebook fiquem visíveis ao público).
+5. Volte a **Configurações do negócio > Usuários > Usuários do sistema**:
+   - Crie um usuário do sistema (ex.: `madebyai-publisher-bot`, função Administrador ou Funcionário).
+   - Clique em **Atribuir ativos** e dê acesso com controle total / criação de conteúdo à **Página do Facebook**, à **Conta do Instagram** e ao **App**.
+   - Clique em **Gerar token** selecionando seu App e marcando os escopos:
+     - `pages_show_list`
+     - `pages_read_engagement`
+     - `pages_manage_posts`
+     - `instagram_basic`
+     - `instagram_content_publish`
+     - `business_management`
+6. Para o **Facebook Page Access Token**, consulte `GET https://graph.facebook.com/v25.0/me/accounts?access_token=<SYSTEM_USER_TOKEN>` e copie o `id` da Página (`FACEBOOK_PAGE_ID`) e o `access_token` da Página (`FACEBOOK_PAGE_ACCESS_TOKEN`). Para o Instagram, obtenha o `instagram_business_account.id` via `GET /{FACEBOOK_PAGE_ID}?fields=instagram_business_account` (`INSTAGRAM_BUSINESS_ACCOUNT_ID`) e use o token permanente (`INSTAGRAM_ACCESS_TOKEN`).
+7. Configure no `.env.local`, na Vercel e nos Secrets do GitHub Actions (`Environment: Production`):
+   ```env
+   META_GRAPH_API_VERSION=v25.0
+   FACEBOOK_PAGE_ID=seu_page_id
+   FACEBOOK_PAGE_ACCESS_TOKEN=seu_page_access_token_permanente
+   INSTAGRAM_BUSINESS_ACCOUNT_ID=seu_ig_business_account_id
+   INSTAGRAM_ACCESS_TOKEN=seu_token_meta_permanente
+   ```
+
+### 4.4 Reddit (OAuth2 — Após Aprovação na Responsible Builder Policy)
+
+1. Crie um subreddit oficial próprio (ex.: `r/MadeByAiGames`) e uma conta dedicada ao bot (ex.: `u/MadeByAiGamesBot`), adicionando-a como moderadora do subreddit.
+2. Envie a solicitação de acesso à API sob a **Responsible Builder Policy** descrevendo publicação automatizada de baixo volume exclusivamente no próprio subreddit.
+3. Após aprovação, gere o `refresh_token` OAuth2 com escopo `submit` (e `identity`) e preencha `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REDDIT_REFRESH_TOKEN`, `REDDIT_SUBREDDIT` e `REDDIT_USER_AGENT` antes de ligar o switch em `/admin/redes`.
 
 ---
 

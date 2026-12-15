@@ -54,10 +54,20 @@ const SECRET_PATTERNS = [
     regex: /(?:oauth_token|oauth_token_secret|oauth_consumer_key|consumer_secret|access_token|access_token_secret)=([A-Za-z0-9_-]+)/gi,
     replacement: "$1=[REDACTED_TWITTER_CREDENTIAL]",
   },
-  // Tokens de Acesso Meta Graph API / Instagram (EAA...)
+  // Tokens de Acesso Meta Graph API / Instagram / Facebook (EAA...)
   {
     regex: /\bEAA[A-Za-z0-9_-]{50,}\b/g,
     replacement: "[REDACTED_META_TOKEN]",
+  },
+  // Headers Basic Auth (ex: OAuth2 client_id:client_secret do Reddit)
+  {
+    regex: /\bBasic\s+[A-Za-z0-9+/=]{16,}\b/gi,
+    replacement: "Basic [REDACTED_BASIC_AUTH]",
+  },
+  // Credenciais OAuth2 em query strings ou form-urlencoded (Reddit/Meta)
+  {
+    regex: /(refresh_token|client_secret)=([A-Za-z0-9._-]+)/gi,
+    replacement: "$1=[REDACTED_OAUTH_CREDENTIAL]",
   },
   // Cookies de sessão sensíveis
   {
@@ -67,7 +77,7 @@ const SECRET_PATTERNS = [
 ];
 
 // Nomes de chaves de objetos que contêm segredos
-const SENSITIVE_KEY_PATTERN = /^(password|passwd|secret|apiKey|api_key|apiSecret|api_secret|token|accessToken|access_token|refreshToken|refresh_token|auth|authorization|privateKey|private_key|serviceRoleKey|service_role_key)$/i;
+const SENSITIVE_KEY_PATTERN = /^(password|passwd|secret|apiKey|api_key|apiSecret|api_secret|clientSecret|client_secret|token|accessToken|access_token|refreshToken|refresh_token|auth|authorization|privateKey|private_key|serviceRoleKey|service_role_key)$/i;
 
 // ============================================================================
 // HIGIENIZAÇÃO DE TEXTO & LOG INJECTION (CWE-117)
@@ -608,7 +618,7 @@ export interface SocialDispatchOptions {
  * Atalho para registrar o resultado de publicações nas redes sociais e canais
  */
 export async function logSocialDispatch(
-  network: "x" | "telegram" | "discord" | "instagram",
+  network: "x" | "telegram" | "discord" | "instagram" | "facebook" | "reddit",
   status: "success" | "failed" | "skipped",
   message: string,
   metadata?: Record<string, any>,
@@ -620,6 +630,8 @@ export async function logSocialDispatch(
     telegram: "social_telegram",
     discord: "social_discord",
     instagram: "social_instagram",
+    facebook: "social_facebook",
+    reddit: "social_reddit",
   };
 
   const service = serviceMap[network] || "system";
@@ -645,6 +657,8 @@ export async function logSocialDispatch(
     else if (network === "telegram") failure_reason_code = "TELEGRAM_PARSE_ERROR";
     else if (network === "discord") failure_reason_code = "DISCORD_WEBHOOK_ERROR";
     else if (network === "instagram") failure_reason_code = "INSTAGRAM_API_ERROR";
+    else if (network === "facebook") failure_reason_code = "FACEBOOK_API_ERROR";
+    else if (network === "reddit") failure_reason_code = "REDDIT_API_ERROR";
   }
 
   return logAITask({
