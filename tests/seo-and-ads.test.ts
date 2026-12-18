@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { isValidAdsenseSlotId } from "../components/AdBanner";
 import { Pagination } from "../components/pagination";
 import { EDITORIAL_CONTACT_EMAIL, EDITORIAL_RESPONSIBLE_NAME } from "../lib/constants/contact";
+import { computeHomeFeedPagination, HOME_GRID_PAGE_SIZE } from "../lib/data/api";
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -84,5 +85,40 @@ describe("SEO, ads.txt, editorial copy & pagination regressions", () => {
     expect(layoutSrc).toContain("<head>");
     expect(layoutSrc).toContain("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT_ID}");
     expect(layoutSrc).toContain("ca-pub-5055819087281911");
+  });
+
+  it("computes hero-aware home feed pagination windows in exact even grid pairs", () => {
+    expect(HOME_GRID_PAGE_SIZE % 2).toBe(0);
+    expect(HOME_GRID_PAGE_SIZE).toBe(14);
+
+    const p1 = computeHomeFeedPagination(1, 889);
+    expect(p1).toEqual({
+      safePage: 1,
+      safeGridSize: 14,
+      offset: 0,
+      fetchCount: 15,
+      totalPages: 64,
+    });
+
+    const p2 = computeHomeFeedPagination(2, 889);
+    expect(p2).toEqual({
+      safePage: 2,
+      safeGridSize: 14,
+      offset: 15,
+      fetchCount: 14,
+      totalPages: 64,
+    });
+
+    const p3 = computeHomeFeedPagination(3, 889);
+    expect(p3).toEqual({
+      safePage: 3,
+      safeGridSize: 14,
+      offset: 29,
+      fetchCount: 14,
+      totalPages: 64,
+    });
+
+    expect(computeHomeFeedPagination(1, 15).totalPages).toBe(1);
+    expect(computeHomeFeedPagination(1, 16).totalPages).toBe(2);
   });
 });

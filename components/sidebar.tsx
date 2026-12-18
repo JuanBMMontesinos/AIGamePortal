@@ -28,7 +28,7 @@ export function Sidebar({
   const pulseItems = extractCommunityPulseItems(pulsePosts);
 
   return (
-    <aside className="w-full space-y-8">
+    <aside className="w-full lg:h-full lg:flex lg:flex-col space-y-8">
       {/* 0. Card Principal: Alertas de Preço & Jogos Grátis no Telegram */}
       <div className="rounded-2xl border-2 border-sky-500/35 bg-gradient-to-br from-sky-500/10 via-white to-brand-cyan/10 dark:from-sky-500/15 dark:via-gamer-900 dark:to-brand-cyan/10 p-5 shadow-sm space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -186,8 +186,10 @@ export function Sidebar({
 
       {/* 6. Banner Publicitário Fixo na Barra Lateral */}
       {showAdBanner && (
-        <div className="pt-2">
-          <AdBanner format="sidebar-sticky" fallbackProduct={featuredProduct} />
+        <div className="pt-2 lg:flex-1">
+          <div className="lg:sticky lg:top-24">
+            <AdBanner format="sidebar-sticky" fallbackProduct={featuredProduct} />
+          </div>
         </div>
       )}
     </aside>

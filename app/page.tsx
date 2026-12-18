@@ -1,5 +1,5 @@
 import { Metadata } from "next";
-import { getPaginatedLatestPosts, getTrendingPosts, getCategories } from "@/lib/data/api";
+import { getHomeFeedPage, HOME_GRID_PAGE_SIZE, getTrendingPosts, getCategories } from "@/lib/data/api";
 import { getPublicDiscordInviteUrl } from "@/lib/data/discord-admin";
 import { getSiteUrl } from "@/lib/utils";
 import { getActiveAffiliateProducts, getFeaturedSidebarProduct } from "@/lib/data/affiliates";
@@ -35,7 +35,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function HomePage() {
   const [{ posts, totalPages }, trendingPosts, categories, affiliateProducts, discordInviteUrl] =
     await Promise.all([
-      getPaginatedLatestPosts(1, 10),
+      getHomeFeedPage(1, HOME_GRID_PAGE_SIZE),
       getTrendingPosts(5),
       getCategories(),
       getActiveAffiliateProducts(),

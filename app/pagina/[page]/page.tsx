@@ -1,6 +1,6 @@
 import { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
-import { getPaginatedLatestPosts, getTrendingPosts, getCategories } from "@/lib/data/api";
+import { getHomeFeedPage, HOME_GRID_PAGE_SIZE, getTrendingPosts, getCategories } from "@/lib/data/api";
 import { getPublicDiscordInviteUrl } from "@/lib/data/discord-admin";
 import { getSiteUrl } from "@/lib/utils";
 import { getActiveAffiliateProducts, getFeaturedSidebarProduct } from "@/lib/data/affiliates";
@@ -87,7 +87,7 @@ export default async function PaginatedHomePage({ params }: PaginatedHomePagePro
 
   const [{ posts, totalPages }, trendingPosts, categories, affiliateProducts, discordInviteUrl] =
     await Promise.all([
-      getPaginatedLatestPosts(pageNum, 10),
+      getHomeFeedPage(pageNum, HOME_GRID_PAGE_SIZE),
       getTrendingPosts(5),
       getCategories(),
       getActiveAffiliateProducts(),

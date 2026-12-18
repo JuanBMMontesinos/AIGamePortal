@@ -133,6 +133,120 @@ export async function getPaginatedLatestPosts(
   }
 }
 
+export const HOME_GRID_PAGE_SIZE = 14;
+
+export interface HomeFeedPaginationWindow {
+  safePage: number;
+  safeGridSize: number;
+  offset: number;
+  fetchCount: number;
+  totalPages: number;
+}
+
+/**
+ * Calcula janela de paginação da Home mantendo o Hero da Página 1 fora da contagem
+ * da grade de 2 colunas (1 Hero + gridSize na Página 1; gridSize nas páginas 2+).
+ */
+export function computeHomeFeedPagination(
+  page: number,
+  total: number,
+  gridSize: number = HOME_GRID_PAGE_SIZE
+): HomeFeedPaginationWindow {
+  const safePage = Math.max(1, Math.floor(page) || 1);
+  const safeGridSize = Math.max(2, Math.min(100, Math.floor(gridSize) || HOME_GRID_PAGE_SIZE));
+  const offset = safePage === 1 ? 0 : 1 + (safePage - 1) * safeGridSize;
+  const fetchCount = safePage === 1 ? safeGridSize + 1 : safeGridSize;
+  const safeTotal = Math.max(0, Math.floor(total) || 0);
+  const totalPages =
+    safeTotal <= 1 ? 1 : Math.max(1, Math.ceil((safeTotal - 1) / safeGridSize));
+
+  return {
+    safePage,
+    safeGridSize,
+    offset,
+    fetchCount,
+    totalPages,
+  };
+}
+
+export async function getHomeFeedPage(
+  page: number = 1,
+  gridSize: number = HOME_GRID_PAGE_SIZE
+): Promise<PaginatedPosts> {
+  const window = computeHomeFeedPagination(page, 0, gridSize);
+
+  if (!isSupabaseConfigured) {
+    const mockWindow = computeHomeFeedPagination(page, MOCK_POSTS.length, gridSize);
+    return {
+      posts: MOCK_POSTS.slice(mockWindow.offset, mockWindow.offset + mockWindow.fetchCount),
+      total: MOCK_POSTS.length,
+      totalPages: mockWindow.totalPages,
+      currentPage: mockWindow.safePage,
+      limit: mockWindow.safeGridSize,
+    };
+  }
+
+  try {
+    const supabase = createServerClient();
+    if (!supabase) {
+      const mockWindow = computeHomeFeedPagination(page, MOCK_POSTS.length, gridSize);
+      return {
+        posts: MOCK_POSTS.slice(mockWindow.offset, mockWindow.offset + mockWindow.fetchCount),
+        total: MOCK_POSTS.length,
+        totalPages: mockWindow.totalPages,
+        currentPage: mockWindow.safePage,
+        limit: mockWindow.safeGridSize,
+      };
+    }
+
+    const { data, count, error } = await supabase
+      .from("posts")
+      .select(
+        `
+        *,
+        categories (*),
+        sources (*),
+        game_hubs (*)
+      `,
+        { count: "exact" }
+      )
+      .eq("status", "published")
+      .order("published_at", { ascending: false })
+      .range(window.offset, window.offset + window.fetchCount - 1);
+
+    if (error || !data) {
+      const mockWindow = computeHomeFeedPagination(page, MOCK_POSTS.length, gridSize);
+      return {
+        posts: MOCK_POSTS.slice(mockWindow.offset, mockWindow.offset + mockWindow.fetchCount),
+        total: MOCK_POSTS.length,
+        totalPages: mockWindow.totalPages,
+        currentPage: mockWindow.safePage,
+        limit: mockWindow.safeGridSize,
+      };
+    }
+
+    const total = count ?? data.length;
+    const resolved = computeHomeFeedPagination(page, total, gridSize);
+
+    return {
+      posts: data as Post[],
+      total,
+      totalPages: resolved.totalPages,
+      currentPage: resolved.safePage,
+      limit: resolved.safeGridSize,
+    };
+  } catch {
+    const mockWindow = computeHomeFeedPagination(page, MOCK_POSTS.length, gridSize);
+    return {
+      posts: MOCK_POSTS.slice(mockWindow.offset, mockWindow.offset + mockWindow.fetchCount),
+      total: MOCK_POSTS.length,
+      totalPages: mockWindow.totalPages,
+      currentPage: mockWindow.safePage,
+      limit: mockWindow.safeGridSize,
+    };
+  }
+}
+
 export async function getLatestPosts(limit: number = 12): Promise<Post[]> {
   const result = await getPaginatedLatestPosts(1, limit);
   return result.posts;
