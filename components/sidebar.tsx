@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { Flame, TrendingUp, ArrowUpRight } from "lucide-react";
+import { Flame, TrendingUp, ArrowUpRight, Send, BellRing } from "lucide-react";
 import { Post, Category, AffiliateProduct } from "@/types/database";
 import { formatRelativeTime } from "@/lib/utils";
 import { extractCommunityPulseItems } from "@/lib/utils/community-pulse";
+import { SOCIAL_LINKS } from "@/lib/constants/socials";
 import { AdBanner } from "@/components/AdBanner";
 import { NewsletterBox } from "@/components/NewsletterBox";
 import { SocialLinks } from "@/components/social-links";
@@ -28,6 +29,42 @@ export function Sidebar({
 
   return (
     <aside className="w-full space-y-8">
+      {/* 0. Card Principal: Alertas de Preço & Jogos Grátis no Telegram */}
+      <div className="rounded-2xl border-2 border-sky-500/35 bg-gradient-to-br from-sky-500/10 via-white to-brand-cyan/10 dark:from-sky-500/15 dark:via-gamer-900 dark:to-brand-cyan/10 p-5 shadow-sm space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <div className="p-2 rounded-xl bg-sky-500 text-white shadow-sm">
+              <BellRing className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="font-black text-sm text-zinc-900 dark:text-white leading-tight">
+                Alertas de Preço & Jogos Grátis
+              </h3>
+              <p className="text-[11px] font-semibold text-sky-600 dark:text-sky-400">
+                Canal Oficial no Telegram
+              </p>
+            </div>
+          </div>
+          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+            Grátis
+          </span>
+        </div>
+
+        <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+          Receba promoções no Brasil (PS5, Xbox, Switch e PC) e jogos grátis da Epic Games e Steam direto no celular.
+        </p>
+
+        <a
+          href={SOCIAL_LINKS.telegram.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold shadow-md transition-colors"
+        >
+          <Send className="w-3.5 h-3.5" />
+          <span>Entrar no Telegram Agora</span>
+        </a>
+      </div>
+
       {/* 1. Mais Lidas / Em Alta */}
       <div className="rounded-2xl border border-zinc-200 dark:border-gamer-800 bg-white dark:bg-gamer-900 p-6 shadow-sm">
         <div className="flex items-center justify-between mb-5">

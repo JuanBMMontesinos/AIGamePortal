@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ShieldCheck, Sparkles, Cpu, ExternalLink, Rss } from "lucide-react";
+import { ShieldCheck, Rss } from "lucide-react";
 import { SocialLinks } from "@/components/social-links";
 import { CookieSettingsButton } from "@/components/cookie-settings-button";
 import { BrandLogo } from "@/components/brand-logo";
+import { EDITORIAL_RESPONSIBLE_NAME } from "@/lib/constants/contact";
 
 interface FooterProps {
   discordInviteUrl?: string;
@@ -21,13 +22,10 @@ export function Footer({ discordInviteUrl }: FooterProps = {}) {
               </div>
               <div>
                 <h3 className="text-base font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                  Compromisso com Veracidade & E-E-A-T
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/30">
-                    Anti-Alucinação
-                  </span>
+                  Transparência Editorial & Fontes Oficiais
                 </h3>
                 <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1 max-w-2xl">
-                  Todas as matérias do Made By AI Games são geradas a partir de feeds oficiais (PlayStation Blog, Xbox Wire, Nintendo, etc.), com deduplicação semântica vetorial e atribuição canônica obrigatória.
+                  As matérias do Made By AI Games são produzidas com apoio de inteligência artificial sob supervisão editorial de {EDITORIAL_RESPONSIBLE_NAME}, sempre com crédito e link direto para a fonte original.
                 </p>
               </div>
             </div>
@@ -35,8 +33,7 @@ export function Footer({ discordInviteUrl }: FooterProps = {}) {
               href="/transparencia-editorial"
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-purple hover:bg-brand-purple/90 text-white font-semibold text-sm shadow-neon-purple transition-all shrink-0"
             >
-              <Sparkles className="w-4 h-4" />
-              Ver Diretrizes Editoriais
+              <span>Ver Diretrizes Editoriais</span>
             </Link>
           </div>
         </div>
@@ -59,12 +56,8 @@ export function Footer({ discordInviteUrl }: FooterProps = {}) {
               </p>
             </div>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-              O portal gamer de nova geração alimentado por inteligência artificial, curadoria em tempo real e arquitetura moderna em Next.js e Supabase.
+              Notícias de games, lançamentos, fichas técnicas e alertas de promoções e jogos grátis para o público brasileiro.
             </p>
-            <div className="flex items-center gap-2 text-xs text-zinc-400">
-              <Cpu className="w-4 h-4 text-brand-cyan" />
-              <span>Stack: Next.js 15 • Supabase • Gemini</span>
-            </div>
             <div className="pt-2">
               <SocialLinks variant="footer" discordUrl={discordInviteUrl} />
             </div>
@@ -127,8 +120,8 @@ export function Footer({ discordInviteUrl }: FooterProps = {}) {
                 </Link>
               </li>
               <li>
-                <Link href="/transparencia-editorial#anti-alucinacao" className="hover:text-brand-purple transition-colors">
-                  Política Anti-Alucinação
+                <Link href="/transparencia-editorial#compromisso-factual" className="hover:text-brand-purple transition-colors">
+                  Compromisso Factual & Correções
                 </Link>
               </li>
               <li>
@@ -144,7 +137,7 @@ export function Footer({ discordInviteUrl }: FooterProps = {}) {
               <li>
                 <Link href="/transparencia-editorial#fontes-monitoradas" className="hover:text-brand-purple transition-colors flex items-center gap-1.5">
                   <Rss className="w-3.5 h-3.5 text-brand-cyan" />
-                  Fontes RSS Oficiais
+                  Fontes Acompanhadas
                 </Link>
               </li>
               <li>
@@ -152,11 +145,6 @@ export function Footer({ discordInviteUrl }: FooterProps = {}) {
                   <Rss className="w-3.5 h-3.5 text-brand-purple" />
                   Feed RSS (/feed.xml)
                 </a>
-              </li>
-              <li>
-                <span className="text-xs text-zinc-500">
-                  Revalidação ISR ativada sob demanda
-                </span>
               </li>
             </ul>
           </div>
@@ -201,7 +189,7 @@ export function Footer({ discordInviteUrl }: FooterProps = {}) {
 
         {/* Bottom Bar */}
         <div className="mt-10 pt-6 border-t border-zinc-200 dark:border-gamer-850 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-zinc-500">
-          <p>© 2026 Made By AI Games — Todos os direitos reservados. Feito com Next.js & Supabase.</p>
+          <p>© 2026 Made By AI Games — Cobertura independente de games no Brasil.</p>
           <div className="flex items-center flex-wrap gap-4">
             <SocialLinks variant="footer-bottom" discordUrl={discordInviteUrl} />
             <span className="hidden sm:inline">•</span>

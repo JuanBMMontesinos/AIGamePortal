@@ -1,24 +1,26 @@
 import { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
-import { Gamepad2, Sparkles, Calendar, Layers, ShieldCheck, ChevronRight, Award } from "lucide-react";
+import { Gamepad2, Calendar, Layers, ChevronRight, Award, ShieldCheck } from "lucide-react";
 import { getGameHubs, getGameHubPostCounts } from "@/lib/data/api";
 import { getSiteUrl, isValidImageUrl, sanitizeMetadataText, sanitizePlatformTags } from "@/lib/utils";
 import { serializeJsonLd } from "@/lib/seo/structured-data";
+import { sanitizePlainSynopsis } from "@/lib/utils/markdown-sanitizer";
+import { MIN_INDEXABLE_HUB_POSTS } from "@/lib/constants/contact";
 
 export const revalidate = 3600; // ISR revalidate fallback a cada 1 hora
 
 export const metadata: Metadata = {
-  title: "Centrais de Jogos & Franquias • Hubs Permanentes",
+  title: "Centrais de Jogos & Franquias",
   description:
-    "Explore as centrais permanentes das maiores franquias do mundo dos games. Notícias em tempo real, fichas técnicas, datas de lançamento, notas Metacritic e onde comprar os melhores jogos.",
+    "Explore as centrais dos maiores lançamentos e franquias do mundo dos games. Linha do tempo de notícias, fichas técnicas, datas de lançamento, notas Metacritic e onde comprar.",
   alternates: {
     canonical: `${getSiteUrl()}/jogos`,
   },
   openGraph: {
-    title: "Centrais de Jogos & Franquias • Hubs Permanentes | Made By AI Games",
+    title: "Centrais de Jogos & Franquias | Made By AI Games",
     description:
-      "Tudo sobre GTA VI, Monster Hunter Wilds, Elden Ring, Ghost of Yōtei e muito mais. Cobertura jornalística unificada por franquia.",
+      "Tudo sobre GTA VI, Monster Hunter Wilds, Elden Ring, Ghost of Yōtei e muito mais. Cobertura jornalística organizada por jogo.",
     type: "website",
     locale: "pt_BR",
     url: "/jogos",
@@ -26,13 +28,21 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Centrais de Jogos & Franquias • Made By AI Games",
-    description: "Cobertura completa e centralizada das maiores franquias gamer em tempo real.",
+    description: "Cobertura completa e centralizada dos maiores jogos e franquias gamer.",
   },
 };
 
 export default async function JogosPage() {
-  const hubs = await getGameHubs();
-  const hubPostCounts = await getGameHubPostCounts(hubs);
+  const allHubs = await getGameHubs();
+  const hubPostCounts = await getGameHubPostCounts(allHubs);
+  const eligibleHubs = allHubs.filter(
+    (hub) => (hubPostCounts[hub.id] || 0) >= MIN_INDEXABLE_HUB_POSTS
+  );
+  const hubs = (eligibleHubs.length > 0 ? eligibleHubs : allHubs).sort(
+    (a, b) =>
+      (hubPostCounts[b.id] || 0) - (hubPostCounts[a.id] || 0) ||
+      a.name.localeCompare(b.name, "pt-BR")
+  );
   const siteUrl = getSiteUrl();
 
   // Schema.org BreadcrumbList
@@ -73,7 +83,7 @@ export default async function JogosPage() {
           <div className="max-w-3xl">
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-brand-purple/10 dark:bg-brand-purple/20 border border-brand-purple/30 text-brand-purple dark:text-purple-300 text-xs font-bold uppercase tracking-wider mb-4">
               <Gamepad2 className="w-4 h-4" />
-              SEO de Cauda Longa • Hubs Permanentes
+              Guia de Jogos • Centrais
             </div>
 
             <h1 className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight text-zinc-900 dark:text-white leading-tight">
@@ -81,23 +91,23 @@ export default async function JogosPage() {
             </h1>
 
             <p className="mt-4 text-base sm:text-lg text-zinc-600 dark:text-zinc-300 leading-relaxed">
-              Linha do tempo completa, notícias apuradas por IA, ficha técnica oficial e links para comprar os lançamentos mais aguardados e franquias lendárias.
+              Linha do tempo de notícias, ficha técnica completa, notas da crítica e links de lojas verificadas no Brasil para os lançamentos mais aguardados.
             </p>
 
             <div className="mt-6 flex flex-wrap items-center gap-4 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
               <span className="flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-brand-purple" />
-                Clusterização Automática por IA
+                <Layers className="w-3.5 h-3.5 text-brand-purple" />
+                Linha do Tempo de Cobertura
               </span>
               <span>•</span>
               <span className="flex items-center gap-1.5">
                 <Award className="w-3.5 h-3.5 text-emerald-500" />
-                Metacritic & Ficha Técnica Oficial
+                Metacritic & Ficha Técnica
               </span>
               <span>•</span>
               <span className="flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 text-brand-cyan" />
-                Deduplicação de Cobertura
+                Lojas Verificadas no Brasil
               </span>
             </div>
           </div>
@@ -236,7 +246,7 @@ export default async function JogosPage() {
 
                     {/* Sinopse resumida */}
                     <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 line-clamp-3 leading-relaxed mb-4">
-                      {hub.synopsis}
+                      {sanitizePlainSynopsis(hub.synopsis, 220)}
                     </p>
                   </div>
 

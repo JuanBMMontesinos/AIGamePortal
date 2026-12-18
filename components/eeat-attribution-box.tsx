@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { ShieldCheck, ExternalLink, FileText, Sparkles } from "lucide-react";
+import { ShieldCheck, ExternalLink, FileText } from "lucide-react";
 import { Source } from "@/types/database";
+import { EDITORIAL_RESPONSIBLE_NAME } from "@/lib/constants/contact";
 
 interface EeatAttributionBoxProps {
   sourceOriginalUrl: string;
@@ -24,10 +25,10 @@ export function EeatAttributionBox({
           </div>
           <div>
             <h3 className="text-base font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-              Atribuição de Fonte & Transparência E-E-A-T
+              Fonte Original & Transparência Editorial
             </h3>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Conformidade editorial, ética e respeito aos direitos autorais
+              Crédito jornalístico e direito de resposta ou correção
             </p>
           </div>
         </div>
@@ -36,16 +37,19 @@ export function EeatAttributionBox({
           href="/transparencia-editorial"
           className="text-xs font-semibold text-brand-purple hover:underline inline-flex items-center gap-1"
         >
-          <Sparkles className="w-3.5 h-3.5" />
-          Nossa Política de IA
+          <span>Nossa Política Editorial</span>
         </Link>
       </div>
 
       <div className="mt-4 space-y-3">
         <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-          Esta cobertura foi redigida e estruturada por nossos agentes autônomos de IA a partir do comunicado ou artigo publicado originalmente por{" "}
-          <strong className="text-zinc-900 dark:text-zinc-100 font-semibold">{sourceName}</strong>. 
-          Verificamos a fidelidade dos fatos contra a fonte primária para evitar alucinações.
+          Esta cobertura foi redigida com apoio de ferramentas de inteligência artificial sob supervisão editorial de{" "}
+          <strong className="text-zinc-900 dark:text-zinc-100 font-semibold">{EDITORIAL_RESPONSIBLE_NAME}</strong>, a partir da publicação original de{" "}
+          <strong className="text-zinc-900 dark:text-zinc-100 font-semibold">{sourceName}</strong>.
+          Caso identifique qualquer imprecisão,{" "}
+          <Link href="/transparencia-editorial#contato" className="text-brand-purple hover:underline font-medium">
+            reporte à redação
+          </Link>.
         </p>
 
         {sourceOriginalTitle && (

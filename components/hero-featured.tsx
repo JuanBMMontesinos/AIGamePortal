@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Clock, Calendar, ArrowRight, Zap, Sparkles } from "lucide-react";
+import { Clock, Calendar, ArrowRight, Zap } from "lucide-react";
 import { Post } from "@/types/database";
 import { calculateReadingTime, formatRelativeTime, isValidImageUrl, sanitizePlatformTags } from "@/lib/utils";
 
@@ -24,7 +24,7 @@ export function HeroFeatured({ post }: HeroFeaturedProps) {
 
   return (
     <section className="relative w-full rounded-2xl md:rounded-3xl overflow-hidden border border-zinc-200 dark:border-gamer-800 bg-zinc-900 group shadow-lg hover:shadow-neon-purple/20 transition-all duration-500">
-      {/* Background Image with Dark Gamer Gradient Overlays */}
+      {/* Background Image with balanced gradient overlay */}
       <div className="absolute inset-0 z-0 overflow-hidden">
         {showImage ? (
           <Image
@@ -33,14 +33,13 @@ export function HeroFeatured({ post }: HeroFeaturedProps) {
             fill
             priority
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 100vw, 1200px"
-            className="object-cover object-center group-hover:scale-105 transition-transform duration-700 ease-out brightness-75 dark:brightness-50"
+            className="object-cover object-center group-hover:scale-105 transition-transform duration-700 ease-out brightness-95 dark:brightness-90"
             onError={() => setImgError(true)}
           />
         ) : (
           <div className="w-full h-full bg-gradient-to-br from-gamer-900 via-gamer-850 to-brand-purple/20" />
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/70 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-r from-zinc-950/90 via-zinc-950/40 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-zinc-950/90 via-zinc-950/35 to-zinc-950/5" />
       </div>
 
       {/* Content Container */}
@@ -86,7 +85,7 @@ export function HeroFeatured({ post }: HeroFeaturedProps) {
         </div>
 
         {/* Title */}
-        <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black tracking-tight text-white line-clamp-3 leading-tight max-w-4xl group-hover:text-zinc-100 transition-colors">
+        <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black tracking-tight text-white drop-shadow-md line-clamp-3 leading-tight max-w-4xl group-hover:text-zinc-100 transition-colors">
           <Link href={`/noticias/${post.slug}`} className="hover:underline decoration-brand-purple decoration-2 underline-offset-4">
             {post.title}
           </Link>
@@ -94,28 +93,31 @@ export function HeroFeatured({ post }: HeroFeaturedProps) {
 
         {/* Excerpt */}
         {post.excerpt && (
-          <p className="mt-4 text-sm sm:text-base md:text-lg text-zinc-300 max-w-3xl line-clamp-2 sm:line-clamp-3 font-normal leading-relaxed">
+          <p className="mt-4 text-sm sm:text-base md:text-lg text-zinc-200 drop-shadow-sm max-w-3xl line-clamp-2 sm:line-clamp-3 font-normal leading-relaxed">
             {post.excerpt}
           </p>
         )}
 
         {/* Meta Info & CTA Button */}
-        <div className="mt-6 pt-6 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-4 text-xs sm:text-sm text-zinc-300">
+        <div className="mt-6 pt-6 border-t border-white/15 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4 text-xs sm:text-sm text-zinc-200">
             <span className="flex items-center gap-1.5 font-medium">
               <Calendar className="w-4 h-4 text-brand-cyan" />
               {relativeDate}
             </span>
-            <span className="text-zinc-500">•</span>
+            <span className="text-zinc-400">•</span>
             <span className="flex items-center gap-1.5">
               <Clock className="w-4 h-4 text-brand-purple" />
               {readingTime} min de leitura
             </span>
-            <span className="text-zinc-500 hidden sm:inline">•</span>
-            <span className="hidden sm:flex items-center gap-1 text-emerald-400 font-medium">
-              <Sparkles className="w-3.5 h-3.5" />
-              Curadoria IA
-            </span>
+            {post.sources?.name && (
+              <>
+                <span className="text-zinc-400 hidden sm:inline">•</span>
+                <span className="hidden sm:inline text-zinc-300 font-medium">
+                  Fonte: {post.sources.name}
+                </span>
+              </>
+            )}
           </div>
 
           <div className="flex items-center gap-3">

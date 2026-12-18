@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
   DollarSign,
+  FileText,
   Mail,
   MessageSquare,
   Share2,
@@ -23,6 +24,7 @@ export interface AdminNavItem {
 
 export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
   { href: "/admin/metricas", label: "Métricas B2B", icon: BarChart3 },
+  { href: "/admin/materias", label: "Matérias", icon: FileText },
   { href: "/admin/afiliados", label: "Afiliados & Lojas", icon: DollarSign },
   { href: "/admin/newsletter", label: "Newsletter", icon: Mail },
   { href: "/admin/discord", label: "Discord & Alertas", icon: MessageSquare },

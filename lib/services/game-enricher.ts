@@ -1,6 +1,7 @@
 import { GameMetadata } from "@/types/database";
 import { logAITask } from "./logger";
 import { sanitizeMetadataText, sanitizePlatformTags } from "@/lib/utils";
+import { isGameNameMatch, isGenericNonGameTitle } from "./cover-resolver";
 
 /**
  * Interface de resposta mínima da API RAWG
@@ -50,7 +51,12 @@ export async function enrichGameMetadata(
   };
 
   const cleanName = (current.game_name || "").trim();
-  if (!cleanName || cleanName.length < 2 || cleanName.toLowerCase() === "não especificado") {
+  if (
+    !cleanName ||
+    cleanName.length < 2 ||
+    cleanName.toLowerCase() === "não especificado" ||
+    isGenericNonGameTitle(cleanName)
+  ) {
     return current;
   }
 
@@ -61,7 +67,7 @@ export async function enrichGameMetadata(
     try {
       const searchUrl = `https://api.rawg.io/api/games?key=${rawgApiKey}&search=${encodeURIComponent(
         cleanName
-      )}&page_size=1`;
+      )}&page_size=5`;
 
       const searchRes = await fetch(searchUrl, {
         headers: { "User-Agent": "MadeByAIGames/1.0" },
@@ -70,7 +76,9 @@ export async function enrichGameMetadata(
 
       if (searchRes.ok) {
         const searchData = (await searchRes.json()) as RawgSearchResponse;
-        const match = searchData.results?.[0];
+        const match = (searchData.results || []).find(
+          (candidate) => candidate?.name && isGameNameMatch(cleanName, candidate.name)
+        );
 
         if (match) {
           // Extrair plataformas se ainda não definidas ou genéricas
@@ -162,8 +170,11 @@ export async function enrichGameMetadata(
 
       if (ocRes.ok) {
         const ocMatches = (await ocRes.json()) as Array<{ id: number; name: string }>;
-        if (Array.isArray(ocMatches) && ocMatches.length > 0) {
-          const gameId = ocMatches[0].id;
+        const ocMatch = Array.isArray(ocMatches)
+          ? ocMatches.find((m) => m?.name && isGameNameMatch(cleanName, m.name))
+          : undefined;
+        if (ocMatch) {
+          const gameId = ocMatch.id;
           const ocDetailUrl = `https://api.opencritic.com/api/game/${gameId}`;
           const ocDetailRes = await fetch(ocDetailUrl, {
             headers: { "User-Agent": "MadeByAIGames/1.0" },

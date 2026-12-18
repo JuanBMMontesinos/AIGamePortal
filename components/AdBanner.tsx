@@ -25,6 +25,24 @@ export interface AdBannerProps {
   showTelegramFallback?: boolean;
 }
 
+const PLACEHOLDER_AD_SLOT_IDS = new Set([
+  "1234567890",
+  "1234567891",
+  "1234567892",
+  "0000000000",
+]);
+
+/**
+ * Valida se o ID de slot do Google AdSense é um identificador numérico real
+ * (rejeita placeholders de exemplo como "1234567890").
+ */
+export function isValidAdsenseSlotId(slotId?: string | null): boolean {
+  if (!slotId || typeof slotId !== "string") return false;
+  const trimmed = slotId.trim();
+  if (!/^\d{6,15}$/.test(trimmed)) return false;
+  return !PLACEHOLDER_AD_SLOT_IDS.has(trimmed);
+}
+
 // Produto padrão curado e em estoque na Amazon Brasil caso nenhum produto específico seja injetado via prop
 const DEFAULT_FALLBACK_PRODUCT: AffiliateProduct = DEFAULT_FEATURED_AFFILIATE_PRODUCT;
 
@@ -56,20 +74,23 @@ export function AdBanner({
     : undefined;
 
   // Mapeamento de Slot ID por formato a partir de variáveis de ambiente se não fornecido
-  const resolvedSlotId =
+  const rawSlotId =
     slotId ||
     (format === "in-article-top"
       ? process.env.NEXT_PUBLIC_ADSENSE_SLOT_TOP
       : format === "in-article-mid"
       ? process.env.NEXT_PUBLIC_ADSENSE_SLOT_MID
       : process.env.NEXT_PUBLIC_ADSENSE_SLOT_SIDEBAR) ||
-    "1234567890";
+    "";
+
+  const resolvedSlotId = isValidAdsenseSlotId(rawSlotId) ? rawSlotId.trim() : undefined;
+  const hasValidAdsenseConfig = Boolean(adsenseClientId && resolvedSlotId);
 
   const product = fallbackProduct || DEFAULT_FALLBACK_PRODUCT;
 
   React.useEffect(() => {
-    // Se a chave do AdSense não estiver configurada, ativa fallback imediatamente
-    if (!adsenseClientId) {
+    // Se o cliente ou o Slot ID real não estiver configurado, ativa fallback imediatamente sem criar espaço vazio
+    if (!hasValidAdsenseConfig) {
       setAdState("fallback");
       return;
     }
@@ -88,11 +109,19 @@ export function AdBanner({
     const currentAdEl = adRef.current;
     let observer: MutationObserver | null = null;
 
+    const isAdTrulyFilled = (el: HTMLModElement | null): boolean => {
+      if (!el) return false;
+      const status = el.getAttribute("data-ad-status");
+      if (status !== "filled") return false;
+      const rect = el.getBoundingClientRect?.();
+      return !rect || rect.height >= 40;
+    };
+
     // Observa mutações no atributo data-ad-status atribuído dinamicamente pelo Google AdSense
     if (currentAdEl && typeof MutationObserver !== "undefined") {
       observer = new MutationObserver(() => {
         const status = currentAdEl.getAttribute("data-ad-status");
-        if (status === "filled") {
+        if (isAdTrulyFilled(currentAdEl)) {
           setAdState("loaded");
         } else if (status === "unfilled") {
           setAdState("fallback");
@@ -105,15 +134,12 @@ export function AdBanner({
       });
     }
 
-    // Timeout de tolerância: se em 1200ms o AdSense não tiver preenchido (ex: localhost, conta em aprovação, AdBlock)
+    // Timeout de tolerância: se em 1200ms o AdSense não tiver preenchido com altura real,
     // ativa o Fallback Inteligente garantindo que NENHUM espaço vazio seja exibido ao usuário
     const timeoutTimer = setTimeout(() => {
-      if (currentAdEl) {
-        const status = currentAdEl.getAttribute("data-ad-status");
-        if (status === "filled") {
-          setAdState("loaded");
-          return;
-        }
+      if (isAdTrulyFilled(currentAdEl)) {
+        setAdState("loaded");
+        return;
       }
       setAdState("fallback");
     }, 1200);
@@ -124,7 +150,7 @@ export function AdBanner({
         observer.disconnect();
       }
     };
-  }, [adsenseClientId, format, resolvedSlotId]);
+  }, [hasValidAdsenseConfig, format, resolvedSlotId]);
 
   // Dimensionamento defensivo para garantia de CLS = 0 (Cumulative Layout Shift)
   const containerClassesByFormat = {
@@ -149,19 +175,19 @@ export function AdBanner({
       {/* Contêiner de isolamento com fundo sutil para evitar CLS */}
       <div className="w-full h-full min-h-[inherit] flex flex-col justify-between rounded-2xl border border-dashed border-zinc-300/80 dark:border-gamer-800/80 bg-zinc-100/80 dark:bg-gamer-900/60 p-3 sm:p-4 backdrop-blur-sm transition-all duration-300 relative overflow-hidden">
         
-        {/* Label regulatória discreta acima do bloco (Conformidade AdSense & E-E-A-T) */}
+        {/* Label discreta acima do bloco */}
         <div className="flex items-center justify-between border-b border-zinc-200/60 dark:border-gamer-800/60 pb-1.5 mb-2 relative z-10">
           <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-300">
-            Publicidade
+            {adState === "loaded" ? "Publicidade" : "Destaques Gamer"}
           </span>
           <div className="flex items-center gap-1 text-[10px] text-zinc-600 dark:text-zinc-300">
             <ShieldCheck className="w-3 h-3 text-emerald-500" />
-            <span>Portal Seguro</span>
+            <span>Oferta Verificada</span>
           </div>
         </div>
 
-        {/* 1. SLOT DO GOOGLE ADSENSE (Mantido montado no DOM para permitir preenchimento tardio em redes lentas) */}
-        {adsenseClientId && (
+        {/* 1. SLOT DO GOOGLE ADSENSE (Só montado quando Client ID e Slot ID reais estiverem configurados) */}
+        {hasValidAdsenseConfig && (
           <div
             className={`${adSlotClassesByFormat[format]} ${
               adState === "loaded"

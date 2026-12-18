@@ -34,7 +34,7 @@ export default function TermosPage() {
           1. Curadoria Automatizada por Inteligência Artificial
         </h2>
         <p>
-          Ao acessar o <strong>Made By AI Games</strong>, você concorda com estes Termos de Uso. Nossas notícias e resumos TL;DR são compilados e sintetizados automaticamente a partir de fontes oficiais e veículos especializados internacionais sob diretrizes rígidas anti-alucinação e atribuição canônica à fonte original.
+          Ao acessar o <strong>Made By AI Games</strong>, você concorda com estes Termos de Uso. Nossas notícias e resumos TL;DR são compilados e sintetizados com apoio de inteligência artificial sob supervisão editorial, a partir de comunicados oficiais e veículos especializados internacionais, sempre com crédito e link direto para a fonte original.
         </p>
         <p>
           Postagens classificadas como rumores provenientes de comunidades moderadas exibem selo visível de <em>Rumor</em> e índice de confiabilidade correspondente.

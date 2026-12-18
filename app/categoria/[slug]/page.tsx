@@ -48,8 +48,8 @@ export async function generateMetadata({
   const siteUrl = getSiteUrl();
 
   if (currentPage > 1) {
-    const title = `${category.name} • Notícias e Lançamentos (Página ${currentPage}) | Made By AI Games`;
-    const description = `Acompanhe as notícias de ${category.name} na página ${currentPage} com curadoria e resumos em tempo real no Made By AI Games.`;
+    const title = `${category.name} • Notícias e Lançamentos (Página ${currentPage})`;
+    const description = `Acompanhe as notícias de ${category.name} na página ${currentPage} no Made By AI Games.`;
     const canonical = `${siteUrl}/categoria/${category.slug}?page=${currentPage}`;
 
     return {
@@ -61,7 +61,7 @@ export async function generateMetadata({
       openGraph: {
         type: "website",
         locale: "pt_BR",
-        title,
+        title: `${title} | Made By AI Games`,
         description,
         url: canonical,
         siteName: "Made By AI Games",
@@ -69,15 +69,15 @@ export async function generateMetadata({
       },
       twitter: {
         card: "summary_large_image",
-        title,
+        title: `${title} | Made By AI Games`,
         description,
         images: [`${siteUrl}/og-image.png`],
       },
     };
   }
 
-  const title = `${category.name} • Notícias e Lançamentos | Made By AI Games`;
-  const description = `Acompanhe as últimas notícias, análises e novidades de ${category.name} com curadoria e resumos em tempo real no Made By AI Games.`;
+  const title = `${category.name} • Notícias e Lançamentos`;
+  const description = `Acompanhe as últimas notícias, lançamentos e novidades de ${category.name} no Made By AI Games.`;
   const canonical = `${siteUrl}/categoria/${category.slug}`;
 
   return {
@@ -89,7 +89,7 @@ export async function generateMetadata({
     openGraph: {
       type: "website",
       locale: "pt_BR",
-      title,
+      title: `${title} | Made By AI Games`,
       description,
       url: canonical,
       siteName: "Made By AI Games",
@@ -97,7 +97,7 @@ export async function generateMetadata({
     },
     twitter: {
       card: "summary_large_image",
-      title,
+      title: `${title} | Made By AI Games`,
       description,
       images: [`${siteUrl}/og-image.png`],
     },

@@ -25,11 +25,13 @@ export type MarkdownBlock =
   | { type: "ol"; start: number; items: MarkdownListItem[]; raw: string }
   | { type: "paragraph"; text: string; raw: string };
 
+import { normalizeEscapedMarkdown } from "./markdown-sanitizer";
+
 /**
- * Normaliza quebras de linha CRLF/CR para LF.
+ * Normaliza quebras de linha CRLF/CR e corrige Markdown escapado/colado legado.
  */
 export function normalizeLineEndings(text: string): string {
-  return text.replace(/\r\n?/g, "\n");
+  return normalizeEscapedMarkdown(text);
 }
 
 function hasTrailingUnescapedPipe(text: string): boolean {

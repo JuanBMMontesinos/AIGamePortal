@@ -1,3 +1,4 @@
+import * as React from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -6,6 +7,7 @@ export interface PaginationProps {
   totalPages: number;
   baseUrl: string;
   searchParamKey?: string;
+  pagePathPrefix?: string;
   className?: string;
 }
 
@@ -14,6 +16,7 @@ export function Pagination({
   totalPages,
   baseUrl,
   searchParamKey = "page",
+  pagePathPrefix,
   className = "",
 }: PaginationProps) {
   // Se houver apenas 1 página (ou nenhuma), não renderiza nada para máxima discrição
@@ -22,6 +25,11 @@ export function Pagination({
   }
 
   const buildUrl = (page: number) => {
+    if (pagePathPrefix) {
+      const cleanPrefix = pagePathPrefix.replace(/\/+$/, "");
+      return page <= 1 ? baseUrl : `${cleanPrefix}/${page}`;
+    }
+
     const [path, queryString] = baseUrl.split("?");
     const params = new URLSearchParams(queryString || "");
 

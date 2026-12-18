@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Clock, Calendar, Zap, Sparkles } from "lucide-react";
+import { Clock, Calendar, Zap } from "lucide-react";
 import { Post } from "@/types/database";
 import { calculateReadingTime, formatRelativeTime, isValidImageUrl, sanitizePlatformTags } from "@/lib/utils";
 
@@ -131,15 +131,17 @@ export function NewsCard({ post, priority = false }: NewsCardProps) {
           </div>
         )}
 
-        {/* Footer info: Source / AI tag */}
+        {/* Footer info: Source */}
         <div className="mt-auto pt-4 flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400 border-t border-zinc-100 dark:border-gamer-800/60">
-          <span className="font-medium text-zinc-600 dark:text-zinc-400 truncate max-w-[150px]">
+          <span className="font-medium text-zinc-600 dark:text-zinc-400 truncate max-w-[180px]">
             {post.sources?.name || "Fonte Oficial"}
           </span>
-          <span className="inline-flex items-center gap-1 text-[11px] text-emerald-500 dark:text-emerald-400 font-semibold">
-            <Sparkles className="w-3 h-3" />
-            IA Curada
-          </span>
+          <Link
+            href={`/noticias/${post.slug}`}
+            className="inline-flex items-center gap-1 text-[11px] text-brand-purple font-semibold hover:underline"
+          >
+            Ler mais →
+          </Link>
         </div>
       </div>
     </article>

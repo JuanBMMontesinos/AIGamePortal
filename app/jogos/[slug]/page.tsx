@@ -33,6 +33,8 @@ import {
 } from "@/lib/utils";
 import { AffiliateProduct } from "@/types/database";
 import { ShareButtons } from "@/components/share-buttons";
+import { sanitizePlainSynopsis } from "@/lib/utils/markdown-sanitizer";
+import { MIN_INDEXABLE_HUB_POSTS } from "@/lib/constants/contact";
 
 export const revalidate = 1800; // 30 minutos (1800s) para Edge Caching Cloudflare/Vercel
 
@@ -62,9 +64,12 @@ export async function generateMetadata({ params }: GameHubPageProps): Promise<Me
 
   const siteUrl = getSiteUrl();
   const pageUrl = `${siteUrl}/jogos/${hub.slug}`;
+  const cleanSynopsis = sanitizePlainSynopsis(hub.synopsis, 155);
+  const hubPosts = await getPostsByGameHub(hub.id, MIN_INDEXABLE_HUB_POSTS);
+  const isIndexable = hubPosts.length >= MIN_INDEXABLE_HUB_POSTS;
   const title = `${hub.name} • Central de Notícias, Ficha Técnica & Onde Comprar`;
   const description =
-    hub.synopsis.slice(0, 155) ||
+    cleanSynopsis ||
     `Tudo sobre ${hub.name}: últimas notícias, atualizações, data de lançamento para ${hub.platforms.join(", ")}, notas e ofertas.`;
 
   return {
@@ -73,13 +78,18 @@ export async function generateMetadata({ params }: GameHubPageProps): Promise<Me
     alternates: {
       canonical: pageUrl,
     },
-    robots: {
-      index: true,
-      follow: true,
-      "max-image-preview": "large",
-      "max-snippet": -1,
-      "max-video-preview": -1,
-    },
+    robots: isIndexable
+      ? {
+          index: true,
+          follow: true,
+          "max-image-preview": "large",
+          "max-snippet": -1,
+          "max-video-preview": -1,
+        }
+      : {
+          index: false,
+          follow: true,
+        },
     openGraph: {
       type: "website",
       locale: "pt_BR",
@@ -174,26 +184,39 @@ export default async function GameHubPage({ params }: GameHubPageProps) {
       ? platformMatchedAffiliates.slice(0, 4)
       : allAffiliates.slice(0, 4);
 
+  const cleanSynopsisFull = sanitizePlainSynopsis(hub.synopsis);
+  const cleanPlatforms = sanitizePlatformTags(hub.platforms);
+  const cleanDeveloper = sanitizeMetadataText(hub.developer, "—");
+  const cleanPublisher = sanitizeMetadataText(hub.publisher, "—");
+  const cleanReleaseDate = sanitizeMetadataText(hub.release_date, "—");
+
   // 3. Schema.org VideoGame + BreadcrumbList
   const videoGameSchema: Record<string, any> = {
     "@context": "https://schema.org",
     "@type": "VideoGame",
     name: hub.name,
-    description: hub.synopsis,
+    description: sanitizePlainSynopsis(hub.synopsis, 400),
     image: [hub.cover_image_url, hub.banner_image_url].filter(Boolean),
-    operatingSystem: hub.platforms.join(", "),
+    operatingSystem: cleanPlatforms.join(", "),
     applicationCategory: "Game",
-    author: {
-      "@type": "Organization",
-      name: hub.developer,
-    },
-    publisher: {
-      "@type": "Organization",
-      name: hub.publisher,
-    },
-    datePublished: hub.release_date,
     url: pageUrl,
   };
+
+  if (cleanDeveloper !== "—") {
+    videoGameSchema.author = {
+      "@type": "Organization",
+      name: cleanDeveloper,
+    };
+  }
+  if (cleanPublisher !== "—") {
+    videoGameSchema.publisher = {
+      "@type": "Organization",
+      name: cleanPublisher,
+    };
+  }
+  if (cleanReleaseDate !== "—") {
+    videoGameSchema.datePublished = cleanReleaseDate;
+  }
 
   if (typeof hub.metacritic_score === "number" && hub.metacritic_score > 0) {
     videoGameSchema.aggregateRating = {
@@ -232,10 +255,6 @@ export default async function GameHubPage({ params }: GameHubPageProps) {
 
   const hasValidBanner = isValidImageUrl(hub.banner_image_url);
   const hasValidCover = isValidImageUrl(hub.cover_image_url);
-  const cleanPlatforms = sanitizePlatformTags(hub.platforms);
-  const cleanDeveloper = sanitizeMetadataText(hub.developer, "—");
-  const cleanPublisher = sanitizeMetadataText(hub.publisher, "—");
-  const cleanReleaseDate = sanitizeMetadataText(hub.release_date, "—");
 
   return (
     <div className="min-w-0 pb-20">
@@ -311,10 +330,10 @@ export default async function GameHubPage({ params }: GameHubPageProps) {
 
             {/* Informações Principais do Jogo */}
             <div className="flex-1 text-center md:text-left min-w-0">
-              {/* Badge de Hub Permanente */}
+              {/* Badge de Central do Jogo */}
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-purple/25 border border-brand-purple/40 text-purple-300 text-xs font-bold uppercase tracking-wider mb-3">
                 <Gamepad2 className="w-3.5 h-3.5 text-brand-purple" />
-                <span>Hub Permanente • SEO Long-Tail</span>
+                <span>Central do Jogo</span>
               </div>
 
               <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-black tracking-tight text-white leading-tight drop-shadow-md">
@@ -395,7 +414,7 @@ export default async function GameHubPage({ params }: GameHubPageProps) {
                 </h2>
               </div>
               <p className="text-base sm:text-lg text-zinc-700 dark:text-zinc-200 leading-relaxed font-normal whitespace-pre-line">
-                {hub.synopsis}
+                {cleanSynopsisFull}
               </p>
             </section>
 
@@ -422,7 +441,7 @@ export default async function GameHubPage({ params }: GameHubPageProps) {
                 <div className="py-12 text-center text-zinc-500 dark:text-zinc-400">
                   <Gamepad2 className="w-12 h-12 mx-auto text-zinc-400/60 mb-3" />
                   <p className="text-base font-semibold">Nenhuma notícia vinculada ainda a esta central.</p>
-                  <p className="text-xs mt-1">O pipeline de IA monitora os feeds oficiais 24h e atualizará este feed assim que novos artigos forem publicados.</p>
+                  <p className="text-xs mt-1">Novas matérias e atualizações sobre {hub.name} aparecerão aqui automaticamente.</p>
                 </div>
               ) : (
                 <div className="relative border-l-2 border-brand-purple/30 dark:border-brand-purple/20 ml-3 sm:ml-4 pl-6 sm:pl-8 space-y-8">

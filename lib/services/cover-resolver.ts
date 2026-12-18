@@ -44,7 +44,98 @@ export interface ImageProbeResult {
 }
 
 const GENERIC_NON_GAME_PATTERN =
-  /^(?:the game awards|summer game fest|nintendo direct|state of play|xbox games showcase|steam next fest|fanatical|black friday|winter sale|playstation plus|xbox game pass)\b/i;
+  /^(?:the game awards|summer game fest|nintendo direct|state of play|xbox games showcase|steam next fest|steam awards|fanatical|black friday|winter sale|holiday sale|gog winter sale|playstation plus|xbox game pass|playstation 5 lineup|xbox game studios|prime day)\b/i;
+
+export const THIRD_PARTY_PRESS_IMAGE_HOSTS: readonly string[] = [
+  "nintendoeverything.com",
+  "gnwcdn.com",
+  "reedpopservices.com",
+  "eurogamer.net",
+  "gamesindustry.biz",
+  "futurecdn.net",
+  "pcgamer.com",
+  "ignimgs.com",
+  "ign.com",
+  "gematsu.com",
+  "videogameschronicle.com",
+  "rockpapershotgun.com",
+  "destructoid.com",
+  "gamespot.com",
+  "polygon.com",
+  "redd.it",
+] as const;
+
+export const OFFICIAL_PRESS_IMAGE_HOSTS: readonly string[] = [
+  "blog.playstation.com",
+  "playstation.com",
+  "xboxwire.thesourcemediaassets.com",
+  "news.xbox.com",
+  "xbox.com",
+  "store-images.s-microsoft.com",
+  "gamespress.com",
+  "nintendo.com",
+  "epicgames.com",
+  "steamstatic.com",
+  "steampowered.com",
+  "media.rawg.io",
+  "images.igdb.com",
+  "images.unsplash.com",
+] as const;
+
+function extractHostname(urlOrHost: string): string {
+  if (!urlOrHost || typeof urlOrHost !== "string") return "";
+  const trimmed = urlOrHost.trim().toLowerCase();
+  if (!trimmed) return "";
+  try {
+    if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+      return new URL(trimmed).hostname.toLowerCase();
+    }
+    if (!trimmed.includes("/") && !trimmed.includes(":") && !trimmed.includes("?")) {
+      return trimmed;
+    }
+  } catch {
+    return "";
+  }
+  return "";
+}
+
+function matchesHostList(hostname: string, list: readonly string[]): boolean {
+  if (!hostname) return false;
+  return list.some((entry) => hostname === entry || hostname.endsWith("." + entry));
+}
+
+/**
+ * Indica se a URL pertence a um veículo jornalístico terceiro (hotlink a evitar).
+ */
+export function isThirdPartyPressImageHost(urlOrHost: string): boolean {
+  const hostname = extractHostname(urlOrHost);
+  return matchesHostList(hostname, THIRD_PARTY_PRESS_IMAGE_HOSTS);
+}
+
+/**
+ * Indica se a URL pertence a press kit oficial, loja oficial, RAWG/Steam ou banco licenciado.
+ */
+export function isOfficialOrSafeCoverHost(urlOrHost: string): boolean {
+  const hostname = extractHostname(urlOrHost);
+  return matchesHostList(hostname, OFFICIAL_PRESS_IMAGE_HOSTS);
+}
+
+/**
+ * Identifica títulos genéricos de eventos, lineups ou promoções que não representam um jogo específico.
+ */
+export function isGenericNonGameTitle(title?: string | null): boolean {
+  if (!title || isUnconfirmedPlaceholder(title)) return true;
+  const trimmed = title.trim();
+  if (trimmed.length < 2) return true;
+  if (GENERIC_NON_GAME_PATTERN.test(trimmed)) return true;
+  if (/\((?:novo t[íi]tulo|sem t[íi]tulo|t[íi]tulo provis[óo]rio|untitled)\)/i.test(trimmed)) {
+    return true;
+  }
+  if (/\b(?:holiday sale|winter sale|black friday|prime day|lineup|promo[çc][ãa]o|ofertas?)\b/i.test(trimmed)) {
+    return true;
+  }
+  return false;
+}
 
 const BROWSER_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -250,26 +341,94 @@ function normalizeGameTitle(text: string): string {
     .trim();
 }
 
-function isGameNameMatch(query: string, candidateName: string): boolean {
+const TITLE_STOPWORDS = new Set([
+  "the",
+  "of",
+  "and",
+  "for",
+  "in",
+  "on",
+  "at",
+  "to",
+  "a",
+  "an",
+  "edition",
+  "remastered",
+  "definitive",
+  "complete",
+  "novo",
+  "titulo",
+]);
+
+function extractOrdinalTokens(normText: string): string[] {
+  const romanMap: Record<string, string> = {
+    ii: "2",
+    iii: "3",
+    iv: "4",
+    v: "5",
+    vi: "6",
+    vii: "7",
+    viii: "8",
+    ix: "9",
+    x: "10",
+  };
+  return normText
+    .split(" ")
+    .map((t) => romanMap[t] || t)
+    .filter((t) => /^\d+$/.test(t));
+}
+
+export function isGameNameMatch(query: string, candidateName: string): boolean {
+  if (isGenericNonGameTitle(query)) return false;
+
   const normQuery = normalizeGameTitle(query);
   const normCandidate = normalizeGameTitle(candidateName);
   if (!normQuery || !normCandidate) return false;
 
-  if (normCandidate.includes(normQuery) || normQuery.includes(normCandidate)) {
+  // Se houver numerais/sequências explícitos diferentes (ex.: "Halo 5" vs "Halo 3", "GTA 6" vs "GTA 5"), rejeita
+  const queryNums = extractOrdinalTokens(normQuery);
+  const candNums = extractOrdinalTokens(normCandidate);
+  if (queryNums.length > 0 && candNums.length > 0) {
+    const numMatch = queryNums.some((n) => candNums.includes(n));
+    if (!numMatch) return false;
+  }
+
+  if (normCandidate === normQuery) {
     return true;
   }
 
-  const queryTokens = normQuery.split(" ").filter((t) => t.length >= 2);
-  const candidateTokens = new Set(normCandidate.split(" ").filter((t) => t.length >= 2));
+  const queryTokens = normQuery
+    .split(" ")
+    .filter((t) => t.length >= 2 && !TITLE_STOPWORDS.has(t));
+  const candidateTokens = normCandidate
+    .split(" ")
+    .filter((t) => t.length >= 2 && !TITLE_STOPWORDS.has(t));
 
-  if (queryTokens.length === 0 || candidateTokens.size === 0) return false;
+  if (queryTokens.length === 0 || candidateTokens.length === 0) return false;
 
-  let overlap = 0;
-  for (const token of queryTokens) {
-    if (candidateTokens.has(token)) overlap++;
+  // Evita que query genérica de 1 palavra (ex.: "Halo") dê match em spin-off antigo ("Halo: Reach")
+  if (queryTokens.length === 1 && candidateTokens.length > 1) {
+    return false;
   }
 
-  return overlap / queryTokens.length >= 0.5;
+  const candidateSet = new Set(candidateTokens);
+  const querySet = new Set(queryTokens);
+
+  let queryOverlap = 0;
+  for (const token of querySet) {
+    if (candidateSet.has(token)) queryOverlap++;
+  }
+
+  let candOverlap = 0;
+  for (const token of candidateSet) {
+    if (querySet.has(token)) candOverlap++;
+  }
+
+  const queryCoverage = queryOverlap / querySet.size;
+  const candCoverage = candOverlap / candidateSet.size;
+
+  // Exige cobertura bidirecional forte para evitar matches parciais enganosos
+  return queryCoverage >= 0.7 && candCoverage >= 0.5;
 }
 
 /**

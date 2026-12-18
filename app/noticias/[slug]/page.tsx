@@ -5,11 +5,9 @@ import { notFound } from "next/navigation";
 import {
   Calendar,
   Clock,
-  Bot,
-  ShieldCheck,
   ChevronRight,
-  Sparkles,
   Gamepad2,
+  UserCheck,
 } from "lucide-react";
 import { getPostBySlug, getAllPostSlugs, getRelatedPosts } from "@/lib/data/api";
 import {
@@ -20,6 +18,11 @@ import {
   getSiteUrl,
   isValidImageUrl,
 } from "@/lib/utils";
+import {
+  EDITORIAL_RESPONSIBLE_NAME,
+  EDITORIAL_RESPONSIBLE_ROLE,
+} from "@/lib/constants/contact";
+import { sanitizePlainSynopsis } from "@/lib/utils/markdown-sanitizer";
 import { buildNewsArticleGraph, serializeJsonLd } from "@/lib/seo/structured-data";
 import { TldrBox } from "@/components/tldr-box";
 import { GameMetadataCard } from "@/components/game-metadata-card";
@@ -227,7 +230,7 @@ export default async function PostPage({ params }: PostPageProps) {
         <article className="lg:col-span-8 min-w-0">
           {/* Editorial Header */}
           <header className="space-y-5">
-            {/* Category & AI Supervision Badges */}
+            {/* Category Badge */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <Link
@@ -236,10 +239,6 @@ export default async function PostPage({ params }: PostPageProps) {
                 >
                   {categoryName}
                 </Link>
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-500 border border-emerald-500/25">
-                  <Sparkles className="w-3 h-3" />
-                  Síntese Autônoma por IA
-                </span>
               </div>
 
               {/* Share Buttons top */}
@@ -270,20 +269,22 @@ export default async function PostPage({ params }: PostPageProps) {
             <div className="pt-4 border-t border-b border-zinc-200 dark:border-gamer-800 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <div className="flex items-center justify-center w-11 h-11 rounded-xl bg-gradient-to-br from-brand-purple to-brand-cyan text-white shadow-neon-purple shrink-0">
-                  <Bot className="w-6 h-6" />
+                  <UserCheck className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-bold text-sm text-zinc-900 dark:text-white">
-                      IA Curadoria & Redação Editorial
+                      {EDITORIAL_RESPONSIBLE_NAME}
+                    </span>
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                      • {EDITORIAL_RESPONSIBLE_ROLE}
                     </span>
                     <Link
                       href="/transparencia-editorial"
-                      className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-500 border border-emerald-500/30 hover:underline"
-                      title="Ver política anti-alucinação"
+                      className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-gamer-800 text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-gamer-700 hover:border-brand-purple/50 hover:text-brand-purple transition-colors"
+                      title="Saiba como produzimos e revisamos nossas matérias"
                     >
-                      <ShieldCheck className="w-3 h-3" />
-                      Anti-Alucinação
+                      Assistido por IA • Transparência
                     </Link>
                   </div>
                   <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
@@ -301,7 +302,7 @@ export default async function PostPage({ params }: PostPageProps) {
               </div>
 
               <div className="text-xs text-zinc-400">
-                Fonte Primária: <strong className="text-zinc-600 dark:text-zinc-300">{post.sources?.name || "Feed Oficial"}</strong>
+                Fonte Original: <strong className="text-zinc-600 dark:text-zinc-300">{post.sources?.name || "Fonte Oficial"}</strong>
               </div>
             </div>
           </header>
@@ -367,7 +368,7 @@ export default async function PostPage({ params }: PostPageProps) {
           {/* Bottom Share & Feedback Bar */}
           <div className="mt-8 pt-6 border-t border-zinc-200 dark:border-gamer-800 flex flex-col sm:flex-row items-center justify-between gap-4">
             <span className="text-xs text-zinc-500 font-medium">
-              Gostou deste resumo inteligente? Compartilhe com outros gamers:
+              Gostou da matéria? Compartilhe com outros gamers:
             </span>
             <ShareButtons
               variant="article-bottom"
@@ -408,7 +409,7 @@ export default async function PostPage({ params }: PostPageProps) {
                   </h3>
                   {post.game_hubs.synopsis && (
                     <p className="text-xs text-zinc-600 dark:text-zinc-300 line-clamp-2 mt-1">
-                      {post.game_hubs.synopsis}
+                      {sanitizePlainSynopsis(post.game_hubs.synopsis, 180)}
                     </p>
                   )}
                 </div>

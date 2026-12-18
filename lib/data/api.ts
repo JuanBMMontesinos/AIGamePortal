@@ -324,16 +324,28 @@ export async function getAllPostSlugs(): Promise<{ slug: string }[]> {
     const supabase = createServerClient();
     if (!supabase) return MOCK_POSTS.map((p) => ({ slug: p.slug }));
 
-    const { data } = await supabase
-      .from("posts")
-      .select("slug")
-      .eq("status", "published");
+    const slugs: { slug: string }[] = [];
+    const pageSize = 1000;
+    let from = 0;
+    for (let page = 0; page < 20; page++) {
+      const { data, error } = await supabase
+        .from("posts")
+        .select("slug")
+        .eq("status", "published")
+        .order("published_at", { ascending: false })
+        .range(from, from + pageSize - 1);
 
-    if (!data || data.length === 0) {
+      if (error || !data || data.length === 0) break;
+      slugs.push(...(data as { slug: string }[]));
+      if (data.length < pageSize) break;
+      from += pageSize;
+    }
+
+    if (slugs.length === 0) {
       return MOCK_POSTS.map((p) => ({ slug: p.slug }));
     }
 
-    return data;
+    return slugs;
   } catch {
     return MOCK_POSTS.map((p) => ({ slug: p.slug }));
   }
@@ -369,22 +381,32 @@ export async function getAllPostsForSitemap(): Promise<SitemapPostItem[]> {
       }));
     }
 
-    const { data, error } = await supabase
-      .from("posts")
-      .select("slug, updated_at, published_at")
-      .eq("status", "published")
-      .order("published_at", { ascending: false })
-      .range(0, 4999);
+    const items: SitemapPostItem[] = [];
+    const pageSize = 1000;
+    let from = 0;
+    for (let page = 0; page < 20; page++) {
+      const { data, error } = await supabase
+        .from("posts")
+        .select("slug, updated_at, published_at")
+        .eq("status", "published")
+        .order("published_at", { ascending: false })
+        .range(from, from + pageSize - 1);
 
-    if (error || !data) {
-      return MOCK_POSTS.map((p) => ({
-        slug: p.slug,
-        updated_at: p.updated_at || p.published_at,
-        published_at: p.published_at,
-      }));
+      if (error) {
+        return MOCK_POSTS.map((p) => ({
+          slug: p.slug,
+          updated_at: p.updated_at || p.published_at,
+          published_at: p.published_at,
+        }));
+      }
+
+      if (!data || data.length === 0) break;
+      items.push(...(data as SitemapPostItem[]));
+      if (data.length < pageSize) break;
+      from += pageSize;
     }
 
-    return data as SitemapPostItem[];
+    return items;
   } catch {
     return MOCK_POSTS.map((p) => ({
       slug: p.slug,

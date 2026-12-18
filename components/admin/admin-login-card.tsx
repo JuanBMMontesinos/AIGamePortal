@@ -15,6 +15,7 @@ import {
   BarChart3,
   Mail,
   Share2,
+  FileText,
 } from "lucide-react";
 
 export type AdminLoginAccent = "purple" | "emerald" | "sky";
@@ -23,6 +24,7 @@ export type AdminPanelKey =
   | "chaves-ia"
   | "discord"
   | "logs"
+  | "materias"
   | "metricas"
   | "newsletter"
   | "redes";
@@ -288,6 +290,19 @@ const ADMIN_PANEL_PRESETS: Record<AdminPanelKey, AdminLoginCardProps> = {
     buttonLabel: "Acessar Central de Logs",
     loadingLabel: "Autenticando...",
     footerText: "Made By AI Games • Módulo de Observabilidade & Auditoria de IA",
+  },
+  materias: {
+    icon: <FileText className="w-7 h-7" />,
+    badge: "Redação & Revisão Editorial",
+    badgeIcon: <ShieldCheck className="w-3.5 h-3.5" />,
+    title: "Revisão Editorial de Matérias",
+    description:
+      "Digite a Chave Mestra para revisar, editar, aprovar rascunhos ou arquivar matérias do portal.",
+    label: "Chave Mestra de Administrador",
+    placeholder: "Digite sua ADMIN_SECRET_KEY...",
+    buttonLabel: "Entrar na Redação",
+    loadingLabel: "Validando Acesso...",
+    showBackLink: true,
   },
   metricas: {
     icon: <BarChart3 className="w-7 h-7" />,

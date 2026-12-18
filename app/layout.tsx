@@ -33,11 +33,11 @@ const siteUrl = getSiteUrl();
 
 export const metadata: Metadata = {
   title: {
-    default: "Made By AI Games • Notícias Gamer com Curadoria de IA em Tempo Real",
+    default: "Made By AI Games • Notícias de Games, Lançamentos e Ofertas no Brasil",
     template: "%s | Made By AI Games",
   },
   description:
-    "Portal de notícias de videogame de última geração gerenciado por agentes de IA. Cobertura em tempo real de PlayStation, Xbox, Nintendo, PC Gaming e Hardware com resumos TL;DR e verificação E-E-A-T.",
+    "Cobertura gamer em tempo real para o público brasileiro: notícias de PlayStation, Xbox, Nintendo e PC, datas de lançamento, fichas técnicas e alertas de jogos grátis.",
   keywords: [
     "Games",
     "Notícias Gamer",
@@ -46,8 +46,8 @@ export const metadata: Metadata = {
     "Nintendo Switch 2",
     "PC Gaming",
     "Hardware",
-    "IA",
-    "Gemini",
+    "Jogos Grátis",
+    "Ofertas Gamer",
     "Made By AI Games",
   ],
   authors: [{ name: "Made By AI Games", url: `${siteUrl}/transparencia-editorial` }],
@@ -78,9 +78,9 @@ export const metadata: Metadata = {
     locale: "pt_BR",
     url: "/",
     siteName: "Made By AI Games",
-    title: "Made By AI Games • Notícias Gamer com Curadoria de IA em Tempo Real",
+    title: "Made By AI Games • Notícias de Games, Lançamentos e Ofertas no Brasil",
     description:
-      "Portal gamer autônomo com resumos TL;DR, metadados de jogos e verificação semântica de fatos.",
+      "Notícias de games, resumos objetivos, fichas técnicas e alertas de promoções e jogos grátis no Brasil.",
     images: [
       {
         url: "/og-image.png",
@@ -92,8 +92,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Made By AI Games • Notícias Gamer com Curadoria de IA",
-    description: "Cobertura gamer veloz, inteligente e estruturada por IA.",
+    title: "Made By AI Games • Notícias de Games, Lançamentos e Ofertas no Brasil",
+    description: "Cobertura gamer ágil com notícias, fichas técnicas e alertas de ofertas no Brasil.",
     site: "@MadeByAiGames",
     creator: "@MadeByAiGames",
     images: ["/og-image.png"],

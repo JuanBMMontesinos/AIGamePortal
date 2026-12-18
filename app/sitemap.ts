@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
-import { getAllPostsForSitemap, getCategories, getGameHubs } from "@/lib/data/api";
+import { getAllPostsForSitemap, getCategories, getGameHubs, getGameHubPostCounts } from "@/lib/data/api";
 import { getSiteUrl } from "@/lib/utils";
+import { MIN_INDEXABLE_HUB_POSTS } from "@/lib/constants/contact";
 
 export const revalidate = 3600; // Revalida o sitemap geral a cada 1 hora (3600s)
 
@@ -50,9 +51,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.8,
   }));
 
-  // 3. Rotas de Hubs de Jogos Permanentes (SEO de Cauda Longa - Fase 4)
+  // 3. Rotas de Centrais de Jogos com cobertura relevante (>= MIN_INDEXABLE_HUB_POSTS)
   const gameHubs = await getGameHubs();
-  const gameHubRoutes: MetadataRoute.Sitemap = gameHubs.map((hub) => ({
+  const hubPostCounts = await getGameHubPostCounts(gameHubs);
+  const indexableHubs = gameHubs.filter(
+    (hub) => (hubPostCounts[hub.id] || 0) >= MIN_INDEXABLE_HUB_POSTS
+  );
+  const gameHubRoutes: MetadataRoute.Sitemap = (
+    indexableHubs.length > 0 ? indexableHubs : gameHubs
+  ).map((hub) => ({
     url: `${siteUrl}/jogos/${hub.slug}`,
     lastModified: new Date(hub.updated_at || hub.created_at || new Date()),
     changeFrequency: "daily",

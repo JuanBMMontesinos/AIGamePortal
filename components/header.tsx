@@ -6,14 +6,15 @@ import { usePathname } from "next/navigation";
 import { ThemeToggle } from "./theme-toggle";
 import {
   Gamepad2,
-  Sparkles,
   Menu,
   X,
   ShieldCheck,
   Radio,
   Search,
+  Send,
 } from "lucide-react";
 import { Category } from "@/types/database";
+import { SOCIAL_LINKS } from "@/lib/constants/socials";
 import { SocialLinks } from "./social-links";
 import { BrandLogo } from "./brand-logo";
 
@@ -42,11 +43,11 @@ export function Header({ categories, discordInviteUrl }: HeaderProps) {
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
               </span>
-              Pipeline de IA Ativo
+              Cobertura Gamer Atualizada
             </span>
             <span className="text-zinc-300 dark:text-zinc-700 shrink-0">•</span>
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap truncate">
-              <Radio className="w-3 h-3 text-brand-cyan shrink-0" /> 15 Feeds Oficiais Monitorados em Tempo Real
+              <Radio className="w-3 h-3 text-brand-cyan shrink-0" /> Notícias, Lançamentos & Ofertas no Brasil
             </span>
           </div>
           <div className="flex items-center gap-3 shrink-0">
@@ -55,7 +56,7 @@ export function Header({ categories, discordInviteUrl }: HeaderProps) {
               className="inline-flex items-center gap-1.5 whitespace-nowrap text-zinc-600 dark:text-zinc-300 hover:text-brand-purple dark:hover:text-brand-purple transition-colors font-medium"
             >
               <ShieldCheck className="w-3.5 h-3.5 text-brand-purple shrink-0" />
-              Transparência & Diretrizes E-E-A-T
+              Transparência Editorial
             </Link>
             <span className="text-zinc-300 dark:text-zinc-700">•</span>
             <SocialLinks variant="header" discordUrl={discordInviteUrl} />
@@ -113,13 +114,15 @@ export function Header({ categories, discordInviteUrl }: HeaderProps) {
               <span className="hidden md:inline">Buscar</span>
             </Link>
 
-            <Link
-              href="/transparencia-editorial"
-              className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 bg-zinc-100 dark:bg-gamer-850 hover:bg-zinc-200 dark:hover:bg-gamer-700 text-zinc-700 dark:text-zinc-200 border border-zinc-300/60 dark:border-gamer-700 hover:border-brand-purple/50 transition-all"
+            <a
+              href={SOCIAL_LINKS.telegram.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 bg-sky-500/15 hover:bg-sky-500 text-sky-600 dark:text-sky-300 hover:text-white border border-sky-500/35 transition-all"
             >
-              <Sparkles className="w-3.5 h-3.5 text-brand-purple shrink-0" />
-              <span>Como a IA Funciona</span>
-            </Link>
+              <Send className="w-3.5 h-3.5 shrink-0" />
+              <span>Alertas de Ofertas</span>
+            </a>
 
             <ThemeToggle />
 
@@ -252,12 +255,21 @@ export function Header({ categories, discordInviteUrl }: HeaderProps) {
             </div>
 
             <div className="pt-3 border-t border-zinc-200 dark:border-gamer-800 space-y-3">
+              <a
+                href={SOCIAL_LINKS.telegram.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-bold text-white bg-sky-500 hover:bg-sky-400 transition-colors"
+              >
+                <Send className="w-4 h-4" />
+                Alertas de Preço & Jogos Grátis (Telegram)
+              </a>
               <Link
                 href="/transparencia-editorial"
                 className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-brand-purple bg-brand-purple/10 border border-brand-purple/20"
               >
                 <ShieldCheck className="w-4 h-4" />
-                Diretrizes de IA e Transparência
+                Transparência Editorial
               </Link>
 
               <SocialLinks variant="mobile" discordUrl={discordInviteUrl} />

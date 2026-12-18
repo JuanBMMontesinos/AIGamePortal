@@ -23,7 +23,7 @@ export function TldrBox({ bullets }: TldrBoxProps) {
               TL;DR • Resumo em 30 Segundos
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Sintetizado por IA para leitura ágil
+              Os fatos principais em 30 segundos
             </p>
           </div>
         </div>

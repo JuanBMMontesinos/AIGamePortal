@@ -47,8 +47,15 @@ import {
 import {
   fetchGameArtworkUrl,
   getFallbackCoverForCategory,
+  isThirdPartyPressImageHost,
   probeRemoteImage,
 } from "../lib/services/cover-resolver";
+import { evaluateEditorialRelevance } from "../lib/services/content-filter";
+import {
+  normalizeEscapedMarkdown,
+  validateArticleMarkdown,
+} from "../lib/utils/markdown-sanitizer";
+import { EDITORIAL_CONTACT_EMAIL } from "../lib/constants/contact";
 import { logAITask, logAISuccess, logAIFailure, logSocialDispatch } from "../lib/services/logger";
 import { isHighImpactBreakingNews } from "../lib/utils/news-priority";
 import {
@@ -146,7 +153,7 @@ const OFFICIAL_FEEDS: FeedConfig[] = [
   },
   {
     name: "IGN Games",
-    url: "https://feeds.feedburner.com/ign/all",
+    url: "https://feeds.feedburner.com/ign/games-all",
     websiteUrl: "https://www.ign.com",
     defaultCategorySlug: "geral",
   },
@@ -174,8 +181,11 @@ const OFFICIAL_FEEDS: FeedConfig[] = [
   },
 ];
 
-// Limite de itens por feed em cada execução (para respeitar limites de tempo e quota de IA)
+// Limite de itens por feed e teto diário editorial configurável
 const MAX_ITEMS_PER_FEED = Number(process.env.MAX_ITEMS_PER_FEED) || 3;
+const MAX_POSTS_PER_DAY = Number(process.env.MAX_POSTS_PER_DAY ?? 5);
+const PUBLISH_MODE: "draft" | "published" =
+  process.env.PUBLISH_MODE === "draft" ? "draft" : "published";
 const SIMILARITY_THRESHOLD = 0.82;
 const LOOKBACK_HOURS = 48;
 
@@ -197,15 +207,19 @@ Sua missão é atuar como um jornalista gamer profissional de elite, transforman
   - Idioma: Português do Brasil (pt-BR), com pontuação impecável e vocabulário fluido.
   - Banimento de Clichês de IA: NUNCA use frases batidas como "No vibrante mundo dos games", "Em um anúncio que abalou as estruturas", "Mergulhe de cabeça nesta jornada", "É crucial notar", "Em suma" ou "Vale ressaltar". Escreva como um redator humano experiente de veículos como IGN, Eurogamer, Voxel ou The Verge.
 
-- VALOR AGREGADO PARA O PÚBLICO BRASILEIRO (E-E-A-T & HELPUL CONTENT):
-  Sempre entregue contexto útil em português do Brasil além do fato bruto: mencione o impacto para jogadores no Brasil (PS Store Brasil, Xbox Brasil, Steam BR, Nintendo eShop BR ou Nuuvem quando aplicável), destaque suporte a legendas/dublagem em PT-BR se citado na fonte, converta mentalmente horários para o fuso de Brasília (BRT) quando houver horário oficial de lançamento/evento, e quando a fonte citar preço apenas em USD/EUR, apresente o valor oficial da fonte e contextualize a expectativa para o mercado brasileiro sem inventar preço oficial em reais não confirmado. Mantenha sempre o crédito e link claro para a fonte original.
+- VALOR AGREGADO PARA O PÚBLICO BRASILEIRO:
+  Sempre entregue contexto útil em português do Brasil além do fato bruto: mencione o impacto para jogadores no Brasil (PS Store Brasil, Xbox Brasil, Steam BR, Nintendo eShop BR ou Nuuvem quando aplicável), destaque suporte a legendas/dublagem em PT-BR se citado na fonte, converta horários para o fuso de Brasília (BRT) quando houver horário oficial de lançamento/evento, destaque jogos desenvolvidos no Brasil quando aplicável e contextualize preços citando o valor em R$ se oficial na fonte (ou o valor oficial original sem inventar conversão falsa). Mantenha sempre o crédito e link claro para a fonte original.
 
 - ESTRUTURAÇÃO DO CORPO EM MARKDOWN (campo 'content'):
   - Divida a matéria em seções utilizando cabeçalhos semânticos H2 (##) e H3 (###). NUNCA utilize H1 no corpo (o título já é o H1 da página).
   - Crie entre 4 e 7 parágrafos robustos, divididos em subtítulos temáticos atraentes.
+  - Use quebras de linha reais em Markdown válido (NUNCA escreva sequências escapadas literais como \\n\\n dentro do texto).
   - Inclua OBRIGATORIAMENTE uma TABELA MARKDOWN de "Ficha Técnica Rápida" dentro do 'content'.
   - Dedique os parágrafos finais à repercussão do anúncio (debates de jogadores, expectativas e controvérsias).
-  - Ao final do texto, atribua o crédito jornalístico E-E-A-T com link canônico para o veículo de origem.
+  - Ao final do texto, atribua o crédito jornalístico com link direto para o veículo de origem.
+
+- CONSISTÊNCIA ESTRITA ENTRE RESUMO ('tldr') E CORPO ('content'):
+  - Cada item do array 'tldr' DEVE refletir exatamente os mesmos verbos, números e fatos do corpo ('content'). Se o texto afirma que um jogo "manteve" a liderança, é PROIBIDO escrever no 'tldr' que ele "assumiu" a liderança.
 
 ======================================================================
 2. POLÍTICA ANTI-ALUCINAÇÃO RIGOROSA (ZERO FAKE NEWS)
@@ -552,9 +566,13 @@ async function scrapeArticle(item: Parser.Item, feedConfig: FeedConfig): Promise
     });
   }
 
-  // Valida candidatos por ordem de qualidade (fail-closed: exige 200/206, image/*, sem challenge e >= 1200px)
+  // Valida candidatos por ordem de qualidade (fail-closed: exige 200/206, image/*, sem hotlinking de imprensa terceira, sem challenge e >= 1200px)
   for (const candidate of coverCandidates) {
     if (!isAllowedImageHost(candidate)) continue;
+    if (isThirdPartyPressImageHost(candidate)) {
+      console.log(`     🛡️ [Cover Policy] Ignorando hotlink de imprensa terceira: ${candidate}`);
+      continue;
+    }
     const probe = await probeRemoteImage(candidate, { minWidth: 1200 });
     if (!probe.ok) {
       console.log(`     🖼️ [Discover Cover] Rejeitando candidato (${probe.reason || probe.status}): ${candidate}`);
@@ -806,7 +824,7 @@ ${scraped.cleanText}`;
         continue;
       }
 
-      // 3. Validação de integridade dos campos obrigatórios
+      // 3. Sanitização e validação de integridade dos campos obrigatórios e Markdown
       if (!parsed.title || !parsed.content || !Array.isArray(parsed.tldr) || parsed.tldr.length === 0) {
         console.warn(`    ⚠️ [Gemini ${model}] JSON sem campos obrigatórios mínimos.`);
         modelAttemptsSummary.push({ model, reason: "SCHEMA_FIELDS_MISSING" });
@@ -829,6 +847,20 @@ ${scraped.cleanText}`;
             },
           });
         } catch {}
+        continue;
+      }
+
+      parsed.content = normalizeEscapedMarkdown(parsed.content);
+      const mdCheck = validateArticleMarkdown(parsed.content);
+      if (!mdCheck.valid) {
+        console.warn(
+          `    ⚠️ [Gemini ${model}] Markdown inválido (${mdCheck.issues.join(", ")}). Tentando próximo modelo...`
+        );
+        modelAttemptsSummary.push({
+          model,
+          reason: "MARKDOWN_VALIDATION_FAILED",
+          error: mdCheck.issues.join(", "),
+        });
         continue;
       }
 
@@ -895,6 +927,88 @@ ${scraped.cleanText}`;
   } catch {}
 
   return null;
+}
+
+/**
+ * Verifica consistência factual entre os bullets do TL;DR e o corpo da matéria
+ * (ex.: impedir contradições como "assumiu a liderança" vs "manteve a liderança").
+ */
+async function verifyTldrConsistencyWithGemini(
+  ai: GoogleGenAI | GeminiPool,
+  tldr: string[],
+  content: string
+): Promise<string[]> {
+  if (!Array.isArray(tldr) || tldr.length === 0 || !content) return tldr;
+
+  const checkModels = ["gemini-3.5-flash-lite", ...GENERATION_MODELS.slice(0, 2)];
+  const prompt = `
+Compare os tópicos do RESUMO (TL;DR) com o CORPO DA MATÉRIA abaixo.
+Verifique se há qualquer contradição factual ou inversão de sentido (por exemplo: o resumo dizer que um jogo "assumiu" a liderança quando o corpo afirma que ele "manteve" a liderança, ou divergência de datas/números/plataformas).
+
+RESUMO ATUAL:
+${JSON.stringify(tldr)}
+
+CORPO DA MATÉRIA:
+${content.slice(0, 4500)}
+
+Responda em JSON:
+- consistent: true se todos os tópicos forem 100% fiéis ao corpo; false se houver qualquer divergência.
+- corrected_tldr: se consistent for false, retorne o array corrigido com 3 a 4 frases curtas fiéis ao corpo.
+`.trim();
+
+  for (const model of checkModels) {
+    try {
+      const runner = async (client: GoogleGenAI) =>
+        client.models.generateContent({
+          model,
+          config: {
+            maxOutputTokens: 512,
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              required: ["consistent"],
+              properties: {
+                consistent: { type: Type.BOOLEAN },
+                corrected_tldr: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                },
+              },
+            },
+          },
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+        });
+
+      const response =
+        ai instanceof GeminiPool
+          ? await ai.execute(runner, { contextName: `Consistency:${model}` })
+          : await runner(ai);
+
+      if (!response.text) continue;
+      const sanitized = response.text.replace(/^```json\s*/i, "").replace(/\s*```$/i, "").trim();
+      const parsed = JSON.parse(sanitized) as {
+        consistent: boolean;
+        corrected_tldr?: string[];
+      };
+
+      if (
+        parsed.consistent === false &&
+        Array.isArray(parsed.corrected_tldr) &&
+        parsed.corrected_tldr.length >= 2
+      ) {
+        const cleaned = parsed.corrected_tldr.map((s) => String(s).trim()).filter(Boolean);
+        if (cleaned.length >= 2) {
+          console.log("     🔍 [Consistência] Divergência corrigida automaticamente no TL;DR.");
+          return cleaned.slice(0, 4);
+        }
+      }
+      return tldr;
+    } catch {
+      // Fail-open defensivo para não bloquear publicação em caso de cota
+    }
+  }
+
+  return tldr;
 }
 
 // ============================================================================
@@ -1142,8 +1256,7 @@ export async function runNewsSync() {
   // 4. Inicialização do Parser RSS
   const parser = new Parser({
     headers: {
-      "User-Agent":
-        "MadeByAIGames/1.0 (Gaming News Aggregator; +https://madebyaigames.com; contact@madebyaigames.com)",
+      "User-Agent": `MadeByAIGames/1.0 (Gaming News Portal; +https://madebyai.work; ${EDITORIAL_CONTACT_EMAIL})`,
       Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml, */*",
     },
     customFields: {
@@ -1166,6 +1279,30 @@ export async function runNewsSync() {
     `✅ Fontes ativas para coleta: ${activeFeeds.length} (${sourceMap.size} no banco) | Categorias indexadas: ${categoryMap.size / 2}`
   );
 
+  // 3.1 Verificar cota diária editorial (MAX_POSTS_PER_DAY) no fuso de Brasília (-03:00)
+  let postsPublishedToday = 0;
+  if (MAX_POSTS_PER_DAY > 0) {
+    const nowBr = new Date(Date.now() - 3 * 60 * 60 * 1000);
+    const startOfDayBrUtc = new Date(
+      Date.UTC(nowBr.getUTCFullYear(), nowBr.getUTCMonth(), nowBr.getUTCDate(), 3, 0, 0)
+    ).toISOString();
+    const { count: todayCount } = await supabase
+      .from("posts")
+      .select("id", { count: "exact", head: true })
+      .gte("created_at", startOfDayBrUtc);
+    postsPublishedToday = todayCount ?? 0;
+    console.log(
+      `\n📅 [Cadência Editorial] Modo: ${PUBLISH_MODE.toUpperCase()} | Matérias criadas hoje (BRT): ${postsPublishedToday}/${MAX_POSTS_PER_DAY}`
+    );
+    if (postsPublishedToday >= MAX_POSTS_PER_DAY) {
+      console.log(
+        `✅ Teto diário editorial atingido (${postsPublishedToday}/${MAX_POSTS_PER_DAY}). Encerrando ciclo sem excesso de volume.`
+      );
+      await ai.persistTelemetryToSupabase(supabase);
+      return;
+    }
+  }
+
   // 4. Métricas da Execução
   let totalFeedsRead = 0;
   let totalItemsInspected = 0;
@@ -1176,7 +1313,15 @@ export async function runNewsSync() {
 
   // 5. Iteração pelas fontes ativas (Supabase + Seeds Oficiais)
   let timeLimitReached = false;
+  let dailyCapReached = false;
   for (const feedConfig of activeFeeds) {
+    if (MAX_POSTS_PER_DAY > 0 && postsPublishedToday + totalPublished >= MAX_POSTS_PER_DAY) {
+      dailyCapReached = true;
+      console.log(
+        `\n📅 [Cadência Editorial] Teto diário atingido (${postsPublishedToday + totalPublished}/${MAX_POSTS_PER_DAY}). Encerrando ciclo.`
+      );
+      break;
+    }
     if (Date.now() - startTime >= MAX_RUN_DURATION_MS) {
       timeLimitReached = true;
       console.warn(
@@ -1255,6 +1400,13 @@ export async function runNewsSync() {
     console.log(`  🔎 ${itemsToProcess.length} itens recentes selecionados para análise.`);
 
     for (const item of itemsToProcess) {
+      if (MAX_POSTS_PER_DAY > 0 && postsPublishedToday + totalPublished >= MAX_POSTS_PER_DAY) {
+        dailyCapReached = true;
+        console.log(
+          `\n📅 [Cadência Editorial] Teto diário atingido (${postsPublishedToday + totalPublished}/${MAX_POSTS_PER_DAY}). Encerrando ciclo.`
+        );
+        break;
+      }
       if (Date.now() - startTime >= MAX_RUN_DURATION_MS) {
         timeLimitReached = true;
         console.warn(
@@ -1295,10 +1447,37 @@ export async function runNewsSync() {
       }
 
       // ----------------------------------------------------------------------
+      // PASSO A.1: Filtro Editorial Pré-IA (bloqueia ofertas estrangeiras / não-gamer)
+      // ----------------------------------------------------------------------
+      const preRelevance = evaluateEditorialRelevance({
+        title: itemTitle,
+        originalTitle: itemTitle,
+        url: itemUrl,
+        excerpt: item.contentSnippet || "",
+        sourceName: feedConfig.name,
+      });
+      if (!preRelevance.allowed) {
+        console.log(`     🚫 [Filtro Editorial] Item ignorado antes da IA (${preRelevance.reason}): "${itemTitle}"`);
+        continue;
+      }
+
+      // ----------------------------------------------------------------------
       // PASSO B: Extração e Limpeza do Conteúdo
       // ----------------------------------------------------------------------
       console.log("     🧹 Extraindo corpo textual da matéria...");
       const scraped = await scrapeArticle(item, feedConfig);
+
+      const postScrapeRelevance = evaluateEditorialRelevance({
+        title: scraped.title,
+        originalTitle: itemTitle,
+        url: scraped.canonicalUrl || itemUrl,
+        excerpt: scraped.cleanText.slice(0, 400),
+        sourceName: feedConfig.name,
+      });
+      if (!postScrapeRelevance.allowed) {
+        console.log(`     🚫 [Filtro Editorial] Conteúdo filtrado após raspagem (${postScrapeRelevance.reason}).`);
+        continue;
+      }
 
       if (!scraped.cleanText || scraped.cleanText.length < 80) {
         console.log("     ⚠️ Conteúdo extraído insuficiente para redação de qualidade. Pulando item.");
@@ -1556,7 +1735,11 @@ export async function runNewsSync() {
           generated.suggested_category || feedConfig.defaultCategorySlug || "geral"
         );
         let safeCoverImageUrl: string | null =
-          scraped.imageUrl && isValidImageUrl(scraped.imageUrl) ? scraped.imageUrl : null;
+          scraped.imageUrl &&
+          isValidImageUrl(scraped.imageUrl) &&
+          !isThirdPartyPressImageHost(scraped.imageUrl)
+            ? scraped.imageUrl
+            : null;
 
         if (!safeCoverImageUrl && enrichedGameMetadata.game_name) {
           console.log(`     🎨 [Cover Resolver] Buscando artwork oficial para "${enrichedGameMetadata.game_name}"...`);
@@ -1588,7 +1771,13 @@ export async function runNewsSync() {
 
             if (!safeCoverImageUrl && hubMatch.hub) {
               for (const hubImgCandidate of [hubMatch.hub.banner_image_url, hubMatch.hub.cover_image_url]) {
-                if (!hubImgCandidate || !isValidImageUrl(hubImgCandidate)) continue;
+                if (
+                  !hubImgCandidate ||
+                  !isValidImageUrl(hubImgCandidate) ||
+                  isThirdPartyPressImageHost(hubImgCandidate)
+                ) {
+                  continue;
+                }
                 const probe = await probeRemoteImage(hubImgCandidate, { minWidth: 460 });
                 if (probe.ok) {
                   safeCoverImageUrl = hubImgCandidate;
@@ -1611,11 +1800,17 @@ export async function runNewsSync() {
           );
         }
 
+        const verifiedTldr = await verifyTldrConsistencyWithGemini(
+          ai,
+          generated.tldr,
+          generated.content
+        );
+
         const newPost = {
           title: sanitizedTitle,
           slug: finalSlug,
-          tldr: generated.tldr,
-          content: generated.content,
+          tldr: verifiedTldr,
+          content: normalizeEscapedMarkdown(generated.content),
           excerpt: generated.excerpt || scraped.cleanText.slice(0, 155),
           cover_image_url: safeCoverImageUrl,
           cover_image_alt: sanitizedTitle,
@@ -1630,7 +1825,7 @@ export async function runNewsSync() {
           is_rumor: isRumor,
           reliability_score: reliabilityScore,
           rumor_warning: rumorWarning,
-          status: "published",
+          status: PUBLISH_MODE,
           views_count: 0,
           published_at: new Date().toISOString(),
         };
@@ -1692,119 +1887,123 @@ export async function runNewsSync() {
           );
         } catch {}
 
-        // --------------------------------------------------------------------
-        // PASSO F: Revalidação On-Demand do Cache Next.js (ISR)
-        // --------------------------------------------------------------------
-        await triggerISRRevalidation(siteUrl, revalidateSecret, {
-          slug: saved.slug,
-          categorySlug: resolvedCategorySlug,
-          hubSlug: associatedHubSlug,
-        });
+        if (PUBLISH_MODE === "published") {
+          // ------------------------------------------------------------------
+          // PASSO F: Revalidação On-Demand do Cache Next.js (ISR)
+          // ------------------------------------------------------------------
+          await triggerISRRevalidation(siteUrl, revalidateSecret, {
+            slug: saved.slug,
+            categorySlug: resolvedCategorySlug,
+            hubSlug: associatedHubSlug,
+          });
 
-        // --------------------------------------------------------------------
-        // PASSO G: Distribuição Multi-canal Automática (Telegram & Twitter/X)
-        // --------------------------------------------------------------------
-        const canonicalArticleUrl = `${siteUrl.replace(/\/+$/, "")}/noticias/${saved.slug}`;
-        await publishToSocialNetworks({
-          title: saved.title,
-          slug: saved.slug,
-          url: canonicalArticleUrl,
-          tldr: generated.tldr || [],
-          content: generated.content,
-          category: resolvedCategorySlug || feedConfig.defaultCategorySlug || generated.suggested_category || "geral",
-          coverImageUrl: safeCoverImageUrl,
-          isRumor: isRumor,
-          reliabilityScore: reliabilityScore,
-          platforms: generated.game_metadata?.platforms,
-        });
+          // ------------------------------------------------------------------
+          // PASSO G: Distribuição Multi-canal Automática
+          // ------------------------------------------------------------------
+          const canonicalArticleUrl = `${siteUrl.replace(/\/+$/, "")}/noticias/${saved.slug}`;
+          await publishToSocialNetworks({
+            title: saved.title,
+            slug: saved.slug,
+            url: canonicalArticleUrl,
+            tldr: verifiedTldr || [],
+            content: newPost.content,
+            category: resolvedCategorySlug || feedConfig.defaultCategorySlug || generated.suggested_category || "geral",
+            coverImageUrl: safeCoverImageUrl,
+            isRumor: isRumor,
+            reliabilityScore: reliabilityScore,
+            platforms: generated.game_metadata?.platforms,
+          });
 
-        // --------------------------------------------------------------------
-        // PASSO G.1: Alerta de Breaking News no Discord (Impacto 5/5)
-        // --------------------------------------------------------------------
-        if (isHighImpactBreakingNews(saved.title, generated.content, reliabilityScore, generated.suggested_category)) {
-          try {
-            const discordNewsConfig = await getDiscordNewsConfig(supabase);
-            if (discordNewsConfig.isEnabled) {
-              console.log(`        🔥 [DiscordBreakingNews] Notícia de alto impacto detectada (5/5). Disparando alerta prioritário no Discord...`);
-              const newsResult = await sendDiscordNewsAlert(
-                {
-                  title: saved.title,
-                  slug: saved.slug,
-                  url: canonicalArticleUrl,
-                  tldr: generated.tldr || [],
-                  excerpt: generated.excerpt,
-                  category: feedConfig.defaultCategorySlug || generated.suggested_category || "geral",
-                  coverImageUrl: safeCoverImageUrl,
-                  isRumor: isRumor,
-                  reliabilityScore: reliabilityScore,
-                  platforms: generated.game_metadata?.platforms,
-                  sourceName: feedConfig.name,
-                },
-                discordNewsConfig.webhookUrl
-              );
-
-              if (newsResult.success) {
-                await recordDiscordNewsDispatchTelemetry(
-                  "success",
-                  `Breaking News "${saved.title}" enviado com sucesso (Message ID: ${newsResult.messageId || "N/A"})`,
-                  supabase
+          // ------------------------------------------------------------------
+          // PASSO G.1: Alerta de Breaking News no Discord (Impacto 5/5)
+          // ------------------------------------------------------------------
+          if (isHighImpactBreakingNews(saved.title, newPost.content, reliabilityScore, generated.suggested_category)) {
+            try {
+              const discordNewsConfig = await getDiscordNewsConfig(supabase);
+              if (discordNewsConfig.isEnabled) {
+                console.log(`        🔥 [DiscordBreakingNews] Notícia de alto impacto detectada (5/5). Disparando alerta prioritário no Discord...`);
+                const newsResult = await sendDiscordNewsAlert(
+                  {
+                    title: saved.title,
+                    slug: saved.slug,
+                    url: canonicalArticleUrl,
+                    tldr: verifiedTldr || [],
+                    excerpt: generated.excerpt,
+                    category: feedConfig.defaultCategorySlug || generated.suggested_category || "geral",
+                    coverImageUrl: safeCoverImageUrl,
+                    isRumor: isRumor,
+                    reliabilityScore: reliabilityScore,
+                    platforms: generated.game_metadata?.platforms,
+                    sourceName: feedConfig.name,
+                  },
+                  discordNewsConfig.webhookUrl
                 );
-              } else if (newsResult.skipped) {
-                await recordDiscordNewsDispatchTelemetry(
-                  "skipped",
-                  `Breaking News "${saved.title}" ignorado: ${newsResult.error || "Webhook news_webhook_url / DISCORD_WEBHOOK_NEWS não configurado"}`,
-                  supabase
-                );
-              } else {
+
+                if (newsResult.success) {
+                  await recordDiscordNewsDispatchTelemetry(
+                    "success",
+                    `Breaking News "${saved.title}" enviado com sucesso (Message ID: ${newsResult.messageId || "N/A"})`,
+                    supabase
+                  );
+                } else if (newsResult.skipped) {
+                  await recordDiscordNewsDispatchTelemetry(
+                    "skipped",
+                    `Breaking News "${saved.title}" ignorado: ${newsResult.error || "Webhook news_webhook_url / DISCORD_WEBHOOK_NEWS não configurado"}`,
+                    supabase
+                  );
+                } else {
+                  await recordDiscordNewsDispatchTelemetry(
+                    "failed",
+                    `Falha ao enviar Breaking News "${saved.title}": ${newsResult.error || "Erro desconhecido"}`,
+                    supabase
+                  );
+                }
+              } else if (discordNewsConfig.hadError) {
+                const errorReason =
+                  discordNewsConfig.reason || "Erro desconhecido ao consultar discord_settings";
+                console.warn(`        ⚠️ [DiscordBreakingNews] Falha ao verificar configuração no Supabase: ${errorReason}`);
                 await recordDiscordNewsDispatchTelemetry(
                   "failed",
-                  `Falha ao enviar Breaking News "${saved.title}": ${newsResult.error || "Erro desconhecido"}`,
+                  `Breaking News "${saved.title}" falhou ao ler discord_settings: ${errorReason}`,
                   supabase
                 );
+                await logSocialDispatch(
+                  "discord",
+                  "failed",
+                  `Falha ao ler discord_settings para Breaking News "${saved.title}": ${errorReason}`,
+                  { slug: saved.slug, title: saved.title },
+                  undefined,
+                  { action: "breaking_news_alert" }
+                );
+              } else {
+                const disabledReason =
+                  discordNewsConfig.reason || "Envio de Breaking News desabilitado em /admin/discord";
+                console.log(`        ℹ️ [DiscordBreakingNews] Notícia de alto impacto detectada (5/5), mas disparos para Discord estão DESABILITADOS em /admin/discord.`);
+                await recordDiscordNewsDispatchTelemetry(
+                  "skipped",
+                  `Breaking News "${saved.title}" ignorado: ${disabledReason}`,
+                  supabase
+                );
+                await logSocialDispatch(
+                  "discord",
+                  "skipped",
+                  `Breaking News "${saved.title}" ignorado: ${disabledReason}`,
+                  { disabled_by_admin: true, slug: saved.slug, title: saved.title },
+                  undefined,
+                  { action: "breaking_news_alert" }
+                );
               }
-            } else if (discordNewsConfig.hadError) {
-              const errorReason =
-                discordNewsConfig.reason || "Erro desconhecido ao consultar discord_settings";
-              console.warn(`        ⚠️ [DiscordBreakingNews] Falha ao verificar configuração no Supabase: ${errorReason}`);
+            } catch (discordErr: any) {
+              console.warn(`        ⚠️ [DiscordBreakingNews] Erro não-bloqueante ao despachar para Discord: ${discordErr?.message || discordErr}`);
               await recordDiscordNewsDispatchTelemetry(
                 "failed",
-                `Breaking News "${saved.title}" falhou ao ler discord_settings: ${errorReason}`,
+                `Exceção ao despachar Breaking News "${saved.title}": ${discordErr?.message || discordErr}`,
                 supabase
-              );
-              await logSocialDispatch(
-                "discord",
-                "failed",
-                `Falha ao ler discord_settings para Breaking News "${saved.title}": ${errorReason}`,
-                { slug: saved.slug, title: saved.title },
-                undefined,
-                { action: "breaking_news_alert" }
-              );
-            } else {
-              const disabledReason =
-                discordNewsConfig.reason || "Envio de Breaking News desabilitado em /admin/discord";
-              console.log(`        ℹ️ [DiscordBreakingNews] Notícia de alto impacto detectada (5/5), mas disparos para Discord estão DESABILITADOS em /admin/discord.`);
-              await recordDiscordNewsDispatchTelemetry(
-                "skipped",
-                `Breaking News "${saved.title}" ignorado: ${disabledReason}`,
-                supabase
-              );
-              await logSocialDispatch(
-                "discord",
-                "skipped",
-                `Breaking News "${saved.title}" ignorado: ${disabledReason}`,
-                { disabled_by_admin: true, slug: saved.slug, title: saved.title },
-                undefined,
-                { action: "breaking_news_alert" }
               );
             }
-          } catch (discordErr: any) {
-            console.warn(`        ⚠️ [DiscordBreakingNews] Erro não-bloqueante ao despachar para Discord: ${discordErr?.message || discordErr}`);
-            await recordDiscordNewsDispatchTelemetry(
-              "failed",
-              `Exceção ao despachar Breaking News "${saved.title}": ${discordErr?.message || discordErr}`,
-              supabase
-            );
           }
+        } else {
+          console.log(`     📝 [PUBLISH_MODE=draft] Matéria salva em rascunho para revisão humana em /admin/materias.`);
         }
 
         // --------------------------------------------------------------------
@@ -1817,7 +2016,7 @@ export async function runNewsSync() {
         totalErrors++;
       }
     }
-    if (timeLimitReached) {
+    if (timeLimitReached || dailyCapReached) {
       break;
     }
   }

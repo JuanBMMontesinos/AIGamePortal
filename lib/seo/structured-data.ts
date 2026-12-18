@@ -1,5 +1,9 @@
 import { Post } from "@/types/database";
 import { formatIsoWithTimezoneOffset, isValidImageUrl } from "@/lib/utils";
+import {
+  EDITORIAL_RESPONSIBLE_NAME,
+  EDITORIAL_RESPONSIBLE_ROLE,
+} from "@/lib/constants/contact";
 
 /**
  * Builds the JSON-LD `@graph` containing `NewsArticle` and `BreadcrumbList`
@@ -46,8 +50,9 @@ export function buildNewsArticleGraph(post: Post, siteUrl: string) {
       "@id": postUrl,
     },
     author: {
-      "@type": "Organization",
-      name: "Made By AI Games",
+      "@type": "Person",
+      name: EDITORIAL_RESPONSIBLE_NAME,
+      jobTitle: EDITORIAL_RESPONSIBLE_ROLE,
       url: `${cleanSiteUrl}/transparencia-editorial`,
     },
     publisher: {

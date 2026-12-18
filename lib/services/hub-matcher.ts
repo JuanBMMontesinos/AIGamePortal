@@ -3,8 +3,18 @@ import { SupabaseClient } from "@supabase/supabase-js";
 import { GameHub } from "@/types/database";
 import { logAITask, logAISuccess } from "./logger";
 import { GeminiPool } from "./gemini-pool";
-import { isValidImageUrl } from "@/lib/utils";
+import { isValidImageUrl, sanitizeMetadataText, sanitizePlatformTags } from "@/lib/utils";
 import { GEMINI_GENERATION_MODELS } from "../config/gemini-models";
+import {
+  sanitizePlainSynopsis,
+  validateHubSynopsis,
+} from "../utils/markdown-sanitizer";
+import { enrichGameMetadata } from "./game-enricher";
+import {
+  fetchGameArtworkUrl,
+  getFallbackCoverForCategory,
+  isThirdPartyPressImageHost,
+} from "./cover-resolver";
 
 export interface HubMatchResult {
   matched: boolean;
@@ -172,25 +182,25 @@ export async function suggestGameHubWithGemini(
   const models = [...GEMINI_GENERATION_MODELS];
 
   const prompt = `
-Você é o Arquiteto de Informação e Especialista em SEO de Games do Made By AI Games.
-Analise a matéria jornalística abaixo e os metadados preliminares para determinar se ela trata centralmente de um JOGO DE VIDEOGAME DE GRANDE REPERCUSSÃO ou FRANQUIA RELEVANTE que merece ter uma "Central de Jogo Permanente" (Hub) para atração de tráfego orgânico perene de cauda longa (Long-Tail SEO).
+Você é o Editor-Chefe de Games do portal Made By AI Games.
+Analise a matéria abaixo e os metadados preliminares para determinar se ela trata centralmente de um JOGO DE VIDEOGAME DE GRANDE REPERCUSSÃO ou FRANQUIA RELEVANTE que merece uma "Central de Jogo" própria.
 
 Critérios para criar Hub (shouldCreateHub: true):
 - É um jogo específico anunciado, em desenvolvimento ou lançado de relevância (ex: GTA VI, Monster Hunter Wilds, Elden Ring, Ghost of Yōtei, The Witcher 4, Doom The Dark Ages).
-- Não crie Hub para notícias genéricas de hardware puro sem jogo central (ex: apenas uma placa RTX ou cabo), nem para notícias corporativas gerais da indústria sem foco em um jogo específico.
+- Não crie Hub para notícias genéricas de hardware puro sem jogo central (ex: apenas uma placa RTX ou cabo), promoções de loja (Holiday Sale, Winter Sale, Black Friday), nem notícias corporativas gerais da indústria sem foco em um jogo específico.
 
-Se for elegível, forneça a ficha técnica completa do jogo com precisão:
+Se for elegível, forneça a ficha técnica do jogo com precisão:
 - name: Nome oficial completo (ex: "Grand Theft Auto VI")
 - slug: Slug em kebab-case limpa (ex: "gta-6")
-- aliases: 4 a 6 termos de busca e grafias alternativas em minúsculas (ex: ["gta vi", "gta 6", "grand theft auto 6", "vice city 2"])
-- developer: Estúdio desenvolvedor (ex: "Rockstar Studios")
-- publisher: Empresa publicadora (ex: "Rockstar Games")
-- release_date: Data oficial de lançamento (ex: "2025-11-20" ou ano estimado "2025")
+- aliases: 4 a 6 termos de busca e grafias alternativas em minúsculas (ex: ["gta vi", "gta 6", "grand theft auto 6"])
+- developer: Estúdio desenvolvedor oficial (se não souber com certeza, retorne string vazia "")
+- publisher: Empresa publicadora oficial (se não souber com certeza, retorne string vazia "")
+- release_date: Data oficial de lançamento (ex: "2026-11-19" ou ano estimado "2026", ou "" se indefinida)
 - platforms: Array com plataformas confirmadas (ex: ["PlayStation 5", "Xbox Series X|S", "PC"])
-- metacritic_score: Nota Metacritic aproximada (número inteiro de 0 a 100) se o jogo já foi avaliado pela crítica, ou null se for inédito/não lançado.
-- synopsis: Sinopse editorial rica e envolvente de 2 a 3 parágrafos em português do Brasil, apresentando o universo, premissa da história e mecânicas centrais do jogo.
-- cover_image_url: URL de imagem vertical de capa representativa ou vazio.
-- banner_image_url: URL de imagem horizontal panorâmica (1920x1080) representativa ou vazio.
+- metacritic_score: Nota Metacritic (inteiro 0 a 100) se já avaliado pela crítica, ou null se inédito/não lançado.
+- synopsis: EXATAMENTE 2 parágrafos curtos e objetivos em português do Brasil (entre 250 e 750 caracteres no total), em TEXTO PURO sem Markdown (PROIBIDO usar **, ##, listas com * ou -, blocos de código ou \\n literal escapado), apresentando apenas o universo e mecânicas confirmadas do jogo.
+- cover_image_url: string vazia "".
+- banner_image_url: string vazia "".
 
 ---
 TÍTULO: ${title}
@@ -205,6 +215,7 @@ ${content.slice(0, 2000)}
         return await client.models.generateContent({
           model,
           config: {
+            maxOutputTokens: 2048,
             responseMimeType: "application/json",
             responseSchema: {
               type: Type.OBJECT,
@@ -251,6 +262,20 @@ ${content.slice(0, 2000)}
 
       const sanitized = text.replace(/^```json\s*/i, "").replace(/\s*```$/i, "").trim();
       const parsed = JSON.parse(sanitized) as SuggestedHubOutput;
+
+      if (parsed.shouldCreateHub && parsed.synopsis) {
+        const cleanSyn = sanitizePlainSynopsis(parsed.synopsis, 900);
+        const synCheck = validateHubSynopsis(cleanSyn);
+        if (!synCheck.valid) {
+          console.warn(
+            `[HubMatcher] Sinopse rejeitada na validação (${model}: ${synCheck.reasons.join(", ")}).`
+          );
+          parsed.synopsis = "";
+        } else {
+          parsed.synopsis = cleanSyn;
+        }
+      }
+
       return parsed;
     } catch (err: any) {
       console.warn(`[HubMatcher] Falha ao consultar sugestão no Gemini (${model}):`, err?.message || err);
@@ -343,18 +368,13 @@ export async function matchOrSuggestGameHub(params: {
 
         // Se autoCreate estiver ativo e tivermos conexão com o Supabase, persistir
         if (autoCreate && supabase && cleanSlug) {
-          const newHubData = {
-            name: suggestion.name.trim(),
-            slug: cleanSlug,
-            aliases: Array.isArray(suggestion.aliases) && suggestion.aliases.length > 0
-              ? suggestion.aliases.map((a) => a.toLowerCase().trim())
-              : [suggestion.name.toLowerCase().trim(), cleanSlug.replace(/-/g, " ")],
-            developer: suggestion.developer?.trim() || "Estúdio Não Confirmado",
-            publisher: suggestion.publisher?.trim() || "Editora Não Confirmada",
-            release_date: suggestion.release_date?.trim() || "A Definir",
-            platforms: Array.isArray(suggestion.platforms) && suggestion.platforms.length > 0
-              ? suggestion.platforms
-              : ["Multiplataforma"],
+          const baseName = suggestion.name.trim();
+          const enriched = await enrichGameMetadata(baseName, {
+            game_name: baseName,
+            developer: sanitizeMetadataText(suggestion.developer) || null,
+            publisher: sanitizeMetadataText(suggestion.publisher) || null,
+            release_date: sanitizeMetadataText(suggestion.release_date) || null,
+            platforms: sanitizePlatformTags(suggestion.platforms),
             metacritic_score:
               typeof suggestion.metacritic_score === "number" &&
               Number.isFinite(suggestion.metacritic_score) &&
@@ -362,19 +382,50 @@ export async function matchOrSuggestGameHub(params: {
               suggestion.metacritic_score <= 100
                 ? Math.round(suggestion.metacritic_score)
                 : null,
-            cover_image_url:
-              [defaultCoverUrl, suggestion.cover_image_url]
-                .map((u) => u?.trim())
-                .find((u): u is string => Boolean(u && isValidImageUrl(u))) ||
-              "https://images.unsplash.com/photo-1550745165-9bc0b252726f?q=80&w=800&auto=format&fit=crop",
-            banner_image_url:
-              [defaultCoverUrl, suggestion.banner_image_url]
-                .map((u) => u?.trim())
-                .find((u): u is string => Boolean(u && isValidImageUrl(u))) ||
-              "https://images.unsplash.com/photo-1511512578047-dfb367046420?q=80&w=1920&auto=format&fit=crop",
-            synopsis:
-              suggestion.synopsis?.trim() ||
-              `Central de notícias, atualizações oficiais e cobertura completa de ${suggestion.name} no Made By AI Games.`,
+          });
+
+          // Prioriza imagem oficial / RAWG / Steam e bloqueia hotlinking de imprensa terceira
+          const safeDefaultCover =
+            defaultCoverUrl &&
+            isValidImageUrl(defaultCoverUrl) &&
+            !isThirdPartyPressImageHost(defaultCoverUrl)
+              ? defaultCoverUrl.trim()
+              : null;
+
+          const officialArtwork =
+            safeDefaultCover ||
+            (await fetchGameArtworkUrl(baseName, { minWidth: 600 })) ||
+            null;
+
+          const safeCover =
+            officialArtwork || getFallbackCoverForCategory("geral", baseName);
+          const safeBanner =
+            officialArtwork ||
+            "https://images.unsplash.com/photo-1511512578047-dfb367046420?q=80&w=1920&auto=format&fit=crop";
+
+          const cleanSynopsis = sanitizePlainSynopsis(suggestion.synopsis, 900);
+          const synopsisValid = validateHubSynopsis(cleanSynopsis).valid;
+          const finalSynopsis = synopsisValid
+            ? cleanSynopsis
+            : `Central de cobertura de ${baseName} no Made By AI Games, reunindo notícias oficiais, atualizações, ficha técnica e acompanhamento de lançamento.`;
+
+          const newHubData = {
+            name: baseName,
+            slug: cleanSlug,
+            aliases: Array.isArray(suggestion.aliases) && suggestion.aliases.length > 0
+              ? suggestion.aliases.map((a) => a.toLowerCase().trim())
+              : [baseName.toLowerCase(), cleanSlug.replace(/-/g, " ")],
+            developer: sanitizeMetadataText(enriched.developer) || "Estúdio Não Confirmado",
+            publisher: sanitizeMetadataText(enriched.publisher) || "Editora Não Confirmada",
+            release_date: sanitizeMetadataText(enriched.release_date) || "A Definir",
+            platforms:
+              enriched.platforms && enriched.platforms.length > 0
+                ? enriched.platforms
+                : ["Multiplataforma"],
+            metacritic_score: enriched.metacritic_score ?? null,
+            cover_image_url: safeCover,
+            banner_image_url: safeBanner,
+            synopsis: finalSynopsis,
           };
 
           const { data: insertedHub, error: insertError } = await supabase
