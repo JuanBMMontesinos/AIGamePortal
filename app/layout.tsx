@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Script from "next/script";
 import { Inter, Outfit, Orbitron } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -31,6 +30,16 @@ const orbitron = Orbitron({
 
 const siteUrl = getSiteUrl();
 
+const DEFAULT_ADSENSE_CLIENT_ID = "ca-pub-5055819087281911";
+const rawAdsenseClientId = process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID?.trim();
+const ADSENSE_CLIENT_ID = rawAdsenseClientId
+  ? rawAdsenseClientId.startsWith("ca-pub-")
+    ? rawAdsenseClientId
+    : rawAdsenseClientId.startsWith("pub-")
+    ? `ca-${rawAdsenseClientId}`
+    : `ca-pub-${rawAdsenseClientId}`
+  : DEFAULT_ADSENSE_CLIENT_ID;
+
 export const metadata: Metadata = {
   title: {
     default: "Made By AI Games • Notícias de Games, Lançamentos e Ofertas no Brasil",
@@ -58,6 +67,9 @@ export const metadata: Metadata = {
     types: {
       "application/rss+xml": `${siteUrl}/feed.xml`,
     },
+  },
+  other: {
+    "google-adsense-account": ADSENSE_CLIENT_ID,
   },
   robots: {
     index: true,
@@ -109,28 +121,18 @@ export default async function RootLayout({
     getCategories(),
     getPublicDiscordInviteUrl(),
   ]);
-  const rawClientId = process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID?.trim();
-  const adsenseClientId = rawClientId
-    ? rawClientId.startsWith("ca-pub-")
-      ? rawClientId
-      : rawClientId.startsWith("pub-")
-      ? `ca-${rawClientId}`
-      : `ca-pub-${rawClientId}`
-    : undefined;
-
   return (
     <html lang="pt-BR" suppressHydrationWarning>
+      <head>
+        <script
+          async
+          src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT_ID}`}
+          crossOrigin="anonymous"
+        />
+      </head>
       <body
         className={`${inter.variable} ${outfit.variable} ${orbitron.variable} font-sans min-h-screen flex flex-col bg-zinc-50 dark:bg-gamer-950 text-zinc-900 dark:text-zinc-100 antialiased selection:bg-brand-purple selection:text-white transition-colors duration-200`}
       >
-        {adsenseClientId && (
-          <Script
-            id="google-adsense"
-            src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${adsenseClientId}`}
-            strategy="afterInteractive"
-            crossOrigin="anonymous"
-          />
-        )}
         <ThemeProvider
           attribute="class"
           defaultTheme="dark"

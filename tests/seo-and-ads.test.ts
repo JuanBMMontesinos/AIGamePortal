@@ -76,4 +76,13 @@ describe("SEO, ads.txt, editorial copy & pagination regressions", () => {
     expect(html).toContain('href="/pagina/3"');
     expect(html).not.toContain("?page=");
   });
+
+  it("exposes google-adsense-account meta and head verification script in app/layout.tsx", async () => {
+    const layoutPath = path.join(ROOT, "app", "layout.tsx");
+    const layoutSrc = fs.readFileSync(layoutPath, "utf-8");
+    expect(layoutSrc).toContain('"google-adsense-account": ADSENSE_CLIENT_ID');
+    expect(layoutSrc).toContain("<head>");
+    expect(layoutSrc).toContain("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT_ID}");
+    expect(layoutSrc).toContain("ca-pub-5055819087281911");
+  });
 });
