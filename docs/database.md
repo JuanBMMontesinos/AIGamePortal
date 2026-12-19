@@ -420,6 +420,47 @@ Tabela centralizada de telemetria, erros e auditoria dos motores de inteligênci
 
 ---
 
+### 2.10 Tabela `public.podcast_settings` (Boletim Diário em Podcast)
+
+Parâmetros globais, chave mestre, vozes multi-speaker (`gemini-3.8-flash-tts`), metadados do feed `/podcast.xml` e telemetria do pipeline diário às 19:00 BRT.
+
+| Coluna | Tipo | Modificadores | Descrição |
+| :--- | :--- | :--- | :--- |
+| `id` | `TEXT` | `PRIMARY KEY DEFAULT 'default'` | Registro único singleton de configuração |
+| `is_enabled` | `BOOLEAN` | `NOT NULL DEFAULT false` | Chave mestre que habilita ou pausa o cron diário do podcast |
+| `disabled_reason` | `TEXT` | `NULL` | Motivo exibido nos logs quando `is_enabled = false` |
+| `publish_mode` | `TEXT` | `NOT NULL DEFAULT 'published' CHECK ('published', 'draft')` | Publicação direta no RSS/Spotify ou retenção em rascunho |
+| `auto_post_socials` | `BOOLEAN` | `NOT NULL DEFAULT true` | Ativa divulgação cruzada em Telegram, Discord, Facebook e X |
+| `show_title` / `show_description` / `show_author` | `TEXT` | `NOT NULL` | Metadados editoriais emitidos no `<channel>` de `/podcast.xml` e `/podcast` |
+| `owner_name` / `owner_email` | `TEXT` | `NOT NULL` | Proprietário emitido em `<itunes:owner>` para validação no Spotify for Creators |
+| `cover_image_url` / `spotify_show_url` | `TEXT` | `NULL` | Capa quadrada `3000×3000` (fallback `/podcast-cover.jpg`) e URL pública do show no Spotify |
+| `host_a_name` / `host_a_voice` / `host_b_name` / `host_b_voice` | `TEXT` | `NOT NULL` | Nomes e vozes Gemini TTS dos dois apresentadores (padrão: `Lucas`/`Puck`, `Maya`/`Kore`) |
+| `min_articles` / `max_articles` / `target_duration_minutes` | `INTEGER` | `NOT NULL` | Limites da curadoria de 24h (padrão: 2 a 6 matérias, 7 min) |
+| `last_generated_at` / `last_generation_status` / `last_generation_log` | `TIMESTAMPTZ` / `TEXT` | `NULL` / `'idle'` | Telemetria da última execução do pipeline (`idle`, `success`, `failed`, `skipped`) |
+
+---
+
+### 2.11 Tabela `public.podcast_episodes` (Boletim Diário em Podcast)
+
+Acervo de episódios gerados e vinculados ao Cloudflare R2 e ao feed `/podcast.xml`.
+
+| Coluna | Tipo | Modificadores | Descrição |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | `PRIMARY KEY DEFAULT gen_random_uuid()` | Identificador único usado em `<guid isPermaLink="false">` |
+| `episode_number` | `INTEGER` | `NOT NULL UNIQUE` | Número sequencial do episódio (`<itunes:episode>`) |
+| `edition_date` | `DATE` | `NOT NULL UNIQUE` | Data da edição no fuso BRT (garante idempotência diária) |
+| `title` / `slug` | `TEXT` | `NOT NULL` (`slug UNIQUE`) | Título editorial e rota canônica `/podcast/[slug]` |
+| `summary` / `show_notes_markdown` | `TEXT` | `NOT NULL` | Resumo curto (SEO/RSS) e notas formatadas com links às matérias |
+| `script_json` | `JSONB` | `NOT NULL DEFAULT '[]'` | Blocos e turnos multi-speaker gerados para auditoria |
+| `source_post_ids` | `UUID[]` | `NOT NULL DEFAULT '{}'` | IDs das matérias de `public.posts` comentadas no episódio |
+| `audio_url` / `audio_object_key` | `TEXT` | `NOT NULL` | URL pública HTTPS no Cloudflare R2 e chave imutável do objeto MP3 |
+| `audio_size_bytes` / `duration_seconds` | `BIGINT` / `INTEGER` | `NOT NULL CHECK (> 0)` | Tamanho exato (via `HEAD` no R2) e duração exata (via `ffprobe`) |
+| `cover_image_url` / `spotify_episode_url` | `TEXT` | `NULL` | Capa do episódio e link direto opcional no Spotify (`open.spotify.com/episode/...`) |
+| `status` | `TEXT` | `NOT NULL DEFAULT 'published' CHECK ('draft', 'published', 'archived')` | Controle de visibilidade pública no site e no `/podcast.xml` |
+| `published_at` / `tts_model` / `script_model` / `plays_count` | diversos | — | Carimbo de publicação, modelos Gemini utilizados e contador |
+
+---
+
 ## 3. Estratégia de Indexação e Performance
 
 | Nome do Índice | Tipo | Tabela / Colunas | Justificativa |
@@ -448,6 +489,8 @@ Tabela centralizada de telemetria, erros e auditoria dos motores de inteligênci
 | `idx_ai_logs_service_status` | B-Tree Composto | `ai_system_logs(service, level, status)` | Filtro rápido por módulo emissor, severidade e status |
 | `idx_ai_logs_incomplete_tasks` | B-Tree Parcial | `ai_system_logs(created_at DESC) WHERE task_completed = false` | Índice crucial para localização instantânea de tarefas pendentes |
 | `idx_ai_logs_failure_reason` | B-Tree Parcial | `ai_system_logs(failure_reason_code) WHERE failure_reason_code IS NOT NULL` | Agrupamento analítico e computação dos Top Erros nos KPIs |
+| `idx_podcast_episodes_published` | B-Tree Composto | `podcast_episodes(status, published_at DESC)` | Listagem rápida de episódios publicados em `/podcast` e `/podcast.xml` |
+| `idx_podcast_episodes_episode_number` | B-Tree | `podcast_episodes(episode_number DESC)` | Cálculo eficiente do próximo número sequencial de episódio |
 
 ### Por que HNSW em vez de IVFFlat?
 1. **Sem necessidade de retreino:** O IVFFlat necessita que a tabela já contenha centenas de registros para construir listas de Voronoi eficazes e perde precisão conforme novos dados entram sem `REINDEX`.
@@ -638,6 +681,10 @@ Todas as tabelas possuem `ENABLE ROW LEVEL SECURITY`.
    - Defaults da tabela: `is_active = false` e `status = 'pending'`.
 10. **`public.social_settings`** (Fase 2 + Hardening `20260922000001` + `20261215000002`):
    - `SELECT` e `ALL`: Restritos exclusivamente a `service_role` (protege telemetria de envios, motivos de pausa e política editorial contra leitura ou alteração pela `anon_key` pública; aplica *fail-closed* em `getSocialSettingsAdmin()` caso `SUPABASE_SERVICE_ROLE_KEY` esteja ausente).
+11. **`public.podcast_settings`** (`20261219000001`):
+   - `REVOKE ALL` de `anon` e `authenticated`; acesso exclusivo via `service_role` com fallback *fail-closed* em `getPodcastSettingsAdmin()`.
+12. **`public.podcast_episodes`** (`20261219000001`):
+   - `SELECT`: Liberado para `anon` e `authenticated` **estritamente onde `status = 'published'`**. Escrita (`INSERT`, `UPDATE`, `DELETE`) revogada de clientes públicos e restrita a `service_role`.
 
 ---
 
@@ -667,3 +714,6 @@ Todas as tabelas possuem `ENABLE ROW LEVEL SECURITY`.
 | `20261213000004_metrics_aggregation_rpcs.sql` | Cria RPCs SQL `get_posts_metrics_summary()` e `get_affiliate_clicks_summary()` (`SECURITY DEFINER`, restritas a `service_role`) para agregação B2B sem truncamento em memória. |
 | `20261215000001_discord_invite_url.sql` | Adiciona a coluna `invite_url` (com constraint `CHECK` para URLs oficiais do Discord) em `discord_settings` e cria a RPC pública `SECURITY DEFINER` `get_discord_public_invite()`. |
 | `20261215000002_twitter_controls_and_autopause.sql` | Adiciona colunas de filtro de prioridade (`twitter_priority_mode`, `twitter_min_reliability`, `twitter_allow_rumors`, `twitter_allowed_categories`), teto diário (`twitter_daily_limit`, `twitter_daily_count`, `twitter_daily_count_date`), auto-pausa (`twitter_auto_pause_enabled`) e opção de URL (`twitter_include_url`) em `social_settings`. |
+| `20261216000001_social_facebook_and_reddit.sql` | Adiciona colunas de controle e telemetria para Facebook Page e Reddit (pausado por padrão) em `social_settings`. |
+| `20261218000001_update_ign_games_feed.sql` | Atualiza a URL oficial do feed IGN Games na tabela `sources`. |
+| `20261219000001_podcast_system.sql` | Cria as tabelas `podcast_settings` (restrita a `service_role`) e `podcast_episodes` (leitura pública apenas de `published`, `UNIQUE (edition_date)`), índices e políticas RLS para o Boletim Diário em Podcast. |

@@ -406,6 +406,8 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
   * **YouTube** (`@madebyaigames` / `https://www.youtube.com/@madebyaigames`): Trailers, resumos e gameplays em vídeo.
   * **Telegram** (`@MadeByAiGames` / `https://t.me/MadeByAiGames`): Alertas instantâneos no smartphone.
   * **Instagram** (`@madebyaigames` / `https://www.instagram.com/madebyaigames/`): Reels, bastidores e infográficos.
+  * **Facebook** (`@madebyaigames` / `https://www.facebook.com/madebyaigames/`): Notícias e discussões na Página oficial.
+  * **Spotify Podcast** (`Boletim Diário` / `NEXT_PUBLIC_SPOTIFY_PODCAST_URL` com fallback seguro para `/podcast` via `resolveSpotifyPodcastUrl()`): Resumo diário em áudio; quando em fallback interno (`/podcast`), renderiza `<Link>` sem `target="_blank"`.
 - **Variantes de UI**:
   * `header`: Ícones ultra-compactos (`14x14px` / `w-3.5 h-3.5`) sem bordas, alinhados perfeitamente no micro-ticker superior ao lado do link de transparência E-E-A-T.
   * `footer`: Botões com cantos arredondados (`p-2 rounded-xl bg-zinc-200/60 dark:bg-gamer-900 border`) na Coluna 1 da Marca.
@@ -417,6 +419,16 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
   * 100% dos links externos utilizam `target="_blank"` e `rel="noopener noreferrer"`.
   * O destino do Telegram (`url`, `handle`, `name`, `badge`) é normalizado e protegido contra placeholders legados via `resolveTelegramPublicLink()` em [lib/constants/socials.ts](file:///d:/IAProjects/AIGamePortal/lib/constants/socials.ts).
   * Atributos de acessibilidade completos: `aria-label` e `title` descritivos em todos os elementos clicáveis.
-  * SVGs vetoriais puros para fidelidade máxima às marcas oficiais (novo logotipo do X, Discord Clyde, Telegram, YouTube e Instagram).
+  * SVGs vetoriais puros para fidelidade máxima às marcas oficiais (novo logotipo do X, Discord Clyde, Telegram, YouTube, Instagram, Facebook e Spotify).
+
+---
+
+### `<PodcastAudioPlayer />`
+- **Arquivo**: [components/podcast-player.tsx](file:///h:/IAProjects/AIGamePortal/components/podcast-player.tsx)
+- **Tipo**: Client Component (`"use client"`)
+- **Variantes**:
+  * `full`: Player completo utilizado em `/podcast` e `/podcast/[slug]` com `preload="metadata"`, botão Play/Pause, barra de progresso interativa (`input[type="range"]`), avanço/retrocesso de ±15s, seletor de velocidade (`1x`, `1.25x`, `1.5x`, `2x`), botão **"Ouvir no Spotify"** (quando houver URL válida `open.spotify.com`) e link para `/podcast.xml`.
+  * `compact`: Card compacto exibido automaticamente na `Sidebar` ([components/sidebar.tsx](file:///h:/IAProjects/AIGamePortal/components/sidebar.tsx)) com `preload="none"` sempre que houver ao menos um episódio publicado.
+- **Segurança & Performance**: Reproduz MP3 direto do Cloudflare R2 (sem `iframe` externo nem scripts de terceiros), respeitando `media-src` na CSP de [next.config.ts](file:///h:/IAProjects/AIGamePortal/next.config.ts) e preservando Core Web Vitals.
 
 

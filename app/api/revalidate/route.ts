@@ -7,6 +7,7 @@ interface RevalidateBodyPayload {
   slug?: string;
   categorySlug?: string;
   hubSlug?: string;
+  podcastSlug?: string;
   path?: string;
   tag?: string;
   // Campos nativos de Supabase Database Webhooks
@@ -142,6 +143,11 @@ async function handleRevalidation(request: NextRequest) {
     body.hubSlug?.trim() ||
     (isGameHubWebhook ? body.record?.slug?.trim() : undefined) ||
     "";
+  const resolvedPodcastSlug =
+    searchParams.get("podcastSlug")?.trim() ||
+    body.podcastSlug?.trim() ||
+    (body.table === "podcast_episodes" ? body.record?.slug?.trim() : undefined) ||
+    "";
   const resolvedPath = searchParams.get("path")?.trim() || body.path?.trim() || "";
   const resolvedTag = searchParams.get("tag")?.trim() || body.tag?.trim() || "";
   const hasHubReference = Boolean(body.record?.game_hub_id || body.old_record?.game_hub_id);
@@ -185,12 +191,30 @@ async function handleRevalidation(request: NextRequest) {
       addRevalidatedPath(revalidatedPaths, "/sitemap.xml");
     }
 
+    if (resolvedPodcastSlug || body.table === "podcast_episodes") {
+      if (resolvedPodcastSlug) {
+        addRevalidatedPath(revalidatedPaths, `/podcast/${resolvedPodcastSlug}`);
+      }
+      addRevalidatedPath(revalidatedPaths, "/podcast");
+      addRevalidatedPath(revalidatedPaths, "/podcast.xml");
+      addRevalidatedPath(revalidatedPaths, "/sitemap.xml");
+      addRevalidatedPath(revalidatedPaths, "/");
+    }
+
     if (resolvedPath) {
       addRevalidatedPath(revalidatedPaths, resolvedPath);
     }
 
     // Se nenhum parâmetro específico foi passado além do segredo, revalida a Home e os feeds
-    if (!resolvedSlug && !oldSlug && !resolvedHubSlug && !resolvedPath && !resolvedTag) {
+    if (
+      !resolvedSlug &&
+      !oldSlug &&
+      !resolvedHubSlug &&
+      !resolvedPodcastSlug &&
+      body.table !== "podcast_episodes" &&
+      !resolvedPath &&
+      !resolvedTag
+    ) {
       addRevalidatedPath(revalidatedPaths, "/");
       addRevalidatedPath(revalidatedPaths, "/sitemap.xml");
       addRevalidatedPath(revalidatedPaths, "/news-sitemap.xml");

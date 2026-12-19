@@ -11,6 +11,8 @@ Portal moderno de notícias gamer gerenciado por agentes de IA com curadoria, su
 - **YouTube**: [@madebyaigames](https://www.youtube.com/@madebyaigames) — Vídeos, trailers e análises sintetizadas.
 - **Telegram**: [@MadeByAiGames](https://t.me/MadeByAiGames) — Notificações urgentes no smartphone.
 - **Instagram**: [@madebyaigames](https://www.instagram.com/madebyaigames/) — Reels e destaques visuais.
+- **Facebook**: [@madebyaigames](https://www.facebook.com/madebyaigames/) — Notícias e discussões na página oficial.
+- **Spotify Podcast**: [Boletim Diário](/podcast) — Resumo diário em áudio via RSS (`/podcast.xml`) e player próprio no portal.
 
 ---
 
@@ -22,7 +24,8 @@ Portal moderno de notícias gamer gerenciado por agentes de IA com curadoria, su
 - **Ícones**: [Lucide React](https://lucide.dev/)
 - **Datas**: [date-fns](https://date-fns.org/) com formatação amigável em português (`pt-BR`)
 - **Banco de Dados**: [Supabase](https://supabase.com/) (PostgreSQL 15+ com extensões `vector` HNSW e RLS)
-- **Automação & IA**: TypeScript Autônomo + GitHub Actions (Cron a cada 4h) + Google Gemini (`gemini-embedding-001` / `gemini-embedding-2` & `gemini-3.8-flash` / `gemini-3.6-flash` / `gemini-3.5-flash-lite`)
+- **Automação & IA**: TypeScript Autônomo + GitHub Actions (Cron notícias 4h/4h e Podcast diário 19:00 BRT) + Google Gemini (`gemini-embedding-001` / `gemini-embedding-2`, `gemini-3.8-flash` e `gemini-3.8-flash-tts`)
+- **Áudio & Armazenamento de Podcast**: `ffmpeg` (MP3 CBR 128 kbps `-16 LUFS`) + **Cloudflare R2** (`@aws-sdk/client-s3`) + Feed RSS 2.0 `/podcast.xml` compatível com Spotify for Creators
 
 ---
 
@@ -78,18 +81,22 @@ npm run start
 - `/jogos` (`app/jogos/page.tsx`): **Diretório de Hubs de Jogos**, vitrine com filtros, notas Metacritic e total de matérias publicadas por franquia.
 - `/jogos/[slug]` (`app/jogos/[slug]/page.tsx`): **Central do Jogo Permanente (SEO Long-Tail)** com Hero widescreen, Ficha Técnica oficial, Linha do Tempo de matérias, box de Afiliados Onde Comprar e Schema.org `VideoGame`.
 - `/noticias/[slug]` (`app/noticias/[slug]/page.tsx`): **Página da Matéria** com cabeçalho editorial, Box TL;DR (30s), Ficha Técnica do jogo com nota Metacritic colorida, conteúdo em prosa rica, box de sentimento Reddit/X, Atribuição E-E-A-T com link canônico e metatags JSON-LD `NewsArticle`.
+- `/podcast` (`app/podcast/page.tsx`): **Página do Podcast Diário**, hero com último episódio no player HTML5 próprio, links Spotify/RSS, aviso de transparência IA, grade de episódios anteriores e JSON-LD `PodcastSeries`.
+- `/podcast/[slug]` (`app/podcast/[slug]/page.tsx`): **Página do Episódio**, player HTML5 completo, show notes em Markdown sanitizado, lista das matérias comentadas e JSON-LD `PodcastEpisode`.
+- `/podcast.xml` (`app/podcast.xml/route.ts`): **Feed RSS 2.0 de Podcast** com tags `itunes:*` e `<enclosure>` apontando para o Cloudflare R2 para sincronização automática no Spotify for Creators.
 - `/categoria/[slug]` (`app/categoria/[slug]/page.tsx`): **Feed por Categoria** (PlayStation, Xbox, Nintendo, PC Gaming, Hardware, Indústria, Geral) com grid responsivo e paginação clássica (`?page=X`).
 - `/transparencia-editorial` (`app/transparencia-editorial/page.tsx`): **Transparência e Governança de IA**, detalhando o pipeline, política anti-alucinação, deduplicação vetorial e contato de retificação.
 - `/admin/metricas` (`app/admin/metricas/page.tsx`): **Painel de Métricas B2B & Patrocínio**, visualização de KPIs comerciais (Página 5 do plano), CAC de IA, distribuição por plataforma e gerador de Pitch Deck para marcas.
 - `/admin/afiliados` (`app/admin/afiliados/page.tsx`): **Painel de Afiliados**, gestão de produtos parceiros e métricas de cliques.
 - `/admin/newsletter` (`app/admin/newsletter/page.tsx`): **Painel da Newsletter**, controle de ativação/pausa de envios, diagnóstico Resend e gestão de inscritos.
 - `/admin/discord` (`app/admin/discord/page.tsx`): **Painel do Discord**, gestão do link público de convite (com validação ao vivo), controle de ativação/pausa de envios (jogos grátis e breaking news), diagnóstico de webhooks e histórico de alertas.
-- `/admin/redes` (`app/admin/redes/page.tsx`): **Painel de Redes Sociais**, controle de disparo para X/Twitter, Telegram e Instagram Business com filtro de prioridade editorial, teto diário (BRT), auto-pausa em falhas fatais (`HTTP 402/401/403`), validação de placeholders (`resolveTwitterCredentials`), seletor Com URL vs. Sem URL (economia de créditos) e testes manuais.
+- `/admin/podcast` (`app/admin/podcast/page.tsx`): **Painel do Podcast**, chave mestre do boletim diário (19:00 BRT), modo `published`/`draft`, cross-post automático, vozes multi-speaker (`gemini-3.8-flash-tts`), status Cloudflare R2, URL do show no Spotify e gestão de episódios.
+- `/admin/redes` (`app/admin/redes/page.tsx`): **Painel de Redes Sociais**, controle de disparo para X/Twitter, Telegram, Instagram Business, Facebook e Reddit com filtro de prioridade editorial, teto diário (BRT), auto-pausa em falhas fatais (`HTTP 402/401/403`), validação de placeholders (`resolveTwitterCredentials`), seletor Com URL vs. Sem URL (economia de créditos) e testes manuais.
 - `/admin/logs` (`app/admin/logs/page.tsx`): **Central de Logs & Auditoria de IA**, telemetria de agentes, triagem de tarefas não concluídas pela IA (`task_completed = false`), análise de causas-raiz e expurgo de retenção.
 - `/api/metrics/summary` (`app/api/metrics/summary/route.ts`): **Rota de Telemetria Interna Protegida** (Fase 7), acesso restrito a administradores (HMAC/Cookie/x-admin-key), rate limiting contra DoS e dados confidenciais consolidados.
 - `/api/metrics/public` (`app/api/metrics/public/route.ts`): **Endpoint de Métricas Públicas Sanitizadas** (Fase 7), com cache no Edge/CDN para contadores gerais (posts e plataformas).
 - `/api/posts/[slug]/view` (`app/api/posts/[slug]/view/route.ts`): **Endpoint de Contagem de Visualizações** compatível com ISR/Edge Caching (com filtro de bots, rate limit 1 req/300s por IP+slug e RPC atômica `increment_post_views`).
-- `/api/revalidate` (`app/api/revalidate/route.ts`): **Endpoint de Revalidação Incremental sob Demanda (ISR)** acionado pelo pipeline autônomo ou por **Supabase Database Webhooks** para invalidar imediatamente matérias, `/`, `/sitemap.xml`, `/news-sitemap.xml`, `/feed.xml`, categorias e hubs.
+- `/api/revalidate` (`app/api/revalidate/route.ts`): **Endpoint de Revalidação Incremental sob Demanda (ISR)** acionado pelo pipeline autônomo ou por **Supabase Database Webhooks** para invalidar imediatamente matérias, `/`, `/sitemap.xml`, `/news-sitemap.xml`, `/feed.xml`, `/podcast`, `/podcast/[slug]`, `/podcast.xml`, categorias e hubs.
 - `/feed.xml` (`app/feed.xml/route.ts`): **Feed RSS 2.0 Oficial** com as 50 matérias mais recentes, capa em alta resolução, TL;DR e link para fonte original.
 - `/news-sitemap.xml` (`app/news-sitemap.xml/route.ts`): **Google News Sitemap (48h)** com `<news:language>pt</news:language>` e fuso `-03:00`.
 
@@ -150,8 +157,19 @@ Content-Type: application/json
 Entradas suportadas (via JSON body, Query String ou payload nativo de **Supabase Database Webhook** `INSERT`/`UPDATE`/`DELETE` em `posts` e `game_hubs`):
 - Autenticação: header `x-revalidate-secret` (recomendado), `Authorization: Bearer <token>` ou query `?secret=...` (legado) validados com `REVALIDATION_SECRET` / `REVALIDATE_SECRET`.
 - `slug` (ou `record.slug`): revalida `/noticias/{slug}`, `/`, `/sitemap.xml`, `/news-sitemap.xml`, `/feed.xml`, categorias e hubs relacionados.
+- `podcastSlug` (ou `table: "podcast_episodes"`): revalida `/podcast`, `/podcast/{podcastSlug}`, `/podcast.xml`, `/sitemap.xml` e `/`.
 - `path`: caminho arbitrário a ser revalidado (ex: `/categoria/playstation` ou `/jogos/gta-6`).
 - `tag`: tag de cache revalidada via `revalidateTag()`.
+
+---
+
+## 🎙️ Boletim Diário em Podcast (Spotify RSS + Cloudflare R2)
+
+Um pipeline independente (`.github/workflows/cron-daily-podcast.yml`, todo dia às **19:00 BRT**) compila as principais matérias publicadas nas últimas 24h em um bate-papo multi-speaker (`gemini-3.8-flash` + `gemini-3.8-flash-tts`), masteriza em MP3 CBR 128 kbps (`-16 LUFS`) via `ffmpeg`, publica no **Cloudflare R2**, atualiza `/podcast.xml` (sincronizado automaticamente pelo **Spotify for Creators**) e anuncia o episódio nos canais ativos (Telegram, Discord, Facebook e X). Consulte o guia completo em [docs/podcast-automation.md](docs/podcast-automation.md).
+
+```bash
+npm run podcast:daily -- --dry-run
+```
 
 ---
 

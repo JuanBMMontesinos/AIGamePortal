@@ -16,6 +16,7 @@ O **Made By AI Games** mantém presença ativa nas seguintes plataformas oficiai
 | **Telegram** | `@MadeByAiGames` | [t.me/MadeByAiGames](https://t.me/MadeByAiGames) | Alertas instantâneos de notícias urgentes no celular. |
 | **Instagram** | `@madebyaigames` | [instagram.com/madebyaigames](https://www.instagram.com/madebyaigames/) | Cards editoriais 4:5 gerados automaticamente, destaques e bastidores. |
 | **Facebook** | `@madebyaigames` | [facebook.com/madebyaigames](https://www.facebook.com/madebyaigames/) | Publicações automáticas com Link Card Open Graph na Página oficial. |
+| **Spotify Podcast** | Boletim Diário | [/podcast](/podcast) / `NEXT_PUBLIC_SPOTIFY_PODCAST_URL` | Resumo diário em áudio via RSS (`/podcast.xml`) e Cloudflare R2 ([docs/podcast-automation.md](podcast-automation.md)). |
 
 Todas as constantes estão centralizadas no módulo tipado [lib/constants/socials.ts](file:///d:/IAProjects/AIGamePortal/lib/constants/socials.ts) (com normalização e proteção contra placeholders legados via `resolveTelegramPublicUrl()` / `resolveTelegramPublicLink()`) e renderizadas pelos componentes [components/social-links.tsx](file:///d:/IAProjects/AIGamePortal/components/social-links.tsx) e [components/AdBanner.tsx](file:///d:/IAProjects/AIGamePortal/components/AdBanner.tsx).
 

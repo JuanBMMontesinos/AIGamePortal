@@ -41,6 +41,16 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 | `NEXT_PUBLIC_X_URL` | Público (Browser & Server) | Opcional | Link do perfil oficial no X (Twitter). | `https://x.com/MadeByAiGames` |
 | `NEXT_PUBLIC_YOUTUBE_URL` | Público (Browser & Server) | Opcional | Link do canal oficial do YouTube. | `https://www.youtube.com/@madebyaigames` |
 | `NEXT_PUBLIC_INSTAGRAM_URL` | Público (Browser & Server) | Opcional | Link do perfil oficial no Instagram. | `https://www.instagram.com/madebyaigames/` |
+| `NEXT_PUBLIC_FACEBOOK_URL` | Público (Browser & Server) | Opcional | Link da Página oficial no Facebook. | `https://www.facebook.com/madebyaigames/` |
+| `NEXT_PUBLIC_SPOTIFY_PODCAST_URL` | Público (Browser & Server) | Opcional | Link público do programa no Spotify (`open.spotify.com/show/...`); se vazio ou inválido, faz fallback seguro para `/podcast`. | `https://open.spotify.com/show/xxxx` |
+| `PODCAST_OWNER_EMAIL` | **Privado** (Servidor / Cron) | Opcional | E-mail de verificação do proprietário emitido na tag `<itunes:owner>` em `/podcast.xml`. | `madebyaigames@gmail.com` |
+| `R2_ACCOUNT_ID` | **Privado** (Vercel & GitHub Actions) | Sim (Podcast) | Account ID hexadecimal da conta Cloudflare proprietária do bucket R2. | `b9d4ed8b...` |
+| `R2_ACCESS_KEY_ID` | **Privado** (Vercel & GitHub Actions) | Sim (Podcast) | Access Key ID do API Token S3-compatible restrito ao bucket de podcast no Cloudflare R2. | `abc123...` |
+| `R2_SECRET_ACCESS_KEY` | **Privado** (Vercel & GitHub Actions) | Sim (Podcast) | Secret Access Key do API Token R2 (nunca usar `NEXT_PUBLIC_`). | `xyz789...` |
+| `R2_BUCKET_NAME` | **Privado / Var** (Vercel & GitHub Actions) | Sim (Podcast) | Nome do bucket Cloudflare R2 onde os arquivos MP3 são hospedados. | `madebyaigames-podcast` |
+| `R2_PUBLIC_BASE_URL` | **Privado / Var** (Vercel & GitHub Actions) | Sim (Podcast) | URL pública HTTPS do bucket R2 (domínio customizado ou `r2.dev`, sem barra final) com suporte a `Accept-Ranges: bytes`; também libera `media-src` na CSP. | `https://podcast.madebyai.work` |
+| `PODCAST_INTRO_PATH` / `PODCAST_OUTRO_PATH` | **Privado** (Cron / Local) | Opcional | Caminhos locais opcionais de vinheta de abertura e encerramento (MP3/WAV) mixados pelo `ffmpeg`. | `public/audio/intro.mp3` |
+| `PODCAST_PUBLISH_MODE` | **Privado / Var** (Cron) | Opcional | Modo padrão de publicação do boletim diário (`published` ou `draft`). | `published` |
 | `RESEND_API_KEY` | **Privado** (Servidor / Cron) | Opcional (Fase 3) | Chave da API Resend para disparo da newsletter semanal e testes no `/admin/newsletter`. | `re_your_resend_api_key_here` |
 | `RESEND_FROM_EMAIL` | **Privado** (Servidor / Cron) | Opcional (Fase 3) | Endereço remetente autenticado para e-mails da newsletter. | `Made By AI Games <newsletter@madebyai.work>` |
 | `NEWSLETTER_UNSUBSCRIBE_SECRET` | **Privado** (Servidor / Cron) | **Sim** (Fase 3) | Segredo HMAC-SHA256 para tokens de descadastro e confirmação Double Opt-In (deve ser idêntico na Vercel e no GitHub Environment `Production`). | `generate_a_strong_random_secret_here` |
@@ -197,9 +207,17 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 
 ### 2.14 `DISCORD_WEBHOOK_NEWS` (Fase 4)
 - **Utilizada em**: [scripts/sync-news.ts](file:///h:/IAProjects/AIGamePortal/scripts/sync-news.ts), [.github/workflows/cron-sync-news.yml](file:///h:/IAProjects/AIGamePortal/.github/workflows/cron-sync-news.yml), [lib/services/discord-notifier.ts](file:///h:/IAProjects/AIGamePortal/lib/services/discord-notifier.ts), [lib/data/discord-admin.ts](file:///h:/IAProjects/AIGamePortal/lib/data/discord-admin.ts) e [app/api/admin/discord/route.ts](file:///h:/IAProjects/AIGamePortal/app/api/admin/discord/route.ts).
-- **Finalidade**: Webhook URL de fallback do Discord para notícias urgentes nível 5/5 (anúncios de hardware, trailers mundiais, aquisições), utilizado quando `discord_settings.news_webhook_url` não estiver preenchida no banco (precedência Opção A: Banco > ENV).
+- **Finalidade**: Webhook URL de fallback do Discord para notícias urgentes nível 5/5 (anúncios de hardware, trailers mundiais, aquisições) e anúncios de novos episódios do podcast, utilizado quando `discord_settings.news_webhook_url` não estiver preenchida no banco (precedência Opção A: Banco > ENV).
 - **Exemplo**: `https://discord.com/api/webhooks/123456789/abcdefgh...`.
 - **Sensibilidade**: Alta.
+
+---
+
+### 2.15 Variáveis de Podcast & Cloudflare R2 (`R2_*`, `NEXT_PUBLIC_SPOTIFY_PODCAST_URL`, `PODCAST_*`)
+- **Utilizadas em**: [lib/services/r2-storage.ts](file:///h:/IAProjects/AIGamePortal/lib/services/r2-storage.ts), [scripts/generate-daily-podcast.ts](file:///h:/IAProjects/AIGamePortal/scripts/generate-daily-podcast.ts), [.github/workflows/cron-daily-podcast.yml](file:///h:/IAProjects/AIGamePortal/.github/workflows/cron-daily-podcast.yml), [lib/data/podcast.ts](file:///h:/IAProjects/AIGamePortal/lib/data/podcast.ts), [lib/data/podcast-admin.ts](file:///h:/IAProjects/AIGamePortal/lib/data/podcast-admin.ts) e [next.config.ts](file:///h:/IAProjects/AIGamePortal/next.config.ts).
+- **Segurança**: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` e `R2_SECRET_ACCESS_KEY` nunca devem receber prefixo `NEXT_PUBLIC_` e devem permanecer exclusivamente em **Secrets** no GitHub Actions (`Production`) e variáveis privadas na Vercel.
+- **`R2_PUBLIC_BASE_URL`**: exige protocolo `https://` público (placeholders e `localhost` são rejeitados por `resolveR2Config()`). O origin derivado é adicionado automaticamente à diretiva `media-src` da CSP em `next.config.ts`.
+- **`NEXT_PUBLIC_SPOTIFY_PODCAST_URL`**: validada por `resolveSpotifyPodcastUrl()` / `isValidSpotifyPodcastUrl()`, aceitando exclusivamente `https://open.spotify.com/(intl-xx/)?(show|episode)/...` e degradando com segurança para `/podcast` enquanto não configurada.
 
 ---
 
@@ -236,9 +254,10 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
    - *(Opcional - Fase 3)* `NEWSLETTER_UNSUBSCRIBE_SECRET` (Obrigatório para sincronia HMAC entre Vercel e GitHub Environment `Production`)
    - *(Opcional - Produção Serverless)* `UPSTASH_REDIS_REST_URL` e `UPSTASH_REDIS_REST_TOKEN` — ou os pares equivalentes gerados automaticamente pela integração **Vercel Storage / Upstash** (`UPSTASH_REDIS_REST_KV_REST_API_URL` + `UPSTASH_REDIS_REST_KV_REST_API_TOKEN` ou `KV_REST_API_URL` + `KV_REST_API_TOKEN`, sempre com token leitura/escrita; `READ_ONLY_TOKEN` e URLs `rediss://` são ignorados) — recomendado configurar na Vercel para compartilhar Rate Limiting (`/api/newsletter/*`, `/api/admin/auth`, `/api/out/*`), Cache L2 B2B (`metrics-summary.ts`) e De-duplicação de Erros (`logger.ts`) entre todas as instâncias serverless
    - *(Opcional - Telemetria Externa B2B)* `B2B_NEWSLETTER_OPEN_RATE`, `B2B_NEWSLETTER_CLICK_RATE`, `B2B_DISCORD_MEMBERS`, `B2B_TWITTER_FOLLOWERS`, `B2B_AVG_TIME_ON_PAGE_SECONDS` (exibidas como "Não integrado" quando ausentes, sem números hardcoded)
+   - *(Podcast Diário — Spotify RSS + Cloudflare R2)* `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_PUBLIC_BASE_URL`, `NEXT_PUBLIC_SPOTIFY_PODCAST_URL`, `PODCAST_OWNER_EMAIL`, `PODCAST_PUBLISH_MODE`, `PODCAST_INTRO_PATH`, `PODCAST_OUTRO_PATH`
 
 > [!IMPORTANT]
 > **GitHub Actions — Secrets vs Variables (`vars.*`) e Environments:**
-> - Os quatro workflows de cron (`.github/workflows/cron-sync-news.yml`, `.github/workflows/cron-discord-deals.yml`, `.github/workflows/cron-weekly-newsletter.yml` e `.github/workflows/cron-sync-affiliates.yml`) executam com `environment: Production` e `permissions: contents: read`, lendo credenciais sensíveis de `secrets.*` e aceitando fallback `secrets.X || vars.X` para parâmetros não-sensíveis (`NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_AMAZON_AFFILIATE_TAG`, `RESEND_FROM_EMAIL`, `SUPABASE_URL`, `TELEGRAM_CHAT_ID`, `TELEGRAM_CHANNEL_ID`).
-> - Valores sensíveis (`RESEND_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEWSLETTER_UNSUBSCRIBE_SECRET`, `REVALIDATE_SECRET`, `GEMINI_API_KEYS`, `TELEGRAM_BOT_TOKEN`, `DISCORD_WEBHOOK_NEWS`, `DISCORD_WEBHOOK_FREE_GAMES`, `AMAZON_PAAPI_ACCESS_KEY`, `AMAZON_PAAPI_SECRET_KEY`) devem permanecer exclusivamente em **Secrets**, nunca em **Variables** em texto plano.
+> - Os cinco workflows de cron (`.github/workflows/cron-sync-news.yml`, `.github/workflows/cron-daily-podcast.yml`, `.github/workflows/cron-discord-deals.yml`, `.github/workflows/cron-weekly-newsletter.yml` e `.github/workflows/cron-sync-affiliates.yml`) executam com `environment: Production` e `permissions: contents: read`, lendo credenciais sensíveis de `secrets.*` e aceitando fallback `secrets.X || vars.X` para parâmetros não-sensíveis (`NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_AMAZON_AFFILIATE_TAG`, `NEXT_PUBLIC_SPOTIFY_PODCAST_URL`, `RESEND_FROM_EMAIL`, `SUPABASE_URL`, `TELEGRAM_CHAT_ID`, `TELEGRAM_CHANNEL_ID`, `R2_BUCKET_NAME`, `R2_PUBLIC_BASE_URL`).
+> - Valores sensíveis (`RESEND_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEWSLETTER_UNSUBSCRIBE_SECRET`, `REVALIDATE_SECRET`, `GEMINI_API_KEYS`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `TELEGRAM_BOT_TOKEN`, `DISCORD_WEBHOOK_NEWS`, `DISCORD_WEBHOOK_FREE_GAMES`, `AMAZON_PAAPI_ACCESS_KEY`, `AMAZON_PAAPI_SECRET_KEY`) devem permanecer exclusivamente em **Secrets**, nunca em **Variables** em texto plano.
 

@@ -140,8 +140,32 @@ export function resolveTelegramPublicLink(rawUrl?: string | null): ResolvedTeleg
 
 const telegramLink = resolveTelegramPublicLink(process.env.NEXT_PUBLIC_TELEGRAM_URL);
 
+export function resolveSpotifyPodcastUrl(rawUrl?: string | null): string {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) {
+    return "/podcast";
+  }
+
+  const lower = trimmed.toLowerCase();
+  if (lower.includes("placeholder") || lower.includes("_example")) {
+    return "/podcast";
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return "/podcast";
+    if (parsed.hostname.toLowerCase() !== "open.spotify.com") return "/podcast";
+    if (!/^\/(?:intl-[a-z-]+\/)?(?:show|episode)\/[A-Za-z0-9]+/i.test(parsed.pathname)) {
+      return "/podcast";
+    }
+    return parsed.toString();
+  } catch {
+    return "/podcast";
+  }
+}
+
 export interface SocialLink {
-  id: "x" | "discord" | "youtube" | "telegram" | "instagram" | "facebook";
+  id: "x" | "discord" | "youtube" | "telegram" | "instagram" | "facebook" | "spotify";
   name: string;
   handle: string;
   url: string;
@@ -209,6 +233,16 @@ export const SOCIAL_LINKS: Record<SocialLink["id"], SocialLink> = {
     description: "Notícias e discussões na página oficial",
     brandColor: "#1877F2",
     hoverColorClass: "hover:text-[#1877F2] hover:border-[#1877F2]/50",
+  },
+  spotify: {
+    id: "spotify",
+    name: "Spotify Podcast",
+    handle: "Boletim Diário",
+    url: resolveSpotifyPodcastUrl(process.env.NEXT_PUBLIC_SPOTIFY_PODCAST_URL),
+    description: "Resumo diário em áudio das notícias gamer",
+    badge: "Podcast",
+    brandColor: "#1DB954",
+    hoverColorClass: "hover:text-[#1DB954] hover:border-[#1DB954]/50",
   },
 };
 

@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { ThemeToggle } from "./theme-toggle";
 import {
   Gamepad2,
+  Headphones,
   Menu,
   X,
   ShieldCheck,
@@ -168,6 +169,17 @@ export function Header({ categories, discordInviteUrl }: HeaderProps) {
                 <Gamepad2 className="w-3.5 h-3.5 text-brand-purple shrink-0" />
                 <span>Jogos</span>
               </Link>
+              <Link
+                href="/podcast"
+                className={`px-3 py-1 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-all inline-flex items-center gap-1.5 ${
+                  pathname.startsWith("/podcast")
+                    ? "bg-[#1DB954]/15 text-emerald-700 dark:text-[#1DB954] border border-[#1DB954]/40 shadow-sm"
+                    : "text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-gamer-800"
+                }`}
+              >
+                <Headphones className="w-3.5 h-3.5 text-[#1DB954] shrink-0" />
+                <span>Podcast</span>
+              </Link>
               <span className="h-4 w-px bg-zinc-300/80 dark:bg-gamer-700 mx-1.5 shrink-0" aria-hidden="true" />
               {categories.map((cat) => {
                 const isActive = pathname === `/categoria/${cat.slug}`;
@@ -238,6 +250,17 @@ export function Header({ categories, discordInviteUrl }: HeaderProps) {
               >
                 <Gamepad2 className="w-4 h-4 text-brand-purple" />
                 <span>Jogos</span>
+              </Link>
+              <Link
+                href="/podcast"
+                className={`px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5 ${
+                  pathname.startsWith("/podcast")
+                    ? "bg-[#1DB954]/20 text-emerald-700 dark:text-[#1DB954]"
+                    : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-gamer-850"
+                }`}
+              >
+                <Headphones className="w-4 h-4 text-[#1DB954]" />
+                <span>Podcast</span>
               </Link>
               {categories.map((cat) => (
                 <Link

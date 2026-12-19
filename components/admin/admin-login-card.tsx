@@ -16,6 +16,7 @@ import {
   Mail,
   Share2,
   FileText,
+  Headphones,
 } from "lucide-react";
 
 export type AdminLoginAccent = "purple" | "emerald" | "sky";
@@ -27,6 +28,7 @@ export type AdminPanelKey =
   | "materias"
   | "metricas"
   | "newsletter"
+  | "podcast"
   | "redes";
 
 export interface AdminLoginCardProps {
@@ -327,6 +329,20 @@ const ADMIN_PANEL_PRESETS: Record<AdminPanelKey, AdminLoginCardProps> = {
     label: "Chave Mestra de Administrador",
     placeholder: "Digite sua ADMIN_SECRET_KEY...",
     buttonLabel: "Entrar no Painel da Newsletter",
+    loadingLabel: "Validando Acesso...",
+    showBackLink: true,
+  },
+  podcast: {
+    accent: "emerald",
+    icon: <Headphones className="w-7 h-7" />,
+    badge: "Gestão Podcast & Spotify RSS",
+    badgeIcon: <ShieldCheck className="w-3.5 h-3.5" />,
+    title: "Painel do Podcast",
+    description:
+      "Digite a Chave Mestra para controlar o boletim diário em áudio, vozes IA, Cloudflare R2 e o feed RSS do Spotify.",
+    label: "Chave Mestra de Administrador",
+    placeholder: "Digite sua ADMIN_SECRET_KEY...",
+    buttonLabel: "Entrar no Painel do Podcast",
     loadingLabel: "Validando Acesso...",
     showBackLink: true,
   },

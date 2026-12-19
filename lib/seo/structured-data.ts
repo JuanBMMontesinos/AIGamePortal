@@ -1,5 +1,6 @@
-import { Post } from "@/types/database";
+import { PodcastEpisode, Post } from "@/types/database";
 import { formatIsoWithTimezoneOffset, isValidImageUrl } from "@/lib/utils";
+import { PublicPodcastShowMeta } from "@/lib/data/podcast";
 import {
   EDITORIAL_RESPONSIBLE_NAME,
   EDITORIAL_RESPONSIBLE_ROLE,
@@ -103,4 +104,103 @@ export function buildNewsArticleGraph(post: Post, siteUrl: string) {
  */
 export function serializeJsonLd(data: unknown): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");
+}
+
+/**
+ * Builds Schema.org PodcastSeries JSON-LD for /podcast.
+ */
+export function buildPodcastSeriesGraph(
+  showMeta: PublicPodcastShowMeta,
+  episodes: PodcastEpisode[]
+) {
+  const cleanSiteUrl = showMeta.siteUrl.replace(/\/+$/, "");
+  const podcastPageUrl = `${cleanSiteUrl}/podcast`;
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "PodcastSeries",
+        "@id": `${podcastPageUrl}#series`,
+        name: showMeta.title,
+        description: showMeta.description,
+        url: podcastPageUrl,
+        webFeed: showMeta.rssUrl,
+        inLanguage: showMeta.language,
+        image: showMeta.coverImageUrl,
+        author: {
+          "@type": "Organization",
+          name: showMeta.author,
+          url: cleanSiteUrl,
+        },
+        ...(showMeta.spotifyShowUrl ? { sameAs: [showMeta.spotifyShowUrl] } : {}),
+        episode: episodes.slice(0, 10).map((ep) => ({
+          "@type": "PodcastEpisode",
+          name: ep.title,
+          episodeNumber: ep.episode_number,
+          url: `${podcastPageUrl}/${ep.slug}`,
+          datePublished: formatIsoWithTimezoneOffset(ep.published_at || ep.created_at, -180),
+        })),
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Início", item: cleanSiteUrl },
+          { "@type": "ListItem", position: 2, name: "Podcast", item: podcastPageUrl },
+        ],
+      },
+    ],
+  };
+}
+
+/**
+ * Builds Schema.org PodcastEpisode JSON-LD for /podcast/[slug].
+ */
+export function buildPodcastEpisodeGraph(
+  showMeta: PublicPodcastShowMeta,
+  episode: PodcastEpisode
+) {
+  const cleanSiteUrl = showMeta.siteUrl.replace(/\/+$/, "");
+  const podcastPageUrl = `${cleanSiteUrl}/podcast`;
+  const episodeUrl = `${podcastPageUrl}/${episode.slug}`;
+  const safeSeconds = Math.max(1, Math.floor(Number(episode.duration_seconds) || 1));
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "PodcastEpisode",
+        "@id": `${episodeUrl}#episode`,
+        name: episode.title,
+        description: episode.summary,
+        url: episodeUrl,
+        episodeNumber: episode.episode_number,
+        datePublished: formatIsoWithTimezoneOffset(episode.published_at || episode.created_at, -180),
+        dateModified: formatIsoWithTimezoneOffset(episode.updated_at || episode.published_at, -180),
+        timeRequired: `PT${safeSeconds}S`,
+        inLanguage: showMeta.language,
+        image: episode.cover_image_url || showMeta.coverImageUrl,
+        partOfSeries: {
+          "@type": "PodcastSeries",
+          name: showMeta.title,
+          url: podcastPageUrl,
+        },
+        associatedMedia: {
+          "@type": "AudioObject",
+          contentUrl: episode.audio_url,
+          encodingFormat: "audio/mpeg",
+          contentSize: `${episode.audio_size_bytes} B`,
+          duration: `PT${safeSeconds}S`,
+        },
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Início", item: cleanSiteUrl },
+          { "@type": "ListItem", position: 2, name: "Podcast", item: podcastPageUrl },
+          { "@type": "ListItem", position: 3, name: episode.title, item: episodeUrl },
+        ],
+      },
+    ],
+  };
 }

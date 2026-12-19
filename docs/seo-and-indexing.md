@@ -169,6 +169,7 @@ O portal expõe dois sitemaps complementares configurados no [app/robots.ts](fil
 - **Conteúdo indexado**:
   - `https://madebyai.work` (`priority: 1.0`, `changeFrequency: 'always'`)
   - `https://madebyai.work/jogos` (`priority: 0.9`, `changeFrequency: 'daily'`) e `/jogos/{slug}` (`priority: 0.85`, `changeFrequency: 'daily'`)
+  - `https://madebyai.work/podcast` (`priority: 0.85`, `changeFrequency: 'daily'`) e `/podcast/{slug}` (`priority: 0.8`, `changeFrequency: 'weekly'`)
   - `https://madebyai.work/categoria/{slug}` (`priority: 0.8`, `changeFrequency: 'hourly'`)
   - `https://madebyai.work/transparencia-editorial` (`priority: 0.5`, `changeFrequency: 'monthly'`)
   - Até 5.000 matérias publicadas no Supabase com `lastModified` atualizado (`priority: 0.9`, `changeFrequency: 'daily'`).
@@ -216,6 +217,13 @@ O portal expõe dois sitemaps complementares configurados no [app/robots.ts](fil
 - **Estrutura & Namespaces**:
   - Namespaces `atom`, `media`, `content` e `dc` (`<atom:link rel="self" ... />`, `<language>pt-br</language>`, `<image>` apontando para `/logo.png`).
   - Lista as últimas 50 matérias publicadas com `<guid isPermaLink="true">`, `<pubDate>` (RFC 822), `<dc:creator>Made By AI Games</dc:creator>`, `<category>`, `<description>`, `<content:encoded>` (incluindo imagem `width="1200"`, TL;DR, conteúdo em HTML seguro e link para a fonte original), `<media:content width="1200" />` e `<enclosure />`.
+
+---
+
+### 4.4 Feed RSS 2.0 de Podcast & Schema.org ([app/podcast.xml/route.ts](file:///h:/IAProjects/AIGamePortal/app/podcast.xml/route.ts))
+- **URL pública**: `https://madebyai.work/podcast.xml` (`application/rss+xml; charset=utf-8`, `dynamic = "force-dynamic"`, `s-maxage=300`).
+- **Compatibilidade Spotify / Apple Podcasts**: Implementado via [lib/services/podcast-rss.ts](file:///h:/IAProjects/AIGamePortal/lib/services/podcast-rss.ts) com namespaces `itunes`, `atom`, `content` e `podcast`, emitindo apenas episódios `status = 'published'`, `<enclosure url="..." length="..." type="audio/mpeg" />`, `<guid isPermaLink="false">`, `<itunes:duration>` (`HH:MM:SS`), `<itunes:explicit>false</itunes:explicit>`, `<itunes:owner>` e `<itunes:image>` (`3000×3000` opaca).
+- **Dados Estruturados (JSON-LD)**: [lib/seo/structured-data.ts](file:///h:/IAProjects/AIGamePortal/lib/seo/structured-data.ts) exporta `buildPodcastSeriesGraph` (em `/podcast`) e `buildPodcastEpisodeGraph` (em `/podcast/[slug]`, com `AudioObject` e `BreadcrumbList`).
 
 ---
 

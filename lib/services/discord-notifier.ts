@@ -657,3 +657,131 @@ export async function sendDiscordNewsAlert(
 
   return result;
 }
+
+// ==============================================================================
+// DISPARADOR: BOLETIM DIÁRIO EM PODCAST
+// ==============================================================================
+
+export interface DiscordPodcastPayload {
+  episodeNumber: number;
+  title: string;
+  slug: string;
+  url: string;
+  summary: string;
+  highlights: string[];
+  durationFormatted: string;
+  coverImageUrl?: string | null;
+  spotifyUrl?: string | null;
+}
+
+/**
+ * Envia anúncio de novo episódio do podcast no canal de notícias do Discord
+ * com botões diretos para ouvir no portal e no Spotify (quando disponível).
+ */
+export async function sendDiscordPodcastAlert(
+  episode: DiscordPodcastPayload,
+  customWebhookUrl?: string | null
+): Promise<DiscordSendResult> {
+  const webhookUrl =
+    customWebhookUrl !== undefined
+      ? customWebhookUrl ?? undefined
+      : resolveDiscordWebhookUrl(undefined, process.env.DISCORD_WEBHOOK_NEWS) || undefined;
+  const siteUrl = getSiteUrl();
+  const fullEpisodeUrl = episode.url.startsWith("http")
+    ? episode.url
+    : `${siteUrl}/podcast/${episode.slug}`;
+  const validSpotifyUrl =
+    episode.spotifyUrl && /^https:\/\/open\.spotify\.com\//i.test(episode.spotifyUrl)
+      ? episode.spotifyUrl
+      : null;
+
+  const bulletsText = episode.highlights
+    .filter(Boolean)
+    .slice(0, 4)
+    .map((b) => `▪️ ${b}`)
+    .join("\n");
+
+  const embed: DiscordEmbed = {
+    title: `🎙️ Ep. #${episode.episodeNumber} — ${episode.title.slice(0, 175)}`,
+    url: fullEpisodeUrl,
+    description: [
+      episode.summary.trim(),
+      bulletsText ? `\n**Destaques da edição:**\n${bulletsText}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    color: 0x1db954,
+    fields: [
+      { name: "⏱️ Duração", value: episode.durationFormatted, inline: true },
+      { name: "📻 Formato", value: "Boletim Diário IA", inline: true },
+    ],
+    footer: {
+      text: "Made By AI Games • Podcast Diário",
+      icon_url: DEFAULT_AVATARS.NEWS,
+    },
+    timestamp: new Date().toISOString(),
+  };
+
+  if (isValidImageUrl(episode.coverImageUrl)) {
+    embed.thumbnail = { url: episode.coverImageUrl! };
+  }
+
+  const buttons: DiscordButtonComponent[] = [
+    {
+      type: 2,
+      style: 5,
+      label: "Ouvir no Portal 🎧",
+      url: fullEpisodeUrl,
+    },
+  ];
+  if (validSpotifyUrl) {
+    buttons.push({
+      type: 2,
+      style: 5,
+      label: "Abrir no Spotify",
+      url: validSpotifyUrl,
+    });
+  }
+
+  const result = await executeDiscordWebhook(webhookUrl, {
+    username: "Made By AI Games Podcast",
+    avatar_url: DEFAULT_AVATARS.NEWS,
+    embeds: [embed],
+    components: [{ type: 1, components: buttons }],
+  });
+
+  if (result.success) {
+    await logSocialDispatch(
+      "discord",
+      "success",
+      `Episódio de podcast Ep. #${episode.episodeNumber} divulgado no Discord`,
+      { slug: episode.slug, episode_number: episode.episodeNumber, message_id: result.messageId || null },
+      undefined,
+      { action: "podcast_episode_alert" }
+    );
+  } else if (result.skipped) {
+    await logSocialDispatch(
+      "discord",
+      "skipped",
+      `Anúncio de podcast Ep. #${episode.episodeNumber} ignorado (Webhook ausente)`,
+      { slug: episode.slug, episode_number: episode.episodeNumber },
+      undefined,
+      { action: "podcast_episode_alert" }
+    );
+  } else {
+    await logAITask({
+      service: "social_discord",
+      action: "podcast_episode_alert",
+      level: "error",
+      status: "failed",
+      task_completed: false,
+      failure_reason_code: result.failureReasonCode || "DISCORD_WEBHOOK_ERROR",
+      message: `Falha ao divulgar podcast Ep. #${episode.episodeNumber} no Discord: ${result.error}`,
+      error: result.error,
+      metadata: { slug: episode.slug, episode_number: episode.episodeNumber },
+      is_retryable: result.rateLimited === true,
+    });
+  }
+
+  return result;
+}

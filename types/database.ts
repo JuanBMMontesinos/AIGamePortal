@@ -212,6 +212,74 @@ export interface SocialSettings {
   updated_at: string;
 }
 
+export interface PodcastScriptTurn {
+  speaker: string;
+  style: string;
+  text: string;
+}
+
+export interface PodcastScriptBlock {
+  id: string;
+  heading: string;
+  post_slug?: string | null;
+  turns: PodcastScriptTurn[];
+}
+
+export type PodcastPublishMode = "published" | "draft";
+export type PodcastEpisodeStatus = "draft" | "published" | "archived";
+
+export interface PodcastSettings {
+  id: string;
+  is_enabled: boolean;
+  disabled_reason: string | null;
+  publish_mode: PodcastPublishMode;
+  auto_post_socials: boolean;
+  show_title: string;
+  show_description: string;
+  show_author: string;
+  owner_name: string;
+  owner_email: string;
+  cover_image_url: string | null;
+  spotify_show_url: string | null;
+  host_a_name: string;
+  host_a_voice: string;
+  host_b_name: string;
+  host_b_voice: string;
+  max_articles: number;
+  min_articles: number;
+  target_duration_minutes: number;
+  last_generated_at: string | null;
+  last_generation_status: "idle" | "success" | "failed" | "skipped" | string;
+  last_generation_log: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PodcastEpisode {
+  id: string;
+  episode_number: number;
+  edition_date: string;
+  title: string;
+  slug: string;
+  summary: string;
+  show_notes_markdown: string;
+  script_json: PodcastScriptBlock[] | Json;
+  source_post_ids: string[];
+  audio_url: string;
+  audio_object_key: string;
+  audio_size_bytes: number;
+  duration_seconds: number;
+  cover_image_url: string | null;
+  spotify_episode_url: string | null;
+  status: PodcastEpisodeStatus;
+  published_at: string | null;
+  tts_model: string | null;
+  script_model: string | null;
+  plays_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
 // ============================================================================
 // SISTEMA CENTRALIZADO DE LOGS & AUDITORIA DE IA (FASE 1)
 // ============================================================================
@@ -220,6 +288,8 @@ export type LogService =
   | "ai_writer"
   | "ai_embedding"
   | "ai_hub"
+  | "podcast_pipeline"
+  | "podcast_storage"
   | "social_x"
   | "social_telegram"
   | "social_discord"
@@ -288,6 +358,12 @@ export type FailureReasonCode =
   | "PGVECTOR_RPC_ERROR"
   | "DATABASE_INSERT_ERROR"
   | "HUB_SUGGESTION_FAILED"
+  | "PODCAST_R2_NOT_CONFIGURED"
+  | "PODCAST_R2_UPLOAD_ERROR"
+  | "PODCAST_TTS_ERROR"
+  | "PODCAST_FFMPEG_ERROR"
+  | "PODCAST_SCRIPT_INVALID"
+  | "PODCAST_INSUFFICIENT_ARTICLES"
   | (string & {});
 
 export interface AISystemLog {
@@ -752,6 +828,66 @@ export interface Database {
           created_at?: string;
           updated_at?: string;
         };
+        Relationships: [];
+      };
+      podcast_settings: {
+        Row: PodcastSettings;
+        Insert: {
+          id?: string;
+          is_enabled?: boolean;
+          disabled_reason?: string | null;
+          publish_mode?: PodcastPublishMode;
+          auto_post_socials?: boolean;
+          show_title?: string;
+          show_description?: string;
+          show_author?: string;
+          owner_name?: string;
+          owner_email?: string;
+          cover_image_url?: string | null;
+          spotify_show_url?: string | null;
+          host_a_name?: string;
+          host_a_voice?: string;
+          host_b_name?: string;
+          host_b_voice?: string;
+          max_articles?: number;
+          min_articles?: number;
+          target_duration_minutes?: number;
+          last_generated_at?: string | null;
+          last_generation_status?: string;
+          last_generation_log?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<PodcastSettings>;
+        Relationships: [];
+      };
+      podcast_episodes: {
+        Row: PodcastEpisode;
+        Insert: {
+          id?: string;
+          episode_number: number;
+          edition_date: string;
+          title: string;
+          slug: string;
+          summary: string;
+          show_notes_markdown: string;
+          script_json?: PodcastScriptBlock[] | Json;
+          source_post_ids?: string[];
+          audio_url: string;
+          audio_object_key: string;
+          audio_size_bytes: number;
+          duration_seconds: number;
+          cover_image_url?: string | null;
+          spotify_episode_url?: string | null;
+          status?: PodcastEpisodeStatus;
+          published_at?: string | null;
+          tts_model?: string | null;
+          script_model?: string | null;
+          plays_count?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<PodcastEpisode>;
         Relationships: [];
       };
     };

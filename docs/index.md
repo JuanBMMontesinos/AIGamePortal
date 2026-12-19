@@ -20,7 +20,8 @@ Esta documentação foi estruturada para servir tanto a engenheiros humanos de s
 | **[database.md](file:///d:/IAProjects/AIGamePortal/docs/database.md)** | Modelagem relacional, dicionário de dados, extensões (`vector`), índices HNSW, RLS e RPCs. | DBAs & Backend |
 | **[ai-context.md](file:///d:/IAProjects/AIGamePortal/docs/ai-context.md)** | Guia canônico para agentes de IA: regras de negócio, pipeline n8n + Gemini, diretrizes E-E-A-T e política anti-alucinação. | Agentes de IA & Engenheiros |
 | **[gemini-redator-prompt.md](file:///d:/IAProjects/AIGamePortal/docs/gemini-redator-prompt.md)** | Especificação do Agente Redator & Otimizador SEO: System Prompt definitivo, Few-Shot, JSON Schema e parâmetros Gemini 1.5. | Engenheiros de IA & Redação |
-| **[social-automation.md](file:///d:/IAProjects/AIGamePortal/docs/social-automation.md)** | Módulo de Distribuição Multi-canal: Telegram Bot API, X/Twitter API v2 (prioridade, teto diário, auto-pausa e com/sem URL), Instagram e resiliência non-blocking. | Social Media & Engenheiros |
+| **[social-automation.md](file:///d:/IAProjects/AIGamePortal/docs/social-automation.md)** | Módulo de Distribuição Multi-canal: Telegram Bot API, X/Twitter API v2 (prioridade, teto diário, auto-pausa e com/sem URL), Instagram, Facebook, Reddit e resiliência non-blocking. | Social Media & Engenheiros |
+| **[podcast-automation.md](file:///h:/IAProjects/AIGamePortal/docs/podcast-automation.md)** | Boletim Diário em Podcast (Spotify RSS + Cloudflare R2): pipeline diário às 19:00 BRT, roteiro + síntese multi-speaker `gemini-3.8-flash-tts`, `ffmpeg` MP3 128 kbps, `/podcast.xml`, player HTML5 e painel `/admin/podcast`. | Engenharia, DevOps & Conteúdo |
 | **[admin-redes.md](file:///d:/IAProjects/AIGamePortal/docs/admin-redes.md)** | Guia operacional do Painel de Redes Sociais (/admin/redes): chaves mestras, filtro de prioridade do X, auto-pausa, escolha com/sem URL e testes. | Administradores, Social Media & IA |
 | **[discord-bot.md](file:///d:/IAProjects/AIGamePortal/docs/discord-bot.md)** | Bot de Alertas de Jogos Grátis & Breaking News no Discord (Fase 4): Webhook serverless, GamerPower API, Rich Embeds e cron. | Comunidade, DevOps & IA |
 | **[admin-discord.md](file:///d:/IAProjects/AIGamePortal/docs/admin-discord.md)** | Guia operacional do Painel Administrativo do Discord (/admin/discord): Chaves mestras de envio, link de convite editável, testes e histórico. | Administradores, DevOps & IA |
@@ -50,7 +51,7 @@ O **AIGamePortal** resolve o gargalo de tempo na produção de notícias sobre j
    - **Rastreador de Jogos Grátis**: Bot serverless agendado a cada 2 horas via GitHub Actions que consome a GamerPower API e notifica promoções 100% gratuitas da Epic Games Store, Steam, GOG e Prime com Rich Embeds e botões de resgate direto.
    - **Plantão Breaking News (Impacto 5/5)**: Alertas imediatos no Discord para acontecimentos de repercussão global (novos consoles, trailers mundiais e terremotos da indústria) sem sobrecarga de sockets 24/7.
 10. **Presença Multi-canal & Comunidade Gamer Oficial**:
-    - **Canais Conectados**: X (`@MadeByAiGames`), Discord (`Comunidade VIP`), YouTube (`@madebyaigames`), Telegram (`@MadeByAiGames`) e Instagram (`@madebyaigames`).
+    - **Canais Conectados**: X (`@MadeByAiGames`), Discord (`Comunidade VIP`), YouTube (`@madebyaigames`), Telegram (`@MadeByAiGames`), Instagram (`@madebyaigames`), Facebook (`@madebyaigames`) e Spotify Podcast (`Boletim Diário`).
     - **Integração Discreta e Profissional (`<SocialLinks />`)**: Posicionada estrategicamente na micro-barra superior do Header, na gaveta mobile, na barra lateral (Sidebar), no pós-artigo de notícias e no Rodapé.
     - **Conformidade e Segurança**: Links externos com `target="_blank"` e `rel="noopener noreferrer"`, suporte a tema Dark/Light e ícones vetoriais SVG de alta fidelidade.
 11. **Compartilhamento Social Enriquecido para Visitantes (`<ShareButtons />`)**:
@@ -61,6 +62,9 @@ O **AIGamePortal** resolve o gargalo de tempo na produção de notícias sobre j
     - **Monitoramento em Tempo Real**: Telemetria unificada de agentes (`ai_writer`, `ai_embedding`, `ai_hub`), scrapers de feeds e publicadores de redes sociais com RLS estrito.
     - **Rastreamento de Tarefas Não Concluídas**: Identificação instantânea e triagem operacional de matérias não publicadas (`task_completed = false`).
     - **Governança e Retenção**: Expurgo controlado com RPC `purge_old_system_logs`, de-duplicação de erros no mesmo minuto e conformidade com CWE-117 e CWE-532.
+13. **Boletim Diário em Podcast (`Spotify RSS + Cloudflare R2`)**:
+    - **Pipeline Desacoplado (19:00 BRT)**: Workflow diário `.github/workflows/cron-daily-podcast.yml` seleciona 2–6 matérias das últimas 24h com diversidade de categoria, gera roteiro multi-speaker (`gemini-3.8-flash`), sintetiza vozes via `gemini-3.8-flash-tts` (`v1beta` reaproveitando `GeminiPool`), masteriza em MP3 CBR 128 kbps `-16 LUFS` com `ffmpeg` e publica no Cloudflare R2 (`@aws-sdk/client-s3`).
+    - **Distribuição Automática & Player Próprio**: Feed RSS 2.0 compatível com Spotify for Creators em `/podcast.xml`, páginas `/podcast` e `/podcast/[slug]` com player HTML5 próprio (`PodcastAudioPlayer`), Schema.org `PodcastSeries`/`PodcastEpisode`, painel `/admin/podcast` e divulgação cruzada em Telegram, Discord, Facebook e X.
 
 ---
 
@@ -80,7 +84,9 @@ O **AIGamePortal** resolve o gargalo de tempo na produção de notícias sobre j
 │ Camada de Banco de Dados      │ Supabase Client 2.49+         │
 │ Banco Relacional & Vetorial   │ PostgreSQL 15+ com pgvector   │
 │ Embeddings de IA              │ Gemini gemini-embedding-001   │
-│ Redação & SEO                 │ Gemini 1.5 Flash (Temp 0.2)   │
+│ Redação & SEO                 │ Gemini 3.8 Flash / Fallback   │
+│ Podcast TTS Multi-Speaker     │ Gemini 3.8 Flash TTS + ffmpeg │
+│ Storage de Áudio (Podcast)    │ Cloudflare R2 (@aws-sdk/s3)   │
 │ Ingestão Autônoma & Cron      │ TypeScript + GitHub Actions   │
 └───────────────────────────────┴───────────────────────────────┘
 ```
@@ -96,6 +102,7 @@ d:/IAProjects/AIGamePortal/
 │   │   ├── admin/
 │   │   │   ├── affiliates/route.ts     # CRUD de produtos e KPIs de afiliados
 │   │   │   ├── auth/route.ts           # Autenticação administrativa com cookie HttpOnly
+│   │   │   ├── podcast/route.ts        # Configurações, KPIs e gestão de episódios do podcast
 │   │   │   └── social/route.ts         # API de configurações, política do X e testes sociais
 │   │   ├── out/
 │   │   │   ├── [id]/route.ts           # Tracking e redirecionamento de afiliados (HTTP 307)
@@ -113,6 +120,9 @@ d:/IAProjects/AIGamePortal/
 │   │   ├── redes/                      # Painel de controle de redes sociais (X, Telegram, Instagram)
 │   │   │   ├── admin-view.tsx          # Filtro de prioridade, teto diário, auto-pausa e com/sem URL
 │   │   │   └── page.tsx                # Server Component protegido contra crawlers
+│   │   ├── podcast/                    # Painel de controle do Boletim Diário em Podcast
+│   │   │   ├── admin-view.tsx          # Chave mestre, modo draft, vozes IA, R2 e episódios
+│   │   │   └── page.tsx                # Server Component protegido contra crawlers
 │   │   └── logs/                       # Central de Logs & Auditoria de IA
 │   │       ├── admin-view.tsx          # Dashboard forense com KPIs, filtros e modais
 │   │       ├── login-form.tsx          # Autenticação segura por cookie/chave
@@ -127,6 +137,12 @@ d:/IAProjects/AIGamePortal/
 │   ├── noticias/
 │   │   └── [slug]/
 │   │       └── page.tsx                # Página completa do artigo + JSON-LD
+│   ├── podcast/
+│   │   ├── page.tsx                    # Diretório do podcast com player HTML5 e JSON-LD PodcastSeries
+│   │   └── [slug]/
+│   │       └── page.tsx                # Página individual de episódio, show notes e matérias citadas
+│   ├── podcast.xml/
+│   │   └── route.ts                    # Feed RSS 2.0 de Podcast (Spotify for Creators / itunes:*)
 │   ├── transparencia-editorial/
 │   │   └── page.tsx                    # Manifesto de transparência e IA
 │   ├── apple-icon.png                  # Apple Touch Icon iOS/Safari (180x180, fundo #0a0a0e)
@@ -151,6 +167,7 @@ d:/IAProjects/AIGamePortal/
 │   ├── hero-featured.tsx               # Banner principal de destaque
 │   ├── markdown-content.tsx            # Renderizador Markdown com tabelas limpas e afiliados
 │   ├── news-card.tsx                   # Card de matéria no feed com TL;DR e tags sanitizadas
+│   ├── podcast-player.tsx              # Player HTML5 próprio do podcast (full e compact)
 │   ├── post-view-tracker.tsx           # Tracker client-side de visualizações (keepalive)
 │   ├── share-buttons.tsx               # Botões de compartilhamento social
 │   ├── sidebar.tsx                     # Mais lidas (views > 100), pulso de sentimento e fontes
@@ -171,6 +188,7 @@ d:/IAProjects/AIGamePortal/
 │   ├── environment-variables.md        # Dicionário de variáveis de ambiente
 │   ├── gemini-redator-prompt.md        # Especificação do Agente Redator & Otimizador SEO
 │   ├── index.md                        # Este documento
+│   ├── podcast-automation.md           # Guia completo do Boletim Diário em Podcast (Spotify RSS + R2)
 │   ├── routes-and-isr.md               # Rotas, SSG e webhook de revalidação
 │   ├── security/                       # Suíte de Hardening e Auditorias de Segurança
 │   │   └── hardening-phase8-logging.md # Hardening da telemetria, mitigação CWE-117/532 e RLS
@@ -184,13 +202,18 @@ d:/IAProjects/AIGamePortal/
 │   │   ├── affiliates.ts               # Camada de dados e consultas de afiliados
 │   │   ├── api.ts                      # Funções de busca com fallback gracioso
 │   │   ├── mock-news.ts                # Dados mockados enriquecidos para preview
+│   │   ├── podcast.ts                  # Leitura pública de episódios, metadados do show e duração
+│   │   ├── podcast-admin.ts            # Configurações, KPIs e gestão administrativa do podcast
 │   │   └── social-admin.ts             # Configurações sociais, resolveTwitterCredentials e auto-pausa
 │   ├── seo/
-│   │   └── structured-data.ts          # Builders JSON-LD (NewsArticle, BreadcrumbList)
+│   │   └── structured-data.ts          # Builders JSON-LD (NewsArticle, PodcastSeries/Episode, BreadcrumbList)
 │   ├── services/
 │   │   ├── affiliate-matcher.ts        # Injetor contextual E-E-A-T de links
 │   │   ├── game-enricher.ts            # Enriquecimento RAWG/OpenCritic com sanitização
-│   │   └── social-publisher.ts         # Publicador multi-canal (Telegram, X, Instagram)
+│   │   ├── podcast-generator.ts        # Seleção 24h, roteiro multi-speaker, Gemini TTS e ffmpeg
+│   │   ├── podcast-rss.ts              # Gerador XML RSS 2.0 / itunes:* para /podcast.xml
+│   │   ├── r2-storage.ts               # Upload/HEAD/delete S3-compatible para Cloudflare R2
+│   │   └── social-publisher.ts         # Publicador multi-canal (Telegram, X, Instagram, Facebook, Reddit e Podcast)
 │   ├── supabase/
 │   │   ├── client.ts                   # Cliente browser Supabase
 │   │   └── server.ts                   # Cliente Server Components Supabase
@@ -198,6 +221,7 @@ d:/IAProjects/AIGamePortal/
 │   │   └── news-priority.ts            # Filtro de prioridade do X, breaking news e cota diária BRT
 │   └── utils.ts                        # Utilitários de URL canônica, datas (-03:00), sanitização e imagens
 ├── scripts/                            # Automações autônomas
+│   ├── generate-daily-podcast.ts       # Pipeline diário de podcast (roteiro, TTS, ffmpeg, R2 e cross-post)
 │   ├── sync-affiliates.ts              # Auditoria de links e integridade de afiliados
 │   └── sync-news.ts                    # Pipeline de ingestão, IA e auto-cadastro
 ├── supabase/                           # Infraestrutura como código Supabase
@@ -205,7 +229,8 @@ d:/IAProjects/AIGamePortal/
 │   │   ├── 20260912000001_initial_schema.sql      # Schema mestre com pgvector e RLS
 │   │   ├── 20260914000002_affiliate_system.sql    # Tabelas affiliate_products e clicks
 │   │   ├── 20261211000001_increment_post_views_rpc.sql # RPC atômica increment_post_views
-│   │   └── 20261215000002_twitter_controls_and_autopause.sql # Política editorial, cota e URL do X
+│   │   ├── 20261215000002_twitter_controls_and_autopause.sql # Política editorial, cota e URL do X
+│   │   └── 20261219000001_podcast_system.sql      # Tabelas podcast_settings e podcast_episodes com RLS
 │   └── seed.sql                        # Categorias e fontes iniciais
 
 ├── types/

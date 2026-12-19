@@ -30,4 +30,9 @@ export const GEMINI_PING_MODELS = [
   "gemini-flash-latest",
 ] as const;
 
+export const GEMINI_TTS_MODELS = [
+  "gemini-3.8-flash-tts",
+] as const;
+
 export const PRIMARY_EMBEDDING_MODEL = GEMINI_EMBEDDING_MODELS[0];
+export const PRIMARY_TTS_MODEL = GEMINI_TTS_MODELS[0];

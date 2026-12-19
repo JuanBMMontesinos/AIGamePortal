@@ -74,13 +74,29 @@ const nextConfig: NextConfig = {
     ],
   },
   async headers() {
-    // Content Security Policy (CSP) estruturado para Next.js 15, Google AdSense, Supabase, Google Fonts e CDNs parceiras
+    // Resolve origin pública configurada para o bucket Cloudflare R2 (evita wildcard global https:)
+    const podcastMediaOrigins = new Set<string>(["'self'", "https://podcast.madebyai.work"]);
+    const rawR2Base = process.env.R2_PUBLIC_BASE_URL?.trim();
+    if (rawR2Base) {
+      try {
+        const parsed = new URL(rawR2Base);
+        if (parsed.protocol === "https:") {
+          podcastMediaOrigins.add(parsed.origin);
+        }
+      } catch {
+        // Ignora URL inválida sem quebrar headers
+      }
+    }
+    const mediaSrcDirective = `media-src ${Array.from(podcastMediaOrigins).join(" ")}`;
+
+    // Content Security Policy (CSP) estruturado para Next.js 15, Google AdSense, Supabase, Google Fonts, CDNs parceiras e áudio R2
     const contentSecurityPolicy = [
       "default-src 'self'",
       "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://pagead2.googlesyndication.com https://adservice.google.com https://www.googletagservices.com https://tpc.googlesyndication.com https://ep1.adtrafficquality.google",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com data:",
       "img-src 'self' data: blob: https://images.unsplash.com https://*.steamstatic.com https://*.steampowered.com https://*.playstation.com https://*.xbox.com https://*.s-microsoft.com https://*.thesourcemediaassets.com https://*.nintendo.com https://*.nintendolife.com https://nintendoeverything.com https://*.nintendoeverything.com https://m.media-amazon.com https://images-na.ssl-images-amazon.com https://*.media-amazon.com https://*.kabum.com.br https://*.nuuvem.com https://*.epicgames.com https://media.rawg.io https://images.igdb.com https://pcgamer.com https://*.pcgamer.com https://*.futurecdn.net https://*.eurogamer.net https://*.gamesindustry.biz https://*.reedpopservices.com https://*.gnwcdn.com https://*.ign.com https://*.ignimgs.com https://*.gamespot.com https://*.polygon.com https://videogameschronicle.com https://*.videogameschronicle.com https://gematsu.com https://*.gematsu.com https://rockpapershotgun.com https://*.rockpapershotgun.com https://destructoid.com https://*.destructoid.com https://preview.redd.it https://i.redd.it https://external-preview.redd.it https://*.redd.it https://gamespress.com https://*.gamespress.com https://gamerpower.com https://*.gamerpower.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com",
+      mediaSrcDirective,
       "connect-src 'self' https://*.supabase.co https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://ep1.adtrafficquality.google https://rawg.io https://api.rawg.io",
       "frame-src 'self' https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://www.google.com https://pagead2.googlesyndication.com",
       "object-src 'none'",
@@ -151,6 +167,24 @@ const nextConfig: NextConfig = {
       // Edge Caching para Hubs de Jogos
       {
         source: "/jogos/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, s-maxage=1800, stale-while-revalidate=86400",
+          },
+          {
+            key: "CDN-Cache-Control",
+            value: "public, s-maxage=1800, stale-while-revalidate=86400",
+          },
+          {
+            key: "Cloudflare-CDN-Cache-Control",
+            value: "public, s-maxage=1800, stale-while-revalidate=86400",
+          },
+        ],
+      },
+      // Edge Caching para Páginas de Podcast
+      {
+        source: "/podcast/:path*",
         headers: [
           {
             key: "Cache-Control",

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ShieldCheck, Rss } from "lucide-react";
+import { ShieldCheck, Rss, Headphones } from "lucide-react";
 import { SocialLinks } from "@/components/social-links";
 import { CookieSettingsButton } from "@/components/cookie-settings-button";
 import { BrandLogo } from "@/components/brand-logo";
@@ -145,6 +145,12 @@ export function Footer({ discordInviteUrl }: FooterProps = {}) {
                   <Rss className="w-3.5 h-3.5 text-brand-purple" />
                   Feed RSS (/feed.xml)
                 </a>
+              </li>
+              <li>
+                <Link href="/podcast" className="hover:text-[#1DB954] transition-colors flex items-center gap-1.5">
+                  <Headphones className="w-3.5 h-3.5 text-[#1DB954]" />
+                  Podcast (Spotify & RSS)
+                </Link>
               </li>
             </ul>
           </div>

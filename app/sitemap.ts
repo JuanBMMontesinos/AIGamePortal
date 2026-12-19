@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { getAllPostsForSitemap, getCategories, getGameHubs, getGameHubPostCounts } from "@/lib/data/api";
+import { getAllPodcastEpisodeSlugs } from "@/lib/data/podcast";
 import { getSiteUrl } from "@/lib/utils";
 import { MIN_INDEXABLE_HUB_POSTS } from "@/lib/constants/contact";
 
@@ -21,6 +22,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date(),
       changeFrequency: "daily",
       priority: 0.9,
+    },
+    {
+      url: `${siteUrl}/podcast`,
+      lastModified: new Date(),
+      changeFrequency: "daily",
+      priority: 0.85,
     },
     {
       url: `${siteUrl}/transparencia-editorial`,
@@ -67,7 +74,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   // 4. Todas as matérias publicadas no portal
-  const posts = await getAllPostsForSitemap();
+  const [posts, podcastSlugs] = await Promise.all([
+    getAllPostsForSitemap(),
+    getAllPodcastEpisodeSlugs(),
+  ]);
   const postRoutes: MetadataRoute.Sitemap = posts.map((post) => {
     let lastModified: Date;
     try {
@@ -87,5 +97,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     };
   });
 
-  return [...staticRoutes, ...categoryRoutes, ...gameHubRoutes, ...postRoutes];
+  // 5. Episódios publicados do Podcast
+  const podcastRoutes: MetadataRoute.Sitemap = podcastSlugs.map((ep) => {
+    const parsedDate = new Date(ep.updated_at);
+    return {
+      url: `${siteUrl}/podcast/${ep.slug}`,
+      lastModified: Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate,
+      changeFrequency: "weekly",
+      priority: 0.8,
+    };
+  });
+
+  return [...staticRoutes, ...categoryRoutes, ...gameHubRoutes, ...postRoutes, ...podcastRoutes];
 }

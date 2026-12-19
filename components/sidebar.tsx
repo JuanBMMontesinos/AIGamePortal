@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { Flame, TrendingUp, ArrowUpRight, Send, BellRing } from "lucide-react";
-import { Post, Category, AffiliateProduct } from "@/types/database";
+import { Post, Category, AffiliateProduct, PodcastEpisode } from "@/types/database";
 import { formatRelativeTime } from "@/lib/utils";
 import { extractCommunityPulseItems } from "@/lib/utils/community-pulse";
 import { SOCIAL_LINKS } from "@/lib/constants/socials";
+import { getLatestPodcastEpisode, getPublicPodcastShowMeta } from "@/lib/data/podcast";
 import { AdBanner } from "@/components/AdBanner";
 import { NewsletterBox } from "@/components/NewsletterBox";
 import { SocialLinks } from "@/components/social-links";
+import { PodcastAudioPlayer } from "@/components/podcast-player";
 
 interface SidebarProps {
   trendingPosts: Post[];
@@ -15,17 +17,24 @@ interface SidebarProps {
   showAdBanner?: boolean;
   featuredProduct?: AffiliateProduct | null;
   discordInviteUrl?: string;
+  latestPodcastEpisode?: PodcastEpisode | null;
 }
 
-export function Sidebar({
+export async function Sidebar({
   trendingPosts,
   categories,
   pulsePosts,
   showAdBanner = true,
   featuredProduct = null,
   discordInviteUrl,
+  latestPodcastEpisode,
 }: SidebarProps) {
   const pulseItems = extractCommunityPulseItems(pulsePosts);
+  const podcastEpisode =
+    latestPodcastEpisode !== undefined
+      ? latestPodcastEpisode
+      : await getLatestPodcastEpisode();
+  const podcastMeta = getPublicPodcastShowMeta();
 
   return (
     <aside className="w-full lg:h-full lg:flex lg:flex-col space-y-8">
@@ -64,6 +73,20 @@ export function Sidebar({
           <span>Entrar no Telegram Agora</span>
         </a>
       </div>
+
+      {/* 0.1 Último Boletim Diário em Áudio (Podcast) */}
+      {podcastEpisode && (
+        <PodcastAudioPlayer
+          variant="compact"
+          title={podcastEpisode.title}
+          episodeNumber={podcastEpisode.episode_number}
+          audioUrl={podcastEpisode.audio_url}
+          durationSeconds={podcastEpisode.duration_seconds}
+          slug={podcastEpisode.slug}
+          spotifyUrl={podcastEpisode.spotify_episode_url || podcastMeta.spotifyShowUrl}
+          rssUrl={podcastMeta.rssUrl}
+        />
+      )}
 
       {/* 1. Mais Lidas / Em Alta */}
       <div className="rounded-2xl border border-zinc-200 dark:border-gamer-800 bg-white dark:bg-gamer-900 p-6 shadow-sm">

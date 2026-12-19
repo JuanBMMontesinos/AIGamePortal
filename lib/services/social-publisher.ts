@@ -1748,3 +1748,133 @@ export async function publishToSocialNetworks(
     reddit: redditResult,
   };
 }
+
+// ============================================================================
+// DIVULGAÇÃO CRUZADA DE EPISÓDIO DE PODCAST (TELEGRAM, X E FACEBOOK)
+// ============================================================================
+
+export interface PodcastSocialPayload {
+  episodeNumber: number;
+  title: string;
+  slug: string;
+  url: string;
+  summary: string;
+  highlights: string[];
+  durationFormatted: string;
+  coverImageUrl?: string | null;
+  spotifyUrl?: string | null;
+}
+
+export interface PodcastSocialCopy {
+  telegram: string;
+  twitter: string;
+  facebook: string;
+}
+
+export interface PodcastSocialPublishResult {
+  telegram: ChannelPublishResult;
+  twitter: ChannelPublishResult;
+  facebook: ChannelPublishResult;
+}
+
+/**
+ * Gera copies dedicadas para divulgação do boletim diário em podcast
+ * no Telegram (HTML), X/Twitter (<= 280 chars) e Facebook (Link Card).
+ */
+export function buildPodcastSocialCopy(
+  payload: PodcastSocialPayload,
+  options?: { twitterIncludeUrl?: boolean }
+): PodcastSocialCopy {
+  const cleanTitle = `🎙️ Ep. #${payload.episodeNumber}: ${payload.title.trim()}`;
+  const bullets = payload.highlights.filter(Boolean).slice(0, 2);
+  const hashtagsLine = "#Podcast #Games #NoticiasGames #Spotify";
+  const safeSpotifyHref =
+    payload.spotifyUrl && /^https:\/\/open\.spotify\.com\//i.test(payload.spotifyUrl)
+      ? payload.spotifyUrl
+      : null;
+
+  // Telegram (HTML escapado, respeitando 1024 caracteres visíveis)
+  const telegramBase = buildTelegramCopy({
+    title: `🎙️ Ep. #${payload.episodeNumber} (${payload.durationFormatted}) — ${payload.title.trim()}`,
+    bullets,
+    url: payload.url,
+    hashtagsLine,
+    isRumor: false,
+  });
+  const telegram =
+    safeSpotifyHref && getTelegramVisibleLength(telegramBase) < 920
+      ? truncateTelegramCaption(
+          `${telegramBase}\n\n🎧 <a href="${escapeTelegramHtml(safeSpotifyHref)}">Ouvir no Spotify</a>`,
+          1024
+        )
+      : telegramBase;
+
+  // X/Twitter (<= 280 chars, respeitando escolha com/sem URL)
+  const twitter = buildTwitterCopy({
+    hook: cleanTitle,
+    bullets,
+    url: payload.url,
+    hashtagsLine: "#Podcast #Games #NoticiasGames",
+    includeUrl: options?.twitterIncludeUrl ?? true,
+  });
+
+  // Facebook (Link Card Open Graph via campo `link`)
+  const facebookLines = [
+    `${cleanTitle} (${payload.durationFormatted})`,
+    payload.summary.trim(),
+    bullets.length > 0 ? bullets.map((b) => `▪️ ${b}`).join("\n") : "",
+    safeSpotifyHref
+      ? `🎧 Ouça no portal abaixo ou no Spotify: ${safeSpotifyHref}`
+      : "🎧 Ouça agora no player oficial do portal:",
+    hashtagsLine,
+  ].filter(Boolean);
+
+  return {
+    telegram,
+    twitter,
+    facebook: facebookLines.join("\n\n"),
+  };
+}
+
+/**
+ * Anuncia um novo episódio do podcast nos canais ativos (Telegram, X e Facebook),
+ * respeitando integralmente os switches, limites e auto-pausa de `/admin/redes`.
+ */
+export async function publishPodcastEpisodeToSocials(
+  payload: PodcastSocialPayload
+): Promise<PodcastSocialPublishResult> {
+  console.log(`\n🎙️ [SocialPublisher:Podcast] Divulgando Ep. #${payload.episodeNumber}: "${payload.title}"`);
+  const settings = await getSocialSettingsAdmin();
+  const copy = buildPodcastSocialCopy(payload, {
+    twitterIncludeUrl: Boolean(settings.twitter_include_url),
+  });
+
+  const articleLikePayload: SocialArticlePayload = {
+    title: `Ep. #${payload.episodeNumber}: ${payload.title}`,
+    slug: `podcast/${payload.slug}`,
+    url: payload.url,
+    tldr: payload.highlights,
+    category: "geral",
+    coverImageUrl: payload.coverImageUrl,
+    isRumor: false,
+    reliabilityScore: 5,
+    platforms: [],
+  };
+
+  const [telegramOutcome, twitterOutcome, facebookOutcome] = await Promise.allSettled([
+    sendToTelegram(articleLikePayload, copy.telegram, settings),
+    sendToTwitter(articleLikePayload, copy.twitter, settings),
+    sendToFacebook(articleLikePayload, copy.facebook, settings),
+  ]);
+
+  const toResult = (outcome: PromiseSettledResult<ChannelPublishResult>): ChannelPublishResult =>
+    outcome.status === "fulfilled"
+      ? outcome.value
+      : { success: false, error: outcome.reason?.message || String(outcome.reason) };
+
+  return {
+    telegram: toResult(telegramOutcome),
+    twitter: toResult(twitterOutcome),
+    facebook: toResult(facebookOutcome),
+  };
+}

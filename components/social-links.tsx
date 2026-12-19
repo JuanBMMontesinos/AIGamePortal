@@ -83,6 +83,17 @@ export function SocialIcon({
           <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
         </svg>
       );
+    case "spotify":
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          className={className}
+          aria-hidden="true"
+        >
+          <path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z" />
+        </svg>
+      );
     default:
       return null;
   }
@@ -92,6 +103,21 @@ interface SocialLinksProps {
   variant?: "header" | "footer" | "footer-bottom" | "sidebar" | "mobile" | "article";
   className?: string;
   discordUrl?: string;
+}
+
+function getLinkProps(url: string): {
+  href: string;
+  target?: "_blank";
+  rel?: "noopener noreferrer";
+} {
+  if (url.startsWith("/")) {
+    return { href: url };
+  }
+  return {
+    href: url,
+    target: "_blank",
+    rel: "noopener noreferrer",
+  };
 }
 
 export function SocialLinks({
@@ -110,19 +136,30 @@ export function SocialLinks({
   if (variant === "header") {
     return (
       <div className={`flex items-center gap-2.5 ${className}`}>
-        {links.map((social) => (
-          <a
-            key={social.id}
-            href={social.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={`${social.name}: ${social.description}`}
-            aria-label={`${social.name} oficial do Made By AI Games`}
-            className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-all duration-200 hover:scale-110 p-0.5"
-          >
-            <SocialIcon id={social.id} className="w-3.5 h-3.5" />
-          </a>
-        ))}
+        {links.map((social) => {
+          const props = getLinkProps(social.url);
+          return social.url.startsWith("/") ? (
+            <Link
+              key={social.id}
+              href={social.url}
+              title={`${social.name}: ${social.description}`}
+              aria-label={`${social.name} oficial do Made By AI Games`}
+              className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-all duration-200 hover:scale-110 p-0.5"
+            >
+              <SocialIcon id={social.id} className="w-3.5 h-3.5" />
+            </Link>
+          ) : (
+            <a
+              key={social.id}
+              {...props}
+              title={`${social.name}: ${social.description}`}
+              aria-label={`${social.name} oficial do Made By AI Games`}
+              className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-all duration-200 hover:scale-110 p-0.5"
+            >
+              <SocialIcon id={social.id} className="w-3.5 h-3.5" />
+            </a>
+          );
+        })}
       </div>
     );
   }
@@ -135,19 +172,30 @@ export function SocialLinks({
           Nossas Comunidades
         </span>
         <div className="flex items-center flex-wrap gap-2">
-          {links.map((social) => (
-            <a
-              key={social.id}
-              href={social.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={`${social.name} (${social.handle})`}
-              aria-label={`${social.name} oficial do Made By AI Games`}
-              className={`p-2 rounded-xl bg-zinc-200/60 dark:bg-gamer-900 border border-zinc-300/50 dark:border-gamer-800 text-zinc-600 dark:text-zinc-400 hover:scale-105 active:scale-95 transition-all duration-200 shadow-sm ${social.hoverColorClass}`}
-            >
-              <SocialIcon id={social.id} className="w-4 h-4" />
-            </a>
-          ))}
+          {links.map((social) => {
+            const props = getLinkProps(social.url);
+            return social.url.startsWith("/") ? (
+              <Link
+                key={social.id}
+                href={social.url}
+                title={`${social.name} (${social.handle})`}
+                aria-label={`${social.name} oficial do Made By AI Games`}
+                className={`p-2 rounded-xl bg-zinc-200/60 dark:bg-gamer-900 border border-zinc-300/50 dark:border-gamer-800 text-zinc-600 dark:text-zinc-400 hover:scale-105 active:scale-95 transition-all duration-200 shadow-sm ${social.hoverColorClass}`}
+              >
+                <SocialIcon id={social.id} className="w-4 h-4" />
+              </Link>
+            ) : (
+              <a
+                key={social.id}
+                {...props}
+                title={`${social.name} (${social.handle})`}
+                aria-label={`${social.name} oficial do Made By AI Games`}
+                className={`p-2 rounded-xl bg-zinc-200/60 dark:bg-gamer-900 border border-zinc-300/50 dark:border-gamer-800 text-zinc-600 dark:text-zinc-400 hover:scale-105 active:scale-95 transition-all duration-200 shadow-sm ${social.hoverColorClass}`}
+              >
+                <SocialIcon id={social.id} className="w-4 h-4" />
+              </a>
+            );
+          })}
         </div>
       </div>
     );
@@ -157,19 +205,30 @@ export function SocialLinks({
   if (variant === "footer-bottom") {
     return (
       <div className={`flex items-center gap-3 ${className}`}>
-        {links.map((social) => (
-          <a
-            key={social.id}
-            href={social.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={social.name}
-            aria-label={social.name}
-            className="text-zinc-400 hover:text-brand-purple dark:hover:text-white transition-colors"
-          >
-            <SocialIcon id={social.id} className="w-3.5 h-3.5" />
-          </a>
-        ))}
+        {links.map((social) => {
+          const props = getLinkProps(social.url);
+          return social.url.startsWith("/") ? (
+            <Link
+              key={social.id}
+              href={social.url}
+              title={social.name}
+              aria-label={social.name}
+              className="text-zinc-400 hover:text-brand-purple dark:hover:text-white transition-colors"
+            >
+              <SocialIcon id={social.id} className="w-3.5 h-3.5" />
+            </Link>
+          ) : (
+            <a
+              key={social.id}
+              {...props}
+              title={social.name}
+              aria-label={social.name}
+              className="text-zinc-400 hover:text-brand-purple dark:hover:text-white transition-colors"
+            >
+              <SocialIcon id={social.id} className="w-3.5 h-3.5" />
+            </a>
+          );
+        })}
       </div>
     );
   }
@@ -200,39 +259,54 @@ export function SocialLinks({
         </p>
 
         <div className="space-y-2">
-          {links.map((social) => (
-            <a
-              key={social.id}
-              href={social.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`flex items-center justify-between p-2.5 rounded-xl border border-zinc-200/80 dark:border-gamer-800 bg-zinc-50/70 dark:bg-gamer-950/60 hover:bg-zinc-100 dark:hover:bg-gamer-850 transition-all group ${social.hoverColorClass}`}
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="text-zinc-600 dark:text-zinc-400 group-hover:scale-110 transition-transform">
-                  <SocialIcon id={social.id} className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-brand-purple transition-colors">
-                    {social.name}
+          {links.map((social) => {
+            const props = getLinkProps(social.url);
+            const inner = (
+              <>
+                <div className="flex items-center gap-2.5">
+                  <div className="text-zinc-600 dark:text-zinc-400 group-hover:scale-110 transition-transform">
+                    <SocialIcon id={social.id} className="w-4 h-4" />
                   </div>
-                  <div className="text-[10px] text-zinc-400 truncate max-w-[140px]">
-                    {social.handle}
+                  <div>
+                    <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-brand-purple transition-colors">
+                      {social.name}
+                    </div>
+                    <div className="text-[10px] text-zinc-400 truncate max-w-[140px]">
+                      {social.handle}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              {social.badge ? (
-                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-brand-purple/15 text-brand-purple border border-brand-purple/30 uppercase">
-                  {social.badge}
-                </span>
-              ) : (
-                <span className="text-[10px] text-zinc-400 group-hover:translate-x-0.5 transition-transform">
-                  →
-                </span>
-              )}
-            </a>
-          ))}
+                {social.badge ? (
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-brand-purple/15 text-brand-purple border border-brand-purple/30 uppercase">
+                    {social.badge}
+                  </span>
+                ) : (
+                  <span className="text-[10px] text-zinc-400 group-hover:translate-x-0.5 transition-transform">
+                    →
+                  </span>
+                )}
+              </>
+            );
+
+            return social.url.startsWith("/") ? (
+              <Link
+                key={social.id}
+                href={social.url}
+                className={`flex items-center justify-between p-2.5 rounded-xl border border-zinc-200/80 dark:border-gamer-800 bg-zinc-50/70 dark:bg-gamer-950/60 hover:bg-zinc-100 dark:hover:bg-gamer-850 transition-all group ${social.hoverColorClass}`}
+              >
+                {inner}
+              </Link>
+            ) : (
+              <a
+                key={social.id}
+                {...props}
+                className={`flex items-center justify-between p-2.5 rounded-xl border border-zinc-200/80 dark:border-gamer-800 bg-zinc-50/70 dark:bg-gamer-950/60 hover:bg-zinc-100 dark:hover:bg-gamer-850 transition-all group ${social.hoverColorClass}`}
+              >
+                {inner}
+              </a>
+            );
+          })}
         </div>
       </div>
     );
@@ -246,18 +320,28 @@ export function SocialLinks({
           Comunidades & Redes Sociais
         </div>
         <div className="grid grid-cols-2 gap-2">
-          {links.map((social) => (
-            <a
-              key={social.id}
-              href={social.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 bg-zinc-100/80 dark:bg-gamer-900/80 border border-zinc-200/60 dark:border-gamer-800 hover:border-brand-purple/40 hover:text-brand-purple transition-colors"
-            >
-              <SocialIcon id={social.id} className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{social.name}</span>
-            </a>
-          ))}
+          {links.map((social) => {
+            const props = getLinkProps(social.url);
+            return social.url.startsWith("/") ? (
+              <Link
+                key={social.id}
+                href={social.url}
+                className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 bg-zinc-100/80 dark:bg-gamer-900/80 border border-zinc-200/60 dark:border-gamer-800 hover:border-brand-purple/40 hover:text-brand-purple transition-colors"
+              >
+                <SocialIcon id={social.id} className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{social.name}</span>
+              </Link>
+            ) : (
+              <a
+                key={social.id}
+                {...props}
+                className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 bg-zinc-100/80 dark:bg-gamer-900/80 border border-zinc-200/60 dark:border-gamer-800 hover:border-brand-purple/40 hover:text-brand-purple transition-colors"
+              >
+                <SocialIcon id={social.id} className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{social.name}</span>
+              </a>
+            );
+          })}
         </div>
       </div>
     );
@@ -276,19 +360,30 @@ export function SocialLinks({
           </span>
         </div>
         <div className="flex items-center gap-2">
-          {links.map((social) => (
-            <a
-              key={social.id}
-              href={social.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={`${social.name} (${social.handle})`}
-              aria-label={`${social.name} oficial do Made By AI Games`}
-              className={`p-1.5 rounded-lg border border-zinc-200 dark:border-gamer-700 bg-white dark:bg-gamer-850 text-zinc-700 dark:text-zinc-300 hover:scale-105 transition-all shadow-xs ${social.hoverColorClass}`}
-            >
-              <SocialIcon id={social.id} className="w-3.5 h-3.5" />
-            </a>
-          ))}
+          {links.map((social) => {
+            const props = getLinkProps(social.url);
+            return social.url.startsWith("/") ? (
+              <Link
+                key={social.id}
+                href={social.url}
+                title={`${social.name} (${social.handle})`}
+                aria-label={`${social.name} oficial do Made By AI Games`}
+                className={`p-1.5 rounded-lg border border-zinc-200 dark:border-gamer-700 bg-white dark:bg-gamer-850 text-zinc-700 dark:text-zinc-300 hover:scale-105 transition-all shadow-xs ${social.hoverColorClass}`}
+              >
+                <SocialIcon id={social.id} className="w-3.5 h-3.5" />
+              </Link>
+            ) : (
+              <a
+                key={social.id}
+                {...props}
+                title={`${social.name} (${social.handle})`}
+                aria-label={`${social.name} oficial do Made By AI Games`}
+                className={`p-1.5 rounded-lg border border-zinc-200 dark:border-gamer-700 bg-white dark:bg-gamer-850 text-zinc-700 dark:text-zinc-300 hover:scale-105 transition-all shadow-xs ${social.hoverColorClass}`}
+              >
+                <SocialIcon id={social.id} className="w-3.5 h-3.5" />
+              </a>
+            );
+          })}
         </div>
       </div>
     );
