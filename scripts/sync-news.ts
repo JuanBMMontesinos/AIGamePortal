@@ -181,9 +181,10 @@ const OFFICIAL_FEEDS: FeedConfig[] = [
   },
 ];
 
-// Limite de itens por feed e teto diário editorial configurável
+// Limite de itens por feed, por rodada e teto diário editorial configuráveis
 const MAX_ITEMS_PER_FEED = Number(process.env.MAX_ITEMS_PER_FEED) || 3;
-const MAX_POSTS_PER_DAY = Number(process.env.MAX_POSTS_PER_DAY ?? 5);
+const MAX_POSTS_PER_RUN = Number(process.env.MAX_POSTS_PER_RUN ?? 5);
+const MAX_POSTS_PER_DAY = Number(process.env.MAX_POSTS_PER_DAY ?? 30);
 const PUBLISH_MODE: "draft" | "published" =
   process.env.PUBLISH_MODE === "draft" ? "draft" : "published";
 const SIMILARITY_THRESHOLD = 0.82;
@@ -1292,7 +1293,7 @@ export async function runNewsSync() {
       .gte("created_at", startOfDayBrUtc);
     postsPublishedToday = todayCount ?? 0;
     console.log(
-      `\n📅 [Cadência Editorial] Modo: ${PUBLISH_MODE.toUpperCase()} | Matérias criadas hoje (BRT): ${postsPublishedToday}/${MAX_POSTS_PER_DAY}`
+      `\n📅 [Cadência Editorial] Modo: ${PUBLISH_MODE.toUpperCase()} | Por rodada: ${MAX_POSTS_PER_RUN > 0 ? MAX_POSTS_PER_RUN : "ilimitado"} | Matérias criadas hoje (BRT): ${postsPublishedToday}/${MAX_POSTS_PER_DAY}`
     );
     if (postsPublishedToday >= MAX_POSTS_PER_DAY) {
       console.log(
@@ -1314,7 +1315,15 @@ export async function runNewsSync() {
   // 5. Iteração pelas fontes ativas (Supabase + Seeds Oficiais)
   let timeLimitReached = false;
   let dailyCapReached = false;
+  let runCapReached = false;
   for (const feedConfig of activeFeeds) {
+    if (MAX_POSTS_PER_RUN > 0 && totalPublished >= MAX_POSTS_PER_RUN) {
+      runCapReached = true;
+      console.log(
+        `\n📅 [Cadência Editorial] Teto por rodada atingido (${totalPublished}/${MAX_POSTS_PER_RUN}). Encerrando ciclo.`
+      );
+      break;
+    }
     if (MAX_POSTS_PER_DAY > 0 && postsPublishedToday + totalPublished >= MAX_POSTS_PER_DAY) {
       dailyCapReached = true;
       console.log(
@@ -1400,6 +1409,13 @@ export async function runNewsSync() {
     console.log(`  🔎 ${itemsToProcess.length} itens recentes selecionados para análise.`);
 
     for (const item of itemsToProcess) {
+      if (MAX_POSTS_PER_RUN > 0 && totalPublished >= MAX_POSTS_PER_RUN) {
+        runCapReached = true;
+        console.log(
+          `\n📅 [Cadência Editorial] Teto por rodada atingido (${totalPublished}/${MAX_POSTS_PER_RUN}). Encerrando ciclo.`
+        );
+        break;
+      }
       if (MAX_POSTS_PER_DAY > 0 && postsPublishedToday + totalPublished >= MAX_POSTS_PER_DAY) {
         dailyCapReached = true;
         console.log(
@@ -2016,7 +2032,7 @@ export async function runNewsSync() {
         totalErrors++;
       }
     }
-    if (timeLimitReached || dailyCapReached) {
+    if (timeLimitReached || dailyCapReached || runCapReached) {
       break;
     }
   }
