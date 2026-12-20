@@ -64,9 +64,9 @@ export function AdminNav({ onLogout }: AdminNavProps) {
   return (
     <nav
       aria-label="Navegação administrativa"
-      className="flex flex-wrap items-center justify-between gap-3 p-2.5 sm:p-3 bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-sm dark:shadow-none backdrop-blur-md print:hidden"
+      className="flex flex-wrap items-center justify-between gap-2 p-2.5 sm:p-3 bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-sm dark:shadow-none backdrop-blur-md print:hidden"
     >
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1">
         {ADMIN_NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive =
@@ -79,8 +79,8 @@ export function AdminNav({ onLogout }: AdminNavProps) {
               aria-current={isActive ? "page" : undefined}
               className={
                 isActive
-                  ? "inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold bg-brand-purple text-white shadow-md shadow-brand-purple/25"
-                  : "inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                  ? "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap bg-brand-purple text-white shadow-md shadow-brand-purple/25"
+                  : "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
               }
             >
               <Icon className="w-4 h-4 shrink-0" />
@@ -90,13 +90,13 @@ export function AdminNav({ onLogout }: AdminNavProps) {
         })}
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 shrink-0">
         <button
           type="button"
           onClick={handleLogoutClick}
           disabled={loggingOut}
           title="Encerrar sessão de administrador"
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition-colors cursor-pointer disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition-colors cursor-pointer disabled:opacity-50"
         >
           <LogOut className="w-3.5 h-3.5 shrink-0" />
           <span>{loggingOut ? "Saindo..." : "Sair"}</span>

@@ -25,7 +25,7 @@ export default async function AdminPostsPage() {
   const initialData = await getAdminPostsList({ status: "all", page: 1, limit: 20 });
 
   return (
-    <div className="max-w-7xl mx-auto py-8 px-4 space-y-6">
+    <div className="max-w-7xl mx-auto space-y-6">
       <AdminNav />
       <AdminPostsView initialData={initialData} />
     </div>
