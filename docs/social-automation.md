@@ -30,8 +30,7 @@ Assim que uma notícia inédita e verificada é gravada no banco de dados e seu 
 2. **X (Twitter)**: Publicação de tweet via `twitter-api-v2` utilizando OAuth 1.0a User Context, respeitando rigorosamente o limite de 280 caracteres.
 3. **Facebook (Página Oficial)**: Publicação automática via Meta Graph API (`v25.0`, `POST /{page-id}/feed`) com Link Card Open Graph (`og:image`, `og:title`, `og:description`) apontando para o artigo canônico.
 4. **Instagram Business**: Publicação automática via Meta Graph API (`v25.0`, container + polling até `FINISHED` + `media_publish`) usando **Card Editorial 4:5 (`1080x1350` JPEG sRGB)** gerado dinamicamente em `/api/social/instagram-card/[slug]` (`lib/services/instagram-card.tsx`) com legenda adaptada e CTA para link na bio.
-5. **Reddit (Preparado / Pausado por padrão)**: Conector OAuth2 (`POST /api/submit` + comentário opcional com TL;DR) mantido desabilitado (`is_reddit_enabled: false`) até aprovação na *Responsible Builder Policy* do Reddit, restrito a subreddit próprio oficial (`r/MadeByAiGames`).
-6. **YouTube (Fora de escopo automático)**: A YouTube Data API v3 não oferece endpoint público para *Community Posts* (texto + imagem); a automação eventual de Shorts em vídeo exigiria pipeline próprio de renderização e *Compliance Audit* no Google Cloud.
+5. **YouTube (Fora de escopo automático)**: A YouTube Data API v3 não oferece endpoint público para *Community Posts* (texto + imagem); a automação eventual de Shorts em vídeo exigiria pipeline próprio de renderização e *Compliance Audit* no Google Cloud.
 
 ```mermaid
 flowchart LR
@@ -45,14 +44,12 @@ flowchart LR
         E --> F2[Twitter API v2]
         E --> F3[Meta Graph API v25.0 Facebook]
         E --> F4[Card 4:5 JPEG + Instagram v25.0]
-        E -.-> F5[Reddit OAuth2 - Pausado por padrão]
     end
     
     F1 -->|Foto + HTML + Botão| G1[Canal Telegram]
     F2 -->|Tweet <= 280 chars| G2[Feed X/Twitter]
     F3 -->|Link Card Open Graph| G3[Página Facebook]
     F4 -->|Card 1080x1350 JPEG| G4[Feed Instagram]
-    F5 -.->|Somente após aprovação API| G5[r/MadeByAiGames]
 ```
 
 ---
@@ -149,12 +146,6 @@ A função `generateSocialCopy(payload)` transforma os metadados brutos do artig
 - **Legenda (`buildInstagramCopy`)**: Respeita o limite de 2.200 caracteres e substitui links crus não-clicáveis por CTA orientado à bio (`madebyai.work`).
 - **Fluxo de publicação**: `POST /{ig-user-id}/media` → polling `waitForInstagramContainerReady()` até `FINISHED` → `POST /{ig-user-id}/media_publish`.
 
-### 3.5 Reddit (OAuth2 — Preparado e Pausado por Padrão)
-
-- **Endpoints**: `POST https://www.reddit.com/api/v1/access_token` (`refresh_token`) → `POST https://oauth.reddit.com/api/submit` (`kind=link`) → comentário best-effort com TL;DR em `POST https://oauth.reddit.com/api/comment`.
-- **Parser de erros em HTTP 200 OK**: O Reddit retorna erros como `RATELIMIT` e `ALREADY_SUB` dentro do JSON `json.errors` mesmo com status HTTP 200; o conector trata `ALREADY_SUB` como `skipped: true` e `RATELIMIT` como retentável.
-- **Política anti-spam**: Configure exclusivamente um subreddit oficial próprio (ex.: `r/MadeByAiGames`), nunca subreddits comunitários de terceiros.
-
 ---
 
 ## 4. Como Configurar as Credenciais
@@ -230,12 +221,6 @@ A função `generateSocialCopy(payload)` transforma os metadados brutos do artig
    INSTAGRAM_BUSINESS_ACCOUNT_ID=seu_ig_business_account_id
    INSTAGRAM_ACCESS_TOKEN=seu_token_meta_permanente
    ```
-
-### 4.4 Reddit (OAuth2 — Após Aprovação na Responsible Builder Policy)
-
-1. Crie um subreddit oficial próprio (ex.: `r/MadeByAiGames`) e uma conta dedicada ao bot (ex.: `u/MadeByAiGamesBot`), adicionando-a como moderadora do subreddit.
-2. Envie a solicitação de acesso à API sob a **Responsible Builder Policy** descrevendo publicação automatizada de baixo volume exclusivamente no próprio subreddit.
-3. Após aprovação, gere o `refresh_token` OAuth2 com escopo `submit` (e `identity`) e preencha `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REDDIT_REFRESH_TOKEN`, `REDDIT_SUBREDDIT` e `REDDIT_USER_AGENT` antes de ligar o switch em `/admin/redes`.
 
 ---
 

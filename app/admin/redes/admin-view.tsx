@@ -12,7 +12,6 @@ import {
   Camera,
   Info,
   Globe,
-  MessageSquare,
   Zap,
   Filter,
   Link2,
@@ -44,9 +43,6 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
   const [isFacebookEnabled, setIsFacebookEnabled] = useState(
     Boolean(initialSettings.is_facebook_enabled)
   );
-  const [isRedditEnabled, setIsRedditEnabled] = useState(
-    Boolean(initialSettings.is_reddit_enabled)
-  );
   const [twitterReason, setTwitterReason] = useState(initialSettings.twitter_disabled_reason || "");
   const [telegramReason, setTelegramReason] = useState(initialSettings.telegram_disabled_reason || "");
   const [instagramReason, setInstagramReason] = useState(
@@ -54,10 +50,6 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
   );
   const [facebookReason, setFacebookReason] = useState(
     initialSettings.facebook_disabled_reason || ""
-  );
-  const [redditReason, setRedditReason] = useState(initialSettings.reddit_disabled_reason || "");
-  const [redditSubreddit, setRedditSubreddit] = useState(
-    initialSettings.reddit_target_subreddit || initialKpis.redditTargetSubreddit || "MadeByAiGames"
   );
 
   // Estados de prioridade, limite, auto-pausa e formato do X
@@ -93,7 +85,6 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
   const [testingTelegram, setTestingTelegram] = useState(false);
   const [testingFacebook, setTestingFacebook] = useState(false);
   const [testingInstagram, setTestingInstagram] = useState(false);
-  const [testingReddit, setTestingReddit] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
 
   // Formatação de datas
@@ -118,13 +109,10 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
     setIsTelegramEnabled(nextSettings.is_telegram_enabled);
     setIsInstagramEnabled(Boolean(nextSettings.is_instagram_enabled));
     setIsFacebookEnabled(Boolean(nextSettings.is_facebook_enabled));
-    setIsRedditEnabled(Boolean(nextSettings.is_reddit_enabled));
     setTwitterReason(nextSettings.twitter_disabled_reason || "");
     setTelegramReason(nextSettings.telegram_disabled_reason || "");
     setInstagramReason(nextSettings.instagram_disabled_reason || "");
     setFacebookReason(nextSettings.facebook_disabled_reason || "");
-    setRedditReason(nextSettings.reddit_disabled_reason || "");
-    setRedditSubreddit(nextSettings.reddit_target_subreddit || "MadeByAiGames");
     setTwitterPriorityMode(nextSettings.twitter_priority_mode || "official_only");
     setTwitterMinReliability(
       Number.isFinite(nextSettings.twitter_min_reliability)
@@ -190,13 +178,10 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
           is_telegram_enabled: isTelegramEnabled,
           is_instagram_enabled: isInstagramEnabled,
           is_facebook_enabled: isFacebookEnabled,
-          is_reddit_enabled: isRedditEnabled,
           twitter_disabled_reason: twitterReason,
           telegram_disabled_reason: telegramReason,
           instagram_disabled_reason: instagramReason,
           facebook_disabled_reason: facebookReason,
-          reddit_disabled_reason: redditReason,
-          reddit_target_subreddit: redditSubreddit,
           twitter_priority_mode: twitterPriorityMode,
           twitter_min_reliability: twitterMinReliability,
           twitter_allow_rumors: twitterAllowRumors,
@@ -218,13 +203,10 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
           isTelegramEnabled: data.settings.is_telegram_enabled,
           isInstagramEnabled: Boolean(data.settings.is_instagram_enabled),
           isFacebookEnabled: Boolean(data.settings.is_facebook_enabled),
-          isRedditEnabled: Boolean(data.settings.is_reddit_enabled),
           twitterDisabledReason: data.settings.twitter_disabled_reason,
           telegramDisabledReason: data.settings.telegram_disabled_reason,
           instagramDisabledReason: data.settings.instagram_disabled_reason,
           facebookDisabledReason: data.settings.facebook_disabled_reason,
-          redditDisabledReason: data.settings.reddit_disabled_reason,
-          redditTargetSubreddit: data.settings.reddit_target_subreddit || prev.redditTargetSubreddit,
           twitterPriorityMode: data.settings.twitter_priority_mode,
           twitterDailyLimit: data.settings.twitter_daily_limit,
           twitterIncludeUrl: Boolean(data.settings.twitter_include_url),
@@ -402,42 +384,6 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
     }
   };
 
-  // Disparo de teste para o Reddit
-  const handleTestReddit = async () => {
-    setTestingReddit(true);
-    setFeedback(null);
-
-    try {
-      const res = await fetch("/api/admin/social", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "test_reddit" }),
-      });
-
-      const data = await res.json();
-
-      if (res.ok && data.success) {
-        setFeedback({
-          type: "success",
-          text: `👽 Post de teste publicado com sucesso no Reddit! (ID: ${data.postId || "OK"})`,
-        });
-      } else {
-        setFeedback({
-          type: "error",
-          text: data.error || "Falha ao testar publicação no Reddit.",
-        });
-      }
-    } catch {
-      setFeedback({
-        type: "error",
-        text: "Erro de conexão ao testar disparo no Reddit.",
-      });
-    } finally {
-      setTestingReddit(false);
-      refreshData();
-    }
-  };
-
   // Atualizar dados da tela
   const refreshData = async () => {
     try {
@@ -475,7 +421,7 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
               Painel de Redes Sociais
             </h1>
             <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1">
-              Gerencie o status de ativação, telemetria e testes de postagens automáticas no X (Twitter), Telegram, Facebook, Instagram e Reddit.
+              Gerencie o status de ativação, telemetria e testes de postagens automáticas no X (Twitter), Telegram, Facebook e Instagram.
             </p>
           </div>
 
@@ -630,7 +576,7 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
         {/* ==================================================================== */}
         {/* 3. CARDS DE KPIS E STATUS DAS REDES */}
         {/* ==================================================================== */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Card 1: X (Twitter) Status */}
           <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800/80 shadow-sm dark:shadow-none space-y-2.5">
             <div className="flex items-center justify-between">
@@ -730,35 +676,12 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
               {kpis.isInstagramConfigured ? "Card Editorial 4:5 + v25.0" : "Aguardando credenciais Meta"}
             </p>
           </div>
-
-          {/* Card 5: Reddit Status */}
-          <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800/80 shadow-sm dark:shadow-none space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider">
-                Reddit
-              </span>
-              <MessageSquare className="w-4 h-4 text-orange-600 dark:text-orange-400" />
-            </div>
-            <div className="flex items-center gap-2">
-              <span
-                className={`w-3 h-3 rounded-full ${
-                  isRedditEnabled ? "bg-emerald-500 shadow-lg shadow-emerald-500/50" : "bg-zinc-400 dark:bg-zinc-600"
-                }`}
-              />
-              <span className="text-lg font-black text-zinc-900 dark:text-white">
-                {isRedditEnabled ? "Habilitado" : "Pausado"}
-              </span>
-            </div>
-            <p className="text-[11px] text-zinc-500 truncate">
-              r/{redditSubreddit || "MadeByAiGames"} • {kpis.isRedditConfigured ? "OAuth2 pronto" : "Sem credenciais"}
-            </p>
-          </div>
         </div>
 
         {/* ==================================================================== */}
         {/* 4. CHAVES MESTRAS DE CONTROLE & JUSTIFICATIVAS */}
         {/* ==================================================================== */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Card de Controle: X (Twitter) */}
           <div className="p-6 rounded-3xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm dark:shadow-none space-y-6">
             <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800/80 pb-4">
@@ -1213,137 +1136,6 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
                 <div className="pt-1">
                   <p className="text-[11px] font-mono text-zinc-600 dark:text-zinc-400 bg-white dark:bg-zinc-900/90 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 break-all">
                     {settings.last_facebook_dispatch_log}
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Card de Controle: Reddit (Preparado / Pausado por padrão) */}
-          <div className="p-6 rounded-3xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm dark:shadow-none space-y-6">
-            <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800/80 pb-4 gap-2">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-orange-600/10 text-orange-600 dark:text-orange-400 border border-orange-600/20 flex items-center justify-center">
-                  <MessageSquare className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-base font-bold text-zinc-900 dark:text-white">
-                    Controle do Reddit
-                  </h2>
-                  <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                    OAuth2 preparado (use apenas subreddit oficial próprio)
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleTestReddit}
-                disabled={testingReddit}
-                className="px-3 py-1.5 rounded-xl text-xs font-bold bg-orange-600/15 text-orange-700 dark:text-orange-300 border border-orange-600/30 hover:bg-orange-600/25 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
-              >
-                {testingReddit ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>Postando...</span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Testar Reddit</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            {/* Switch de Ativação do Reddit */}
-            <div className="flex items-center justify-between p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80">
-              <div className="space-y-0.5">
-                <label className="text-sm font-bold text-zinc-900 dark:text-white cursor-pointer" htmlFor="toggle-reddit">
-                  Envios Automáticos para o Reddit
-                </label>
-                <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                  {isRedditEnabled
-                    ? `Publicação ativa em r/${redditSubreddit || "MadeByAiGames"}.`
-                    : "Pausado por padrão até aprovação na Responsible Builder Policy."}
-                </p>
-              </div>
-
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input
-                  id="toggle-reddit"
-                  type="checkbox"
-                  checked={isRedditEnabled}
-                  onChange={(e) => setIsRedditEnabled(e.target.checked)}
-                  className="sr-only peer"
-                />
-                <div className="w-11 h-6 bg-zinc-300 dark:bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-600"></div>
-              </label>
-            </div>
-
-            {/* Subreddit Oficial & Justificativa */}
-            <div className="space-y-3">
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                  Subreddit Oficial de Destino (sem r/)
-                </label>
-                <input
-                  type="text"
-                  value={redditSubreddit}
-                  onChange={(e) => setRedditSubreddit(e.target.value)}
-                  placeholder="MadeByAiGames"
-                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs font-mono text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-orange-500 transition-colors"
-                />
-                <p className="text-[11px] text-amber-700 dark:text-amber-400">
-                  ⚠️ Nunca aponte para subreddits de terceiros (risco de bloqueio anti-spam do domínio).
-                </p>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                  Justificativa / Motivo da Pausa (Reddit)
-                </label>
-                <input
-                  type="text"
-                  value={redditReason}
-                  onChange={(e) => setRedditReason(e.target.value)}
-                  placeholder="Ex: Aguardando aprovação na Responsible Builder Policy..."
-                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-orange-500 transition-colors"
-                />
-                <p className="text-[11px] text-zinc-500">
-                  {kpis.isRedditConfigured
-                    ? `Client ID: ${kpis.redditClientIdMasked || "—"} • Refresh: ${kpis.redditRefreshTokenMasked || "—"}`
-                    : "Defina REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET e REDDIT_REFRESH_TOKEN."}
-                </p>
-              </div>
-            </div>
-
-            {/* Telemetria de Último Disparo do Reddit */}
-            <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200/60 dark:border-zinc-800/60 space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-zinc-600 dark:text-zinc-400">Último disparo:</span>
-                <span className="text-zinc-700 dark:text-zinc-300">{formatDate(settings.last_reddit_dispatched_at)}</span>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-zinc-600 dark:text-zinc-400">Status do envio:</span>
-                <span
-                  className={`font-black uppercase tracking-wider text-[10px] px-2 py-0.5 rounded-full ${
-                    settings.last_reddit_dispatch_status === "success"
-                      ? "bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 dark:border-emerald-500/40"
-                      : settings.last_reddit_dispatch_status === "skipped"
-                      ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-300 dark:border-zinc-700"
-                      : settings.last_reddit_dispatch_status === "failed"
-                      ? "bg-red-500/15 dark:bg-red-500/20 text-red-700 dark:text-red-400 border border-red-500/30 dark:border-red-500/40"
-                      : "bg-zinc-100 dark:bg-zinc-800 text-zinc-500"
-                  }`}
-                >
-                  {settings.last_reddit_dispatch_status || "idle"}
-                </span>
-              </div>
-              {settings.last_reddit_dispatch_log && (
-                <div className="pt-1">
-                  <p className="text-[11px] font-mono text-zinc-600 dark:text-zinc-400 bg-white dark:bg-zinc-900/90 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 break-all">
-                    {settings.last_reddit_dispatch_log}
                   </p>
                 </div>
               )}

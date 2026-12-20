@@ -16,7 +16,6 @@ import {
   getMetaGraphApiVersion,
   sendToFacebook,
   sendToInstagram,
-  sendToReddit,
   waitForInstagramContainerReady,
 } from "@/lib/services/social-publisher";
 import {
@@ -334,7 +333,7 @@ describe("Item 14 - Resiliência do Pipeline, SSRF, DLQ, Instagram e Escaping", 
     });
   });
 
-  describe("Facebook Page & Reddit (Preparado / Pausado)", () => {
+  describe("Facebook Page (Meta Graph API v25.0)", () => {
     it("sendToFacebook respeita kill-switch, publica Link Card na Graph API v25.0 e classifica erros Meta", async () => {
       prevEnv.FACEBOOK_PAGE_ID = process.env.FACEBOOK_PAGE_ID;
       prevEnv.FACEBOOK_PAGE_ACCESS_TOKEN = process.env.FACEBOOK_PAGE_ACCESS_TOKEN;
@@ -385,133 +384,6 @@ describe("Item 14 - Resiliência do Pipeline, SSRF, DLQ, Instagram e Escaping", 
       }
     });
 
-    it("sendToReddit inicia pausado por padrão, publica via OAuth2 e trata ALREADY_SUB/RATELIMIT em HTTP 200", async () => {
-      prevEnv.REDDIT_CLIENT_ID = process.env.REDDIT_CLIENT_ID;
-      prevEnv.REDDIT_CLIENT_SECRET = process.env.REDDIT_CLIENT_SECRET;
-      prevEnv.REDDIT_REFRESH_TOKEN = process.env.REDDIT_REFRESH_TOKEN;
-      process.env.REDDIT_CLIENT_ID = "reddit_client_123";
-      process.env.REDDIT_CLIENT_SECRET = "reddit_secret_456";
-      process.env.REDDIT_REFRESH_TOKEN = "reddit_refresh_789";
-
-      const defaultPaused = await sendToReddit(
-        {
-          title: "Notícia Reddit",
-          slug: "noticia-reddit",
-          url: "https://madebyai.work/noticias/noticia-reddit",
-          tldr: ["Ponto 1"],
-          category: "pc-gaming",
-        },
-        "Notícia Reddit",
-        "Resumo TL;DR",
-        DEFAULT_SOCIAL_SETTINGS
-      );
-      expect(defaultPaused.skipped).toBe(true);
-
-      const originalFetch = globalThis.fetch;
-      const redditCalls: string[] = [];
-      globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        redditCalls.push(url);
-        if (url.includes("/api/v1/access_token")) {
-          return new Response(JSON.stringify({ access_token: "rd_tok_1" }), { status: 200 });
-        }
-        if (url.includes("/api/submit")) {
-          return new Response(
-            JSON.stringify({
-              json: {
-                errors: [],
-                data: { id: "abc123", name: "t3_abc123", url: "https://reddit.com/r/MadeByAiGames/comments/abc123" },
-              },
-            }),
-            { status: 200 }
-          );
-        }
-        return new Response(JSON.stringify({ json: { errors: [] } }), { status: 200 });
-      }) as any;
-
-      try {
-        const okRes = await sendToReddit(
-          {
-            title: "Notícia Reddit",
-            slug: "noticia-reddit",
-            url: "https://madebyai.work/noticias/noticia-reddit",
-            tldr: ["Ponto 1"],
-            category: "pc-gaming",
-          },
-          "Notícia Reddit",
-          "Resumo TL;DR",
-          { ...DEFAULT_SOCIAL_SETTINGS, is_reddit_enabled: true, reddit_target_subreddit: "MadeByAiGames" }
-        );
-        expect(okRes.success).toBe(true);
-        expect(okRes.postId).toBe("abc123");
-        expect(redditCalls.some((u) => u.includes("/api/submit"))).toBe(true);
-        expect(redditCalls.some((u) => u.includes("/api/comment"))).toBe(true);
-
-        // Erro semântico ALREADY_SUB em HTTP 200 deve virar skipped: true
-        globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
-          const url = String(input);
-          if (url.includes("/api/v1/access_token")) {
-            return new Response(JSON.stringify({ access_token: "rd_tok_1" }), { status: 200 });
-          }
-          return new Response(
-            JSON.stringify({
-              json: { errors: [["ALREADY_SUB", "that link has already been submitted", "url"]] },
-            }),
-            { status: 200 }
-          );
-        }) as any;
-
-        const alreadyRes = await sendToReddit(
-          {
-            title: "Notícia Reddit",
-            slug: "noticia-reddit",
-            url: "https://madebyai.work/noticias/noticia-reddit",
-            tldr: ["Ponto 1"],
-            category: "pc-gaming",
-          },
-          "Notícia Reddit",
-          "Resumo TL;DR",
-          { ...DEFAULT_SOCIAL_SETTINGS, is_reddit_enabled: true }
-        );
-        expect(alreadyRes.success).toBe(false);
-        expect(alreadyRes.skipped).toBe(true);
-
-        // Erro semântico RATELIMIT em HTTP 200 deve falhar (sem skipped)
-        globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
-          const url = String(input);
-          if (url.includes("/api/v1/access_token")) {
-            return new Response(JSON.stringify({ access_token: "rd_tok_1" }), { status: 200 });
-          }
-          return new Response(
-            JSON.stringify({
-              json: {
-                errors: [["RATELIMIT", "you are doing that too much. try again in 5 minutes.", "ratelimit"]],
-              },
-            }),
-            { status: 200 }
-          );
-        }) as any;
-
-        const rateLimitRes = await sendToReddit(
-          {
-            title: "Notícia Reddit",
-            slug: "noticia-reddit",
-            url: "https://madebyai.work/noticias/noticia-reddit",
-            tldr: ["Ponto 1"],
-            category: "pc-gaming",
-          },
-          "Notícia Reddit",
-          "Resumo TL;DR",
-          { ...DEFAULT_SOCIAL_SETTINGS, is_reddit_enabled: true }
-        );
-        expect(rateLimitRes.success).toBe(false);
-        expect(Boolean(rateLimitRes.skipped)).toBe(false);
-        expect(rateLimitRes.error).toContain("RATELIMIT");
-      } finally {
-        globalThis.fetch = originalFetch;
-      }
-    });
-
     it("mascara tokens Meta, Basic Auth e refresh_token no logger", () => {
       const sanitized = sanitizeSingleLine(
         "Header Basic cmVkZGl0X2NsaWVudDpyZWRkaXRfc2VjcmV0 refresh_token=abc_secret_123 token=EAAB12345678901234567890123456789012345678901234567890"
@@ -547,16 +419,6 @@ describe("Item 14 - Resiliência do Pipeline, SSRF, DLQ, Instagram e Escaping", 
           task_completed: false,
           is_retryable: true,
           service: "social_facebook",
-          metadata: { slug: "gta-vi-trailer" },
-        })
-      ).toBe(true);
-
-      expect(
-        isLogEligibleForAutoRetry({
-          resolved_at: null,
-          task_completed: false,
-          is_retryable: true,
-          service: "social_reddit",
           metadata: { slug: "gta-vi-trailer" },
         })
       ).toBe(true);

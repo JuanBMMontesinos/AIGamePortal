@@ -59,12 +59,12 @@ const SECRET_PATTERNS = [
     regex: /\bEAA[A-Za-z0-9_-]{50,}\b/g,
     replacement: "[REDACTED_META_TOKEN]",
   },
-  // Headers Basic Auth (ex: OAuth2 client_id:client_secret do Reddit)
+  // Headers Basic Auth (ex: OAuth2 client_id:client_secret)
   {
     regex: /\bBasic\s+[A-Za-z0-9+/=]{16,}\b/gi,
     replacement: "Basic [REDACTED_BASIC_AUTH]",
   },
-  // Credenciais OAuth2 em query strings ou form-urlencoded (Reddit/Meta)
+  // Credenciais OAuth2 em query strings ou form-urlencoded (ex: Meta)
   {
     regex: /(refresh_token|client_secret)=([A-Za-z0-9._-]+)/gi,
     replacement: "$1=[REDACTED_OAUTH_CREDENTIAL]",
@@ -618,7 +618,7 @@ export interface SocialDispatchOptions {
  * Atalho para registrar o resultado de publicações nas redes sociais e canais
  */
 export async function logSocialDispatch(
-  network: "x" | "telegram" | "discord" | "instagram" | "facebook" | "reddit",
+  network: "x" | "telegram" | "discord" | "instagram" | "facebook",
   status: "success" | "failed" | "skipped",
   message: string,
   metadata?: Record<string, any>,
@@ -631,7 +631,6 @@ export async function logSocialDispatch(
     discord: "social_discord",
     instagram: "social_instagram",
     facebook: "social_facebook",
-    reddit: "social_reddit",
   };
 
   const service = serviceMap[network] || "system";
@@ -658,7 +657,6 @@ export async function logSocialDispatch(
     else if (network === "discord") failure_reason_code = "DISCORD_WEBHOOK_ERROR";
     else if (network === "instagram") failure_reason_code = "INSTAGRAM_API_ERROR";
     else if (network === "facebook") failure_reason_code = "FACEBOOK_API_ERROR";
-    else if (network === "reddit") failure_reason_code = "REDDIT_API_ERROR";
   }
 
   return logAITask({

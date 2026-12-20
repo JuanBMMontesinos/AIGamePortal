@@ -7,7 +7,6 @@ import {
   recordSocialDispatchTelemetry,
   resolveFacebookCredentials,
   resolveInstagramCredentials,
-  resolveRedditCredentials,
   resolveTelegramCredentials,
   resolveTwitterCredentials,
 } from "../data/social-admin";
@@ -54,8 +53,6 @@ export interface SocialCopy {
   twitter: string;
   instagram: string;
   facebook: string;
-  redditTitle: string;
-  redditComment: string;
   hook: string;
   bullets: string[];
   hashtags: string[];
@@ -78,7 +75,6 @@ export interface SocialPublishResult {
   twitter: ChannelPublishResult;
   instagram: ChannelPublishResult;
   facebook: ChannelPublishResult;
-  reddit: ChannelPublishResult;
 }
 
 // ============================================================================
@@ -360,31 +356,11 @@ export function generateSocialCopy(
     hashtagsLine,
   });
 
-  // --------------------------------------------------------------------------
-  // E. Formatação para Reddit (Título <= 300 chars + Comentário Markdown TL;DR)
-  // --------------------------------------------------------------------------
-  const cleanRedditBaseTitle = isRumor ? `[Rumor] ${title.trim()}` : title.trim();
-  const redditTitle =
-    cleanRedditBaseTitle.length > 300
-      ? `${cleanRedditBaseTitle.slice(0, 297).trim()}...`
-      : cleanRedditBaseTitle;
-
-  const redditBullets = rawBullets.map((b) => `- ${b}`).join("\n");
-  const redditComment = [
-    redditBullets ? `**Resumo (TL;DR):**\n${redditBullets}` : "",
-    `🔗 [Leia a matéria completa no Made By AI Games](${url})`,
-    `*Postagem automática oficial do portal Made By AI Games.*`,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
-
   return {
     telegram: telegramCopy,
     twitter: twitterCopy,
     instagram: instagramCopy,
     facebook: facebookCopy,
-    redditTitle,
-    redditComment,
     hook: rawHook,
     bullets: rawBullets,
     hashtags,
@@ -1407,295 +1383,12 @@ export async function sendToFacebook(
 }
 
 // ============================================================================
-// ENVIO REDDIT (OAUTH2 — PREPARADO & PAUSADO POR PADRÃO)
-// ============================================================================
-
-function parseRedditJsonErrors(
-  errors: unknown
-): { code: string; message: string } | null {
-  if (!Array.isArray(errors) || errors.length === 0) return null;
-  const first = errors[0];
-  if (Array.isArray(first)) {
-    const code = String(first[0] || "REDDIT_API_ERROR").toUpperCase();
-    const message = String(first[1] || first.join(": "));
-    return { code, message };
-  }
-  return { code: "REDDIT_API_ERROR", message: String(first) };
-}
-
-/**
- * Envia link da matéria para o subreddit oficial configurado via OAuth2 (`POST /api/submit`).
- * Mantido pausado por padrão até aprovação na Responsible Builder Policy do Reddit.
- */
-export async function sendToReddit(
-  payload: SocialArticlePayload,
-  redditTitle: string,
-  redditComment: string,
-  preloadedSettings?: SocialSettings
-): Promise<ChannelPublishResult> {
-  const settings = preloadedSettings ?? (await getSocialSettingsAdmin());
-  if (!settings.is_reddit_enabled) {
-    const reason =
-      settings.reddit_disabled_reason ||
-      "Envio para o Reddit pausado (aguardando aprovação na Responsible Builder Policy)";
-    console.log(`  ℹ️ [SocialPublisher:Reddit] ${reason}. Disparo pulado.`);
-    await recordSocialDispatchTelemetry("reddit", "skipped", reason);
-    await logSocialDispatch("reddit", "skipped", reason, { disabled_by_admin: true });
-    return { success: false, skipped: true, error: reason };
-  }
-
-  const reddit = resolveRedditCredentials(settings.reddit_target_subreddit);
-  if (!reddit.isConfigured || !reddit.clientId || !reddit.clientSecret || !reddit.refreshToken) {
-    const reason = `Credenciais do Reddit não configuradas (${reddit.missingFields.join(", ")} ausentes). Disparo pulado.`;
-    console.warn(`  ℹ️ [SocialPublisher:Reddit] ${reason}`);
-    await recordSocialDispatchTelemetry("reddit", "skipped", "Credenciais do Reddit ausentes");
-    await logSocialDispatch(
-      "reddit",
-      "skipped",
-      reason,
-      { missing_credentials: true, missing_fields: reddit.missingFields, subreddit: reddit.subreddit },
-      undefined,
-      "REDDIT_NOT_CONFIGURED"
-    );
-    return { success: false, skipped: true, error: "Credenciais do Reddit ausentes" };
-  }
-
-  try {
-    // 1. Troca do refresh_token por access_token OAuth2
-    const basicAuth = Buffer.from(`${reddit.clientId}:${reddit.clientSecret}`).toString("base64");
-    const tokenBody = new URLSearchParams({
-      grant_type: "refresh_token",
-      refresh_token: reddit.refreshToken,
-    });
-
-    const tokenRes = await fetch("https://www.reddit.com/api/v1/access_token", {
-      method: "POST",
-      headers: {
-        Authorization: `Basic ${basicAuth}`,
-        "User-Agent": reddit.userAgent,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: tokenBody.toString(),
-      signal: AbortSignal.timeout(10000),
-    });
-
-    const tokenData = await tokenRes.json().catch(() => ({}));
-    if (!tokenRes.ok || !tokenData?.access_token) {
-      const errMsg =
-        tokenData?.error_description ||
-        tokenData?.error ||
-        `HTTP ${tokenRes.status} ao obter access_token do Reddit`;
-      await recordSocialDispatchTelemetry("reddit", "failed", errMsg);
-      await logAITask({
-        service: "social_reddit",
-        action: "oauth_token",
-        level: "error",
-        status: "failed",
-        task_completed: false,
-        failure_reason_code: "REDDIT_AUTH_ERROR",
-        message: `Falha OAuth2 no Reddit: ${errMsg.slice(0, 300)}`,
-        error: tokenData,
-        metadata: { subreddit: reddit.subreddit, slug: payload.slug, http_status: tokenRes.status },
-        is_retryable: tokenRes.status >= 500 || tokenRes.status === 429,
-      });
-      return { success: false, error: errMsg };
-    }
-
-    const accessToken = String(tokenData.access_token);
-
-    // 2. Submissão do link em /api/submit
-    const submitBody = new URLSearchParams({
-      api_type: "json",
-      kind: "link",
-      sr: reddit.subreddit,
-      title: redditTitle.slice(0, 300),
-      url: payload.url,
-      resubmit: "false",
-      sendreplies: "true",
-    });
-
-    const submitRes = await fetch("https://oauth.reddit.com/api/submit", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "User-Agent": reddit.userAgent,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: submitBody.toString(),
-      signal: AbortSignal.timeout(15000),
-    });
-
-    const submitData = await submitRes.json().catch(() => ({}));
-
-    if (submitRes.status === 429) {
-      const errMsg = "Rate limit atingido na API do Reddit (HTTP 429)";
-      await recordSocialDispatchTelemetry("reddit", "failed", errMsg);
-      await logAITask({
-        service: "social_reddit",
-        action: "publish_post",
-        level: "warn",
-        status: "failed",
-        task_completed: false,
-        failure_reason_code: "REDDIT_RATE_LIMITED",
-        message: errMsg,
-        metadata: { subreddit: reddit.subreddit, slug: payload.slug, http_status: 429 },
-        is_retryable: true,
-      });
-      return { success: false, error: errMsg };
-    }
-
-    if (submitRes.status === 401 || submitRes.status === 403) {
-      const errMsg = submitData?.message || `HTTP ${submitRes.status} sem permissão no Reddit`;
-      await recordSocialDispatchTelemetry("reddit", "failed", errMsg);
-      await logAITask({
-        service: "social_reddit",
-        action: "publish_post",
-        level: "error",
-        status: "failed",
-        task_completed: false,
-        failure_reason_code: submitRes.status === 401 ? "REDDIT_AUTH_ERROR" : "REDDIT_FORBIDDEN_ERROR",
-        message: `Erro de permissão no Reddit: ${errMsg}`,
-        metadata: { subreddit: reddit.subreddit, slug: payload.slug, http_status: submitRes.status },
-        is_retryable: false,
-      });
-      return { success: false, error: errMsg };
-    }
-
-    // Reddit frequentemente retorna erros semânticos dentro de HTTP 200 OK (json.errors)
-    const redditJsonErr = parseRedditJsonErrors(submitData?.json?.errors);
-    if (redditJsonErr) {
-      if (redditJsonErr.code === "ALREADY_SUB") {
-        const skipReason = `Link já publicado anteriormente em r/${reddit.subreddit} (${redditJsonErr.message})`;
-        console.log(`  ℹ️ [SocialPublisher:Reddit] ${skipReason}. Disparo pulado.`);
-        await recordSocialDispatchTelemetry("reddit", "skipped", skipReason);
-        await logSocialDispatch("reddit", "skipped", skipReason, {
-          subreddit: reddit.subreddit,
-          slug: payload.slug,
-          already_submitted: true,
-        });
-        return { success: false, skipped: true, error: skipReason };
-      }
-
-      const isRateLimit = redditJsonErr.code.includes("RATELIMIT");
-      const isForbidden =
-        redditJsonErr.code.includes("SUBREDDIT_") ||
-        redditJsonErr.code.includes("NO_LINKS") ||
-        redditJsonErr.code.includes("NOTALLOWED");
-
-      const reasonCode: FailureReasonCode = isRateLimit
-        ? "REDDIT_RATE_LIMITED"
-        : isForbidden
-        ? "REDDIT_FORBIDDEN_ERROR"
-        : "REDDIT_API_ERROR";
-
-      const errMsg = `Reddit API Error [${redditJsonErr.code}]: ${redditJsonErr.message}`;
-      console.error(`  ❌ [SocialPublisher:Reddit] ${errMsg}`);
-      await recordSocialDispatchTelemetry("reddit", "failed", errMsg);
-      await logAITask({
-        service: "social_reddit",
-        action: "publish_post",
-        level: "error",
-        status: "failed",
-        task_completed: false,
-        failure_reason_code: reasonCode,
-        message: errMsg.slice(0, 300),
-        metadata: {
-          subreddit: reddit.subreddit,
-          slug: payload.slug,
-          reddit_error_code: redditJsonErr.code,
-        },
-        is_retryable: isRateLimit,
-      });
-      return { success: false, error: errMsg };
-    }
-
-    if (!submitRes.ok) {
-      const errMsg = submitData?.message || `HTTP ${submitRes.status} ao publicar no Reddit`;
-      await recordSocialDispatchTelemetry("reddit", "failed", errMsg);
-      await logAITask({
-        service: "social_reddit",
-        action: "publish_post",
-        level: "error",
-        status: "failed",
-        task_completed: false,
-        failure_reason_code: "REDDIT_API_ERROR",
-        message: errMsg,
-        metadata: { subreddit: reddit.subreddit, slug: payload.slug, http_status: submitRes.status },
-        is_retryable: submitRes.status >= 500,
-      });
-      return { success: false, error: errMsg };
-    }
-
-    const postData = submitData?.json?.data || {};
-    const postId = postData.id || postData.name || undefined;
-    const thingName = postData.name ? String(postData.name) : null;
-    const postUrl = postData.url ? String(postData.url) : undefined;
-
-    // 3. Comentário complementar com TL;DR (best-effort, não-bloqueante)
-    if (thingName && redditComment.trim()) {
-      try {
-        const commentBody = new URLSearchParams({
-          api_type: "json",
-          thing_id: thingName,
-          text: redditComment,
-        });
-        await fetch("https://oauth.reddit.com/api/comment", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            "User-Agent": reddit.userAgent,
-            "Content-Type": "application/x-www-form-urlencoded",
-          },
-          body: commentBody.toString(),
-          signal: AbortSignal.timeout(8000),
-        });
-      } catch {
-        // Não-bloqueante: o post principal já foi criado com sucesso
-      }
-    }
-
-    console.log(`  👽 [SocialPublisher:Reddit] Post publicado em r/${reddit.subreddit}! (ID: ${postId || "OK"})`);
-    await recordSocialDispatchTelemetry(
-      "reddit",
-      "success",
-      `Post publicado em r/${reddit.subreddit} (ID: ${postId || "OK"})`
-    );
-    await logSocialDispatch("reddit", "success", `Post publicado no Reddit r/${reddit.subreddit}`, {
-      post_id: postId || null,
-      post_url: postUrl || null,
-      subreddit: reddit.subreddit,
-      title: payload.title,
-      slug: payload.slug,
-    });
-
-    return { success: true, postId, postUrl, messageId: postId };
-  } catch (err: any) {
-    const errMsg = err?.message || String(err);
-    console.error(`  ❌ [SocialPublisher:Reddit] Exceção na requisição: ${errMsg}`);
-    await recordSocialDispatchTelemetry("reddit", "failed", errMsg);
-    await logAITask({
-      service: "social_reddit",
-      action: "publish_post",
-      level: "error",
-      status: "failed",
-      task_completed: false,
-      failure_reason_code: "REDDIT_API_ERROR",
-      message: `Exceção ao publicar no Reddit: ${errMsg.slice(0, 300)}`,
-      error: err,
-      metadata: { subreddit: reddit.subreddit, slug: payload.slug },
-      is_retryable: true,
-    });
-    return { success: false, error: errMsg };
-  }
-}
-
-// ============================================================================
 // ORQUESTRADOR PRINCIPAL MULTI-CANAL
 // ============================================================================
 
 /**
  * Dispara automaticamente publicações nas redes sociais conectadas
- * (Telegram, X/Twitter, Instagram, Facebook e Reddit) de forma 100% não-bloqueante.
+ * (Telegram, X/Twitter, Instagram e Facebook) de forma 100% não-bloqueante.
  */
 export async function publishToSocialNetworks(
   payload: SocialArticlePayload
@@ -1709,13 +1402,12 @@ export async function publishToSocialNetworks(
   });
 
   // Executa o disparo para todos os canais de forma paralela e resiliente
-  const [telegramOutcome, twitterOutcome, instagramOutcome, facebookOutcome, redditOutcome] =
+  const [telegramOutcome, twitterOutcome, instagramOutcome, facebookOutcome] =
     await Promise.allSettled([
       sendToTelegram(payload, copy.telegram, settings),
       sendToTwitter(payload, copy.twitter, settings),
       sendToInstagram(payload, copy.instagram, settings),
       sendToFacebook(payload, copy.facebook, settings),
-      sendToReddit(payload, copy.redditTitle, copy.redditComment, settings),
     ]);
 
   const toResult = (outcome: PromiseSettledResult<ChannelPublishResult>): ChannelPublishResult =>
@@ -1727,7 +1419,6 @@ export async function publishToSocialNetworks(
   const twitterResult = toResult(twitterOutcome);
   const instagramResult = toResult(instagramOutcome);
   const facebookResult = toResult(facebookOutcome);
-  const redditResult = toResult(redditOutcome);
 
   const fmt = (r: ChannelPublishResult) =>
     r.success ? "✅ OK" : r.skipped ? "⏭️ Pulado" : "❌ Falhou";
@@ -1735,9 +1426,7 @@ export async function publishToSocialNetworks(
   console.log(
     `📢 [SocialPublisher] Concluído: Telegram: ${fmt(telegramResult)} | X/Twitter: ${fmt(
       twitterResult
-    )} | Instagram: ${fmt(instagramResult)} | Facebook: ${fmt(facebookResult)} | Reddit: ${fmt(
-      redditResult
-    )}`
+    )} | Instagram: ${fmt(instagramResult)} | Facebook: ${fmt(facebookResult)}`
   );
 
   return {
@@ -1745,7 +1434,6 @@ export async function publishToSocialNetworks(
     twitter: twitterResult,
     instagram: instagramResult,
     facebook: facebookResult,
-    reddit: redditResult,
   };
 }
 

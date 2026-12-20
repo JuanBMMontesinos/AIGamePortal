@@ -1,6 +1,6 @@
 # Painel Administrativo de Redes Sociais (`/admin/redes`) — AIGamePortal
 
-Este documento detalha o funcionamento, arquitetura e instruções operacionais do **Painel Administrativo de Redes Sociais** ([app/admin/redes/page.tsx](file:///d:/IAProjects/AIGamePortal/app/admin/redes/page.tsx)), módulo responsável pelo controle centralizado de publicações no **X (Twitter)**, **Telegram**, **Facebook (Página)**, **Instagram Business** e **Reddit**.
+Este documento detalha o funcionamento, arquitetura e instruções operacionais do **Painel Administrativo de Redes Sociais** ([app/admin/redes/page.tsx](file:///d:/IAProjects/AIGamePortal/app/admin/redes/page.tsx)), módulo responsável pelo controle centralizado de publicações no **X (Twitter)**, **Telegram**, **Facebook (Página)** e **Instagram Business**.
 
 ---
 
@@ -35,7 +35,6 @@ Para garantir que o portal opere com 100% de confiabilidade e sem desperdício d
 - **Telegram**: Switch Liga/Desliga para envios no canal configurado via `TELEGRAM_CHAT_ID` (ou fallback `TELEGRAM_CHANNEL_ID`), aceitando username público (ex.: `@madebyaigames`) ou ID numérico (`-100...`) e rejeitando automaticamente valores legados/placeholders (`@aigameportal_noticias`, `@aigameportalbot`, `_example`) via `resolveTelegramCredentials()`.
 - **Instagram Business**: Switch Liga/Desliga (`is_instagram_enabled`, padrão `false`) para publicações via Meta Graph API (`v25.0`, `INSTAGRAM_ACCESS_TOKEN` + `INSTAGRAM_BUSINESS_ACCOUNT_ID`), utilizando Card Editorial 4:5 (`1080x1350` JPEG) gerado em `/api/social/instagram-card/[slug]` e polling automático até `status_code === "FINISHED"`.
 - **Facebook (Página Oficial)**: Switch Liga/Desliga (`is_facebook_enabled`, padrão `false`) para publicações com Link Card Open Graph na Página `facebook.com/madebyaigames` (`FACEBOOK_PAGE_ID` + `FACEBOOK_PAGE_ACCESS_TOKEN`). Requer App em **Live Mode** no Meta for Developers para visibilidade pública.
-- **Reddit (Preparado / Pausado)**: Switch Liga/Desliga (`is_reddit_enabled`, padrão `false`) + campo `Subreddit Oficial` (`reddit_target_subreddit`, padrão `MadeByAiGames`). Mantido pausado até aprovação na *Responsible Builder Policy*.
 
 ### 3.2 Disparos de Teste Controlados
 O painel inclui botões dedicados de teste:
@@ -43,7 +42,6 @@ O painel inclui botões dedicados de teste:
 - **Testar Mensagem no Telegram**: Envia um card de teste para o canal do Telegram validando o bot (com timeout de 10s, gravação de telemetria `last_telegram_*` e registro de auditoria em `ai_system_logs` para sucessos e falhas).
 - **Testar Facebook**: Publica um Link Card de validação na Página oficial configurada.
 - **Testar Instagram**: Gera o container usando `/api/social/instagram-card/__test__` (requer `NEXT_PUBLIC_SITE_URL` público em HTTPS) e publica no feed após atingir `FINISHED`.
-- **Testar Reddit**: Valida troca OAuth2 `refresh_token` e publica post de teste (`kind=self`) no subreddit oficial configurado.
 
 ### 3.3 Telemetria, Validação de Credenciais & Diagnóstico
 - Exibe o status da última tentativa de envio de cada canal (`OK`, `Pulado`, `Falhou`).

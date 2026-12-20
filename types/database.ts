@@ -177,13 +177,10 @@ export interface SocialSettings {
   is_telegram_enabled: boolean;
   is_instagram_enabled: boolean;
   is_facebook_enabled: boolean;
-  is_reddit_enabled: boolean;
   twitter_disabled_reason: string | null;
   telegram_disabled_reason: string | null;
   instagram_disabled_reason: string | null;
   facebook_disabled_reason: string | null;
-  reddit_disabled_reason: string | null;
-  reddit_target_subreddit: string | null;
   twitter_priority_mode: TwitterPriorityMode;
   twitter_min_reliability: number;
   twitter_allow_rumors: boolean;
@@ -205,9 +202,6 @@ export interface SocialSettings {
   last_facebook_dispatched_at: string | null;
   last_facebook_dispatch_status: "idle" | "success" | "failed" | "skipped" | string;
   last_facebook_dispatch_log: string | null;
-  last_reddit_dispatched_at: string | null;
-  last_reddit_dispatch_status: "idle" | "success" | "failed" | "skipped" | string;
-  last_reddit_dispatch_log: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -295,7 +289,6 @@ export type LogService =
   | "social_discord"
   | "social_instagram"
   | "social_facebook"
-  | "social_reddit"
   | "rss_scraper"
   | "game_enricher"
   | "affiliate_sync"
@@ -339,11 +332,6 @@ export type FailureReasonCode =
   | "FACEBOOK_NOT_CONFIGURED"
   | "FACEBOOK_AUTH_EXPIRED"
   | "FACEBOOK_RATE_LIMITED"
-  | "REDDIT_API_ERROR"
-  | "REDDIT_NOT_CONFIGURED"
-  | "REDDIT_AUTH_ERROR"
-  | "REDDIT_RATE_LIMITED"
-  | "REDDIT_FORBIDDEN_ERROR"
   | "GAMERPOWER_API_ERROR"
   | "RESEND_BATCH_ERROR"
   | "RESEND_KEY_MISSING"
@@ -754,13 +742,10 @@ export interface Database {
           is_telegram_enabled?: boolean;
           is_instagram_enabled?: boolean;
           is_facebook_enabled?: boolean;
-          is_reddit_enabled?: boolean;
           twitter_disabled_reason?: string | null;
           telegram_disabled_reason?: string | null;
           instagram_disabled_reason?: string | null;
           facebook_disabled_reason?: string | null;
-          reddit_disabled_reason?: string | null;
-          reddit_target_subreddit?: string | null;
           twitter_priority_mode?: TwitterPriorityMode;
           twitter_min_reliability?: number;
           twitter_allow_rumors?: boolean;
@@ -782,9 +767,6 @@ export interface Database {
           last_facebook_dispatched_at?: string | null;
           last_facebook_dispatch_status?: string;
           last_facebook_dispatch_log?: string | null;
-          last_reddit_dispatched_at?: string | null;
-          last_reddit_dispatch_status?: string;
-          last_reddit_dispatch_log?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -794,13 +776,10 @@ export interface Database {
           is_telegram_enabled?: boolean;
           is_instagram_enabled?: boolean;
           is_facebook_enabled?: boolean;
-          is_reddit_enabled?: boolean;
           twitter_disabled_reason?: string | null;
           telegram_disabled_reason?: string | null;
           instagram_disabled_reason?: string | null;
           facebook_disabled_reason?: string | null;
-          reddit_disabled_reason?: string | null;
-          reddit_target_subreddit?: string | null;
           twitter_priority_mode?: TwitterPriorityMode;
           twitter_min_reliability?: number;
           twitter_allow_rumors?: boolean;
@@ -822,9 +801,6 @@ export interface Database {
           last_facebook_dispatched_at?: string | null;
           last_facebook_dispatch_status?: string;
           last_facebook_dispatch_log?: string | null;
-          last_reddit_dispatched_at?: string | null;
-          last_reddit_dispatch_status?: string;
-          last_reddit_dispatch_log?: string | null;
           created_at?: string;
           updated_at?: string;
         };

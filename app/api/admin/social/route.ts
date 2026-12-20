@@ -7,10 +7,8 @@ import {
   recordSocialDispatchTelemetry,
   resolveFacebookCredentials,
   resolveInstagramCredentials,
-  resolveRedditCredentials,
   resolveTelegramCredentials,
   resolveTwitterCredentials,
-  sanitizeSubredditName,
 } from "@/lib/data/social-admin";
 import {
   getMetaGraphApiVersion,
@@ -66,13 +64,10 @@ export async function PATCH(request: NextRequest) {
       is_telegram_enabled,
       is_instagram_enabled,
       is_facebook_enabled,
-      is_reddit_enabled,
       twitter_disabled_reason,
       telegram_disabled_reason,
       instagram_disabled_reason,
       facebook_disabled_reason,
-      reddit_disabled_reason,
-      reddit_target_subreddit,
       twitter_priority_mode,
       twitter_min_reliability,
       twitter_allow_rumors,
@@ -96,9 +91,6 @@ export async function PATCH(request: NextRequest) {
     if (typeof is_facebook_enabled === "boolean") {
       payload.is_facebook_enabled = is_facebook_enabled;
     }
-    if (typeof is_reddit_enabled === "boolean") {
-      payload.is_reddit_enabled = is_reddit_enabled;
-    }
     if (typeof twitter_disabled_reason === "string") {
       payload.twitter_disabled_reason = twitter_disabled_reason.trim() || null;
     }
@@ -110,24 +102,6 @@ export async function PATCH(request: NextRequest) {
     }
     if (typeof facebook_disabled_reason === "string") {
       payload.facebook_disabled_reason = facebook_disabled_reason.trim() || null;
-    }
-    if (typeof reddit_disabled_reason === "string") {
-      payload.reddit_disabled_reason = reddit_disabled_reason.trim() || null;
-    }
-    if (typeof reddit_target_subreddit === "string") {
-      const trimmedSub = reddit_target_subreddit.trim();
-      if (trimmedSub) {
-        const cleanSub = sanitizeSubredditName(trimmedSub);
-        if (!cleanSub) {
-          return NextResponse.json(
-            { error: "Nome de subreddit inválido. Use de 3 a 21 caracteres alfanuméricos ou underscore (ex: MadeByAiGames)." },
-            { status: 400 }
-          );
-        }
-        payload.reddit_target_subreddit = cleanSub;
-      } else {
-        payload.reddit_target_subreddit = "MadeByAiGames";
-      }
     }
 
     if (twitter_priority_mode !== undefined) {
@@ -645,101 +619,10 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 5. Teste de conexão e envio no Reddit (OAuth2)
-    if (action === "test_reddit") {
-      const settings = await getSocialSettingsAdmin();
-      const reddit = resolveRedditCredentials(settings.reddit_target_subreddit);
-      if (!reddit.isConfigured || !reddit.clientId || !reddit.clientSecret || !reddit.refreshToken) {
-        return NextResponse.json(
-          {
-            error: `Credenciais do Reddit não configuradas (${reddit.missingFields.join(", ")}).`,
-          },
-          { status: 400 }
-        );
-      }
-
-      try {
-        const basicAuth = Buffer.from(`${reddit.clientId}:${reddit.clientSecret}`).toString("base64");
-        const tokenRes = await fetch("https://www.reddit.com/api/v1/access_token", {
-          method: "POST",
-          headers: {
-            Authorization: `Basic ${basicAuth}`,
-            "User-Agent": reddit.userAgent,
-            "Content-Type": "application/x-www-form-urlencoded",
-          },
-          body: new URLSearchParams({
-            grant_type: "refresh_token",
-            refresh_token: reddit.refreshToken,
-          }).toString(),
-          signal: AbortSignal.timeout(10000),
-        });
-
-        const tokenData = await tokenRes.json().catch(() => ({}));
-        if (!tokenRes.ok || !tokenData?.access_token) {
-          const errMsg = tokenData?.error_description || tokenData?.error || `HTTP ${tokenRes.status}`;
-          await recordSocialDispatchTelemetry("reddit", "failed", errMsg);
-          return NextResponse.json(
-            { error: `Falha OAuth2 no Reddit: ${errMsg}`, details: tokenData },
-            { status: 502 }
-          );
-        }
-
-        const submitRes = await fetch("https://oauth.reddit.com/api/submit", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${tokenData.access_token}`,
-            "User-Agent": reddit.userAgent,
-            "Content-Type": "application/x-www-form-urlencoded",
-          },
-          body: new URLSearchParams({
-            api_type: "json",
-            kind: "self",
-            sr: reddit.subreddit,
-            title: `Made By AI Games • Teste Operacional (${new Date().toLocaleString("pt-BR")})`,
-            text: `Validação automatizada de conexão OAuth2 via Painel Administrativo (/admin/redes).\n\nPortal: ${getSiteUrl()}`,
-          }).toString(),
-          signal: AbortSignal.timeout(15000),
-        });
-
-        const submitData = await submitRes.json().catch(() => ({}));
-        const jsonErr = Array.isArray(submitData?.json?.errors) ? submitData.json.errors[0] : null;
-        if (!submitRes.ok || jsonErr) {
-          const errMsg = jsonErr ? jsonErr.join(": ") : submitData?.message || `HTTP ${submitRes.status}`;
-          await recordSocialDispatchTelemetry("reddit", "failed", errMsg);
-          return NextResponse.json(
-            { error: `Falha ao postar no Reddit r/${reddit.subreddit}: ${errMsg}`, details: submitData },
-            { status: 502 }
-          );
-        }
-
-        const postId = submitData?.json?.data?.id || submitData?.json?.data?.name || "OK";
-        const successMsg = `Post de teste publicado em r/${reddit.subreddit} via Painel Admin (ID: ${postId})`;
-        await recordSocialDispatchTelemetry("reddit", "success", successMsg);
-        await logSocialDispatch("reddit", "success", successMsg, {
-          post_id: postId,
-          subreddit: reddit.subreddit,
-          test: true,
-        });
-
-        return NextResponse.json({
-          success: true,
-          message: `Post de teste publicado com sucesso em r/${reddit.subreddit}!`,
-          postId,
-        });
-      } catch (rdErr: any) {
-        const errMsg = rdErr?.message || String(rdErr);
-        await recordSocialDispatchTelemetry("reddit", "failed", errMsg);
-        return NextResponse.json(
-          { error: `Falha de rede/timeout ao testar Reddit: ${errMsg}` },
-          { status: 502 }
-        );
-      }
-    }
-
     return NextResponse.json(
       {
         error:
-          "Ação não reconhecida. Use 'test_twitter', 'test_telegram', 'test_facebook', 'test_instagram' ou 'test_reddit'.",
+          "Ação não reconhecida. Use 'test_twitter', 'test_telegram', 'test_facebook' ou 'test_instagram'.",
       },
       { status: 400 }
     );

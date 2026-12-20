@@ -29,16 +29,6 @@ export interface ResolvedFacebookCredentials {
   missingFields: string[];
 }
 
-export interface ResolvedRedditCredentials {
-  clientId: string | null;
-  clientSecret: string | null;
-  refreshToken: string | null;
-  userAgent: string;
-  subreddit: string;
-  isConfigured: boolean;
-  missingFields: string[];
-}
-
 export interface ResolvedTwitterCredentials {
   apiKey: string | null;
   apiSecret: string | null;
@@ -54,18 +44,14 @@ export interface SocialAdminKPIs {
   isTelegramEnabled: boolean;
   isInstagramEnabled: boolean;
   isFacebookEnabled: boolean;
-  isRedditEnabled: boolean;
   twitterDisabledReason: string | null;
   telegramDisabledReason: string | null;
   instagramDisabledReason: string | null;
   facebookDisabledReason: string | null;
-  redditDisabledReason: string | null;
-  redditTargetSubreddit: string;
   isTwitterConfigured: boolean;
   isTelegramConfigured: boolean;
   isInstagramConfigured: boolean;
   isFacebookConfigured: boolean;
-  isRedditConfigured: boolean;
   twitterMissingFields: string[];
   twitterPlaceholderFields: string[];
   twitterApiKeyMasked: string | null;
@@ -77,8 +63,6 @@ export interface SocialAdminKPIs {
   instagramAccountIdMasked: string | null;
   facebookPageIdMasked: string | null;
   facebookTokenMasked: string | null;
-  redditClientIdMasked: string | null;
-  redditRefreshTokenMasked: string | null;
   twitterPriorityMode: TwitterPriorityMode;
   twitterDailyLimit: number;
   twitterDailyCountToday: number;
@@ -96,9 +80,6 @@ export interface SocialAdminKPIs {
   lastFacebookDispatchedAt: string | null;
   lastFacebookDispatchStatus: string;
   lastFacebookDispatchLog: string | null;
-  lastRedditDispatchedAt: string | null;
-  lastRedditDispatchStatus: string;
-  lastRedditDispatchLog: string | null;
   isServiceRoleConfigured?: boolean;
   serverConfigError?: string | null;
 }
@@ -109,13 +90,10 @@ export const DEFAULT_SOCIAL_SETTINGS: SocialSettings = {
   is_telegram_enabled: true,
   is_instagram_enabled: false,
   is_facebook_enabled: false,
-  is_reddit_enabled: false,
   twitter_disabled_reason: "Aguardando recarga de créditos no X Developer Portal",
   telegram_disabled_reason: null,
   instagram_disabled_reason: "Aguardando configuração da Meta Graph API",
   facebook_disabled_reason: "Aguardando configuração da Meta Graph API (Facebook Page)",
-  reddit_disabled_reason: "Aguardando aprovação na Responsible Builder Policy do Reddit",
-  reddit_target_subreddit: "MadeByAiGames",
   twitter_priority_mode: "official_only",
   twitter_min_reliability: 4,
   twitter_allow_rumors: false,
@@ -137,9 +115,6 @@ export const DEFAULT_SOCIAL_SETTINGS: SocialSettings = {
   last_facebook_dispatched_at: null,
   last_facebook_dispatch_status: "idle",
   last_facebook_dispatch_log: null,
-  last_reddit_dispatched_at: null,
-  last_reddit_dispatch_status: "idle",
-  last_reddit_dispatch_log: null,
   created_at: new Date().toISOString(),
   updated_at: new Date().toISOString(),
 };
@@ -162,14 +137,10 @@ const INSTAGRAM_COLUMNS = [
   "last_instagram_dispatch",
 ] as const;
 
-const FACEBOOK_REDDIT_COLUMNS = [
+const FACEBOOK_COLUMNS = [
   "is_facebook_enabled",
   "facebook_disabled_reason",
   "last_facebook_dispatch",
-  "is_reddit_enabled",
-  "reddit_disabled_reason",
-  "reddit_target_subreddit",
-  "last_reddit_dispatch",
 ] as const;
 
 function isMissingTwitterAdvancedColumnError(error: unknown): boolean {
@@ -190,7 +161,7 @@ function isMissingSocialColumnError(error: unknown): boolean {
     (message.includes("column") &&
       (INSTAGRAM_COLUMNS.some((col) => message.includes(col)) ||
         TWITTER_ADVANCED_COLUMNS.some((col) => message.includes(col)) ||
-        FACEBOOK_REDDIT_COLUMNS.some((col) => message.includes(col))))
+        FACEBOOK_COLUMNS.some((col) => message.includes(col))))
   );
 }
 
@@ -206,7 +177,6 @@ function buildFailClosedSocialSettings(reason: string): SocialSettings {
     is_telegram_enabled: false,
     is_instagram_enabled: false,
     is_facebook_enabled: false,
-    is_reddit_enabled: false,
     telegram_disabled_reason: reason,
   };
 }
@@ -240,64 +210,6 @@ export function resolveFacebookCredentials(): ResolvedFacebookCredentials {
     pageId,
     accessToken,
     isConfigured: Boolean(pageId && accessToken),
-    missingFields,
-  };
-}
-
-const DEFAULT_REDDIT_SUBREDDIT = "MadeByAiGames";
-const DEFAULT_REDDIT_USER_AGENT = "web:madebyaigames:v1.0 (by /u/MadeByAiGamesBot)";
-const SUBREDDIT_REGEX = /^[A-Za-z0-9_]{3,21}$/;
-
-/**
- * Normaliza e valida o nome de um subreddit (remove /r/ ou r/ inicial e restringe caracteres válidos).
- */
-export function sanitizeSubredditName(raw?: string | null): string | null {
-  if (!raw || typeof raw !== "string") return null;
-  const cleaned = raw.trim().replace(/^\/?r\//i, "").replace(/\/+$/, "");
-  if (!SUBREDDIT_REGEX.test(cleaned)) return null;
-  if (isPlaceholderCredential(cleaned, ["your-subreddit", "seu_subreddit"])) return null;
-  return cleaned;
-}
-
-/**
- * Resolve e valida as credenciais OAuth2 do Reddit (para uso em subreddit oficial próprio).
- */
-export function resolveRedditCredentials(dbSubreddit?: string | null): ResolvedRedditCredentials {
-  const rawClientId = process.env.REDDIT_CLIENT_ID?.trim() || "";
-  const rawClientSecret = process.env.REDDIT_CLIENT_SECRET?.trim() || "";
-  const rawRefreshToken = process.env.REDDIT_REFRESH_TOKEN?.trim() || "";
-  const rawUserAgent = process.env.REDDIT_USER_AGENT?.trim() || "";
-
-  const clientId = isPlaceholderCredential(rawClientId, ["your-reddit"]) ? null : rawClientId;
-  const clientSecret = isPlaceholderCredential(rawClientSecret, ["your-reddit"])
-    ? null
-    : rawClientSecret;
-  const refreshToken = isPlaceholderCredential(rawRefreshToken, ["your-reddit"])
-    ? null
-    : rawRefreshToken;
-
-  const userAgent =
-    rawUserAgent && !isPlaceholderCredential(rawUserAgent, ["your-reddit"])
-      ? rawUserAgent
-      : DEFAULT_REDDIT_USER_AGENT;
-
-  const subreddit =
-    sanitizeSubredditName(dbSubreddit) ||
-    sanitizeSubredditName(process.env.REDDIT_SUBREDDIT) ||
-    DEFAULT_REDDIT_SUBREDDIT;
-
-  const missingFields: string[] = [];
-  if (!clientId) missingFields.push("REDDIT_CLIENT_ID");
-  if (!clientSecret) missingFields.push("REDDIT_CLIENT_SECRET");
-  if (!refreshToken) missingFields.push("REDDIT_REFRESH_TOKEN");
-
-  return {
-    clientId,
-    clientSecret,
-    refreshToken,
-    userAgent,
-    subreddit,
-    isConfigured: Boolean(clientId && clientSecret && refreshToken),
     missingFields,
   };
 }
@@ -550,12 +462,9 @@ export async function updateSocialSettingsAdmin(
       .single();
 
     if (error && isMissingSocialColumnError(error)) {
-      const hasFacebookOrRedditChanges =
+      const hasFacebookChanges =
         payload.is_facebook_enabled !== undefined ||
-        payload.facebook_disabled_reason !== undefined ||
-        payload.is_reddit_enabled !== undefined ||
-        payload.reddit_disabled_reason !== undefined ||
-        payload.reddit_target_subreddit !== undefined;
+        payload.facebook_disabled_reason !== undefined;
       const hasTwitterAdvancedChanges = TWITTER_ADVANCED_COLUMNS.some(
         (col) => (payload as Record<string, any>)[col] !== undefined
       );
@@ -591,11 +500,11 @@ export async function updateSocialSettingsAdmin(
         .select()
         .single();
 
-      if (hasFacebookOrRedditChanges) {
+      if (hasFacebookChanges) {
         return {
           success: false,
           error:
-            "As colunas de controle do Facebook e Reddit ainda não existem em social_settings. Aplique a migration 20261216000001_social_facebook_and_reddit.sql no Supabase.",
+            "As colunas de controle do Facebook ainda não existem em social_settings. Aplique a migration 20261216000001_social_facebook_and_reddit.sql no Supabase.",
         };
       }
 
@@ -636,7 +545,6 @@ export async function getSocialKPIsAdmin(): Promise<SocialAdminKPIs> {
   const telegram = resolveTelegramCredentials();
   const instagram = resolveInstagramCredentials();
   const facebook = resolveFacebookCredentials();
-  const reddit = resolveRedditCredentials(settings.reddit_target_subreddit);
   const hasUrl = hasConfiguredSupabaseUrl();
   const serviceRoleOk = hasUrl ? hasSupabaseAdminConfig() : true;
   const reason = settings.telegram_disabled_reason || "";
@@ -662,18 +570,14 @@ export async function getSocialKPIsAdmin(): Promise<SocialAdminKPIs> {
     isTelegramEnabled: settings.is_telegram_enabled,
     isInstagramEnabled: settings.is_instagram_enabled,
     isFacebookEnabled: settings.is_facebook_enabled,
-    isRedditEnabled: settings.is_reddit_enabled,
     twitterDisabledReason: settings.twitter_disabled_reason,
     telegramDisabledReason: settings.telegram_disabled_reason,
     instagramDisabledReason: settings.instagram_disabled_reason,
     facebookDisabledReason: settings.facebook_disabled_reason,
-    redditDisabledReason: settings.reddit_disabled_reason,
-    redditTargetSubreddit: reddit.subreddit,
     isTwitterConfigured: twitter.isConfigured,
     isTelegramConfigured: telegram.isConfigured,
     isInstagramConfigured: instagram.isConfigured,
     isFacebookConfigured: facebook.isConfigured,
-    isRedditConfigured: reddit.isConfigured,
     twitterMissingFields: twitter.missingFields,
     twitterPlaceholderFields: twitter.placeholderFields,
     twitterApiKeyMasked: maskSecretKey(twitter.apiKey),
@@ -685,8 +589,6 @@ export async function getSocialKPIsAdmin(): Promise<SocialAdminKPIs> {
     instagramAccountIdMasked: maskSecretKey(instagram.accountId),
     facebookPageIdMasked: maskSecretKey(facebook.pageId),
     facebookTokenMasked: maskSecretKey(facebook.accessToken),
-    redditClientIdMasked: maskSecretKey(reddit.clientId),
-    redditRefreshTokenMasked: maskSecretKey(reddit.refreshToken),
     twitterPriorityMode: settings.twitter_priority_mode || "official_only",
     twitterDailyLimit: Number.isFinite(settings.twitter_daily_limit) ? settings.twitter_daily_limit : 5,
     twitterDailyCountToday,
@@ -704,9 +606,6 @@ export async function getSocialKPIsAdmin(): Promise<SocialAdminKPIs> {
     lastFacebookDispatchedAt: settings.last_facebook_dispatched_at,
     lastFacebookDispatchStatus: settings.last_facebook_dispatch_status,
     lastFacebookDispatchLog: settings.last_facebook_dispatch_log,
-    lastRedditDispatchedAt: settings.last_reddit_dispatched_at,
-    lastRedditDispatchStatus: settings.last_reddit_dispatch_status,
-    lastRedditDispatchLog: settings.last_reddit_dispatch_log,
     isServiceRoleConfigured: serviceRoleOk,
     serverConfigError,
   };
@@ -716,7 +615,7 @@ export async function getSocialKPIsAdmin(): Promise<SocialAdminKPIs> {
  * Registra telemetria de um disparo social no banco de dados
  */
 export async function recordSocialDispatchTelemetry(
-  channel: "twitter" | "telegram" | "instagram" | "facebook" | "reddit",
+  channel: "twitter" | "telegram" | "instagram" | "facebook",
   status: "success" | "failed" | "skipped",
   log: string
 ): Promise<void> {
@@ -745,16 +644,10 @@ export async function recordSocialDispatchTelemetry(
             last_instagram_dispatch_status: status,
             last_instagram_dispatch_log: safeLog,
           }
-        : channel === "facebook"
-        ? {
+        : {
             last_facebook_dispatched_at: nowIso,
             last_facebook_dispatch_status: status,
             last_facebook_dispatch_log: safeLog,
-          }
-        : {
-            last_reddit_dispatched_at: nowIso,
-            last_reddit_dispatch_status: status,
-            last_reddit_dispatch_log: safeLog,
           };
 
     const { error } = await (supabase.from("social_settings") as any).upsert({
@@ -766,7 +659,7 @@ export async function recordSocialDispatchTelemetry(
     if (
       error &&
       isMissingSocialColumnError(error) &&
-      (channel === "instagram" || channel === "facebook" || channel === "reddit")
+      (channel === "instagram" || channel === "facebook")
     ) {
       return;
     }

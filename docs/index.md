@@ -20,7 +20,7 @@ Esta documentação foi estruturada para servir tanto a engenheiros humanos de s
 | **[database.md](file:///d:/IAProjects/AIGamePortal/docs/database.md)** | Modelagem relacional, dicionário de dados, extensões (`vector`), índices HNSW, RLS e RPCs. | DBAs & Backend |
 | **[ai-context.md](file:///d:/IAProjects/AIGamePortal/docs/ai-context.md)** | Guia canônico para agentes de IA: regras de negócio, pipeline n8n + Gemini, diretrizes E-E-A-T e política anti-alucinação. | Agentes de IA & Engenheiros |
 | **[gemini-redator-prompt.md](file:///d:/IAProjects/AIGamePortal/docs/gemini-redator-prompt.md)** | Especificação do Agente Redator & Otimizador SEO: System Prompt definitivo, Few-Shot, JSON Schema e parâmetros Gemini 1.5. | Engenheiros de IA & Redação |
-| **[social-automation.md](file:///d:/IAProjects/AIGamePortal/docs/social-automation.md)** | Módulo de Distribuição Multi-canal: Telegram Bot API, X/Twitter API v2 (prioridade, teto diário, auto-pausa e com/sem URL), Instagram, Facebook, Reddit e resiliência non-blocking. | Social Media & Engenheiros |
+| **[social-automation.md](file:///d:/IAProjects/AIGamePortal/docs/social-automation.md)** | Módulo de Distribuição Multi-canal: Telegram Bot API, X/Twitter API v2 (prioridade, teto diário, auto-pausa e com/sem URL), Instagram, Facebook e resiliência non-blocking. | Social Media & Engenheiros |
 | **[podcast-automation.md](file:///h:/IAProjects/AIGamePortal/docs/podcast-automation.md)** | Boletim Diário em Podcast (Spotify RSS + Cloudflare R2): pipeline diário às 19:00 BRT, roteiro + síntese multi-speaker `gemini-3.8-flash-tts`, `ffmpeg` MP3 128 kbps, `/podcast.xml`, player HTML5 e painel `/admin/podcast`. | Engenharia, DevOps & Conteúdo |
 | **[admin-redes.md](file:///d:/IAProjects/AIGamePortal/docs/admin-redes.md)** | Guia operacional do Painel de Redes Sociais (/admin/redes): chaves mestras, filtro de prioridade do X, auto-pausa, escolha com/sem URL e testes. | Administradores, Social Media & IA |
 | **[discord-bot.md](file:///d:/IAProjects/AIGamePortal/docs/discord-bot.md)** | Bot de Alertas de Jogos Grátis & Breaking News no Discord (Fase 4): Webhook serverless, GamerPower API, Rich Embeds e cron. | Comunidade, DevOps & IA |
@@ -213,7 +213,7 @@ d:/IAProjects/AIGamePortal/
 │   │   ├── podcast-generator.ts        # Seleção 24h, roteiro multi-speaker, Gemini TTS e ffmpeg
 │   │   ├── podcast-rss.ts              # Gerador XML RSS 2.0 / itunes:* para /podcast.xml
 │   │   ├── r2-storage.ts               # Upload/HEAD/delete S3-compatible para Cloudflare R2
-│   │   └── social-publisher.ts         # Publicador multi-canal (Telegram, X, Instagram, Facebook, Reddit e Podcast)
+│   │   └── social-publisher.ts         # Publicador multi-canal (Telegram, X, Instagram, Facebook e Podcast)
 │   ├── supabase/
 │   │   ├── client.ts                   # Cliente browser Supabase
 │   │   └── server.ts                   # Cliente Server Components Supabase
