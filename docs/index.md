@@ -22,6 +22,8 @@ Esta documentação foi estruturada para servir tanto a engenheiros humanos de s
 | **[gemini-redator-prompt.md](file:///d:/IAProjects/AIGamePortal/docs/gemini-redator-prompt.md)** | Especificação do Agente Redator & Otimizador SEO: System Prompt definitivo, Few-Shot, JSON Schema e parâmetros Gemini 1.5. | Engenheiros de IA & Redação |
 | **[social-automation.md](file:///d:/IAProjects/AIGamePortal/docs/social-automation.md)** | Módulo de Distribuição Multi-canal: Telegram Bot API, X/Twitter API v2 (prioridade, teto diário, auto-pausa e com/sem URL), Instagram, Facebook e resiliência non-blocking. | Social Media & Engenheiros |
 | **[podcast-automation.md](file:///h:/IAProjects/AIGamePortal/docs/podcast-automation.md)** | Boletim Diário em Podcast (Spotify RSS + Cloudflare R2): pipeline diário às 19:00 BRT, roteiro + síntese multi-speaker `gemini-3.8-flash-tts`, `ffmpeg` MP3 128 kbps, `/podcast.xml`, player HTML5 e painel `/admin/podcast`. | Engenharia, DevOps & Conteúdo |
+| **[editorial-covers.md](editorial-covers.md)** | Pipeline Híbrido de Capas Editoriais em 5 camadas: Press Kit, matcher oficial RAWG/Steam (siglas/sufixos/subtítulos), Game Hub, Nano Banana 2.1 no Cloudflare R2, banco gamer anti-repetição, backfill retroativo e `/admin/materias`. | Engenharia, Conteúdo & DevOps |
+| **[gemini-key-pool.md](gemini-key-pool.md)** | Pool de chaves Gemini (`/admin/chaves-ia`), Priority-Tiered Round-Robin, criptografia AES-256-GCM e isolamento de chaves Paid Tier (`supports_image_generation`) para geração de imagens. | DevOps, Engenharia & IA |
 | **[admin-redes.md](file:///d:/IAProjects/AIGamePortal/docs/admin-redes.md)** | Guia operacional do Painel de Redes Sociais (/admin/redes): chaves mestras, filtro de prioridade do X, auto-pausa, escolha com/sem URL e testes. | Administradores, Social Media & IA |
 | **[discord-bot.md](file:///d:/IAProjects/AIGamePortal/docs/discord-bot.md)** | Bot de Alertas de Jogos Grátis & Breaking News no Discord (Fase 4): Webhook serverless, GamerPower API, Rich Embeds e cron. | Comunidade, DevOps & IA |
 | **[admin-discord.md](file:///d:/IAProjects/AIGamePortal/docs/admin-discord.md)** | Guia operacional do Painel Administrativo do Discord (/admin/discord): Chaves mestras de envio, link de convite editável, testes e histórico. | Administradores, DevOps & IA |
@@ -34,7 +36,7 @@ Esta documentação foi estruturada para servir tanto a engenheiros humanos de s
 
 O **AIGamePortal** resolve o gargalo de tempo na produção de notícias sobre jogos eletrônicos através de uma abordagem híbrida:
 1. **Curadoria Multi-Tier em Tempo Real**: Monitora 15 fontes homologadas divididas em **Tier 1** (PlayStation Blog, Xbox Wire, Nintendo, Steam News, Games Press), **Tier 2** (VGC, Eurogamer, Gematsu, PC Gamer, Rock Paper Shotgun, Destructoid, GamesIndustry.biz) e **Tier 3** (r/Games e r/GamingLeaksAndRumours com Atom parser e anti-429). *(Veículos brasileiros foram desqualificados por critérios de integridade editorial).*
-2. **Pipeline de Imagens Resiliente & Google Discover (≥ 1200px)**: Prioriza `og:image`, depois `media:content`, `article.image` e `enclosure`, descartando áudios (`.mp3`), logos/thumbnails pequenas (`isLikelyLowResOrLogoUrl`) e validando a largura real via `probeImageWidth` antes do fallback temático `w=1200`. No frontend, `<ArticleCoverImage />` garante `priority`, `fetchPriority="high"` e fallback `/og-image.png` sem colapsar CLS.
+2. **Pipeline Híbrido de Capas Editoriais (5 Camadas) & Google Discover (≥ 1200px)**: Bloqueia hotlinks de imprensa terceira (`THIRD_PARTY_PRESS_IMAGE_HOSTS`) e resolve capas via `resolveEditorialCover()`: (1) Press Kit oficial (`>= 1200px` primário, `>= 800px` secundário) → (2) Artwork oficial RAWG/Steam com expansão de siglas/sufixos/subtítulos (`buildGameArtworkSearchQueries`, `isArtworkNameMatch`) → (3) Game Hub não-Unsplash → (4) **Nano Banana 2.1** (`gemini-nano-banana-2.1` / `gemini-3.1-flash-lite-image`, 1K `1376×768` sRGB JPEG via `sharp`, hospedado no Cloudflare R2 em `covers/YYYY/MM/`, chave Paid Tier isolada e teto diário BRT `MAX_AI_COVERS_PER_DAY`) → (5) Banco curado de 48 capas gamer com anti-repetição. No frontend, `<ArticleCoverImage isAiGenerated />` preserva LCP/CLS = 0 e exibe legenda discreta de transparência IA apenas na página da matéria.
 3. **Deduplicação Semântica Vetorial**: Evita publicar notícias repetidas sobre o mesmo fato utilizando embeddings densos (Google Gemini `gemini-embedding-001` / `text-embedding-004`, 768 dimensões) com distância de cosseno no PostgreSQL (`pgvector` com índice HNSW).
 4. **Resumos em 30 Segundos (TL;DR) & Contexto PT-BR**: Extrai 3 a 4 bullet points essenciais para leitura rápida, com títulos Discover (55–70 chars sem prefixo `RUMOR:`, reforçado por `sanitizeDiscoverTitle`) e contexto para jogadores no Brasil.
 5. **Metadados Estruturados de Jogos & Sanitização de Placeholders**: Integração com as APIs abertas do RAWG e OpenCritic (`lib/services/game-enricher.ts`) combinada aos helpers de sanitização (`isUnconfirmedPlaceholder`, `sanitizeMetadataText`, `sanitizePlatformTags` em `lib/utils.ts`), exibindo `"—"` em células não confirmadas e ocultando tags vazias nos cards.
@@ -86,7 +88,8 @@ O **AIGamePortal** resolve o gargalo de tempo na produção de notícias sobre j
 │ Embeddings de IA              │ Gemini gemini-embedding-001   │
 │ Redação & SEO                 │ Gemini 3.8 Flash / Fallback   │
 │ Podcast TTS Multi-Speaker     │ Gemini 3.8 Flash TTS + ffmpeg │
-│ Storage de Áudio (Podcast)    │ Cloudflare R2 (@aws-sdk/s3)   │
+│ Capas Editoriais IA           │ Nano Banana 2.1 + sharp       │
+│ Storage de Mídia (R2)         │ Cloudflare R2 (@aws-sdk/s3)   │
 │ Ingestão Autônoma & Cron      │ TypeScript + GitHub Actions   │
 └───────────────────────────────┴───────────────────────────────┘
 ```
@@ -102,7 +105,9 @@ d:/IAProjects/AIGamePortal/
 │   │   ├── admin/
 │   │   │   ├── affiliates/route.ts     # CRUD de produtos e KPIs de afiliados
 │   │   │   ├── auth/route.ts           # Autenticação administrativa com cookie HttpOnly
+│   │   │   ├── gemini-keys/route.ts    # Pool Gemini, ping, reset cooldown e flag Paid Tier imagens
 │   │   │   ├── podcast/route.ts        # Configurações, KPIs e gestão de episódios do podcast
+│   │   │   ├── posts/route.ts          # Revisão editorial (PATCH) e resolução/geração de capa (POST)
 │   │   │   └── social/route.ts         # API de configurações, política do X e testes sociais
 │   │   ├── out/
 │   │   │   ├── [id]/route.ts           # Tracking e redirecionamento de afiliados (HTTP 307)
@@ -117,6 +122,8 @@ d:/IAProjects/AIGamePortal/
 │   │   │   ├── admin-view.tsx          # Dashboard interativo com métricas e toggles
 │   │   │   ├── login-form.tsx          # Formulário de login com chave mestra
 │   │   │   └── page.tsx                # Server Component protegido contra crawlers
+│   │   ├── chaves-ia/                  # Painel do Pool de Chaves Gemini (inclui flag Paid Tier imagens)
+│   │   ├── materias/                   # Revisão editorial + preview/troca/geração de capas (Nano Banana)
 │   │   ├── redes/                      # Painel de controle de redes sociais (X, Telegram, Instagram)
 │   │   │   ├── admin-view.tsx          # Filtro de prioridade, teto diário, auto-pausa e com/sem URL
 │   │   │   └── page.tsx                # Server Component protegido contra crawlers
@@ -185,7 +192,9 @@ d:/IAProjects/AIGamePortal/
 │   ├── architecture.md                 # Arquitetura e ciclo de vida
 │   ├── components.md                   # Documentação detalhada dos componentes
 │   ├── database.md                     # Modelagem relacional e índices
+│   ├── editorial-covers.md             # Pipeline híbrido de capas, Nano Banana 2.1, R2 e backfill
 │   ├── environment-variables.md        # Dicionário de variáveis de ambiente
+│   ├── gemini-key-pool.md              # Pool de chaves Gemini e isolamento Paid Tier
 │   ├── gemini-redator-prompt.md        # Especificação do Agente Redator & Otimizador SEO
 │   ├── index.md                        # Este documento
 │   ├── podcast-automation.md           # Guia completo do Boletim Diário em Podcast (Spotify RSS + R2)
@@ -209,10 +218,12 @@ d:/IAProjects/AIGamePortal/
 │   │   └── structured-data.ts          # Builders JSON-LD (NewsArticle, PodcastSeries/Episode, BreadcrumbList)
 │   ├── services/
 │   │   ├── affiliate-matcher.ts        # Injetor contextual E-E-A-T de links
+│   │   ├── ai-cover-generator.ts       # Geração editorial Nano Banana 2.1 + sharp + cota BRT
+│   │   ├── cover-resolver.ts           # Orquestrador híbrido 5 camadas + matcher RAWG/Steam + 48 fallbacks
 │   │   ├── game-enricher.ts            # Enriquecimento RAWG/OpenCritic com sanitização
 │   │   ├── podcast-generator.ts        # Seleção 24h, roteiro multi-speaker, Gemini TTS e ffmpeg
 │   │   ├── podcast-rss.ts              # Gerador XML RSS 2.0 / itunes:* para /podcast.xml
-│   │   ├── r2-storage.ts               # Upload/HEAD/delete S3-compatible para Cloudflare R2
+│   │   ├── r2-storage.ts               # Upload/HEAD/delete S3-compatible para Cloudflare R2 (podcast + capas)
 │   │   └── social-publisher.ts         # Publicador multi-canal (Telegram, X, Instagram, Facebook e Podcast)
 │   ├── supabase/
 │   │   ├── client.ts                   # Cliente browser Supabase
@@ -221,6 +232,7 @@ d:/IAProjects/AIGamePortal/
 │   │   └── news-priority.ts            # Filtro de prioridade do X, breaking news e cota diária BRT
 │   └── utils.ts                        # Utilitários de URL canônica, datas (-03:00), sanitização e imagens
 ├── scripts/                            # Automações autônomas
+│   ├── backfill-editorial-covers.ts    # Backfill retroativo de capas (CLI + workflow_dispatch)
 │   ├── generate-daily-podcast.ts       # Pipeline diário de podcast (roteiro, TTS, ffmpeg, R2 e cross-post)
 │   ├── sync-affiliates.ts              # Auditoria de links e integridade de afiliados
 │   └── sync-news.ts                    # Pipeline de ingestão, IA e auto-cadastro
@@ -230,7 +242,8 @@ d:/IAProjects/AIGamePortal/
 │   │   ├── 20260914000002_affiliate_system.sql    # Tabelas affiliate_products e clicks
 │   │   ├── 20261211000001_increment_post_views_rpc.sql # RPC atômica increment_post_views
 │   │   ├── 20261215000002_twitter_controls_and_autopause.sql # Política editorial, cota e URL do X
-│   │   └── 20261219000001_podcast_system.sql      # Tabelas podcast_settings e podcast_episodes com RLS
+│   │   ├── 20261219000001_podcast_system.sql      # Tabelas podcast_settings e podcast_episodes com RLS
+│   │   └── 20261223000001_editorial_covers_and_image_keys.sql # supports_image_generation + posts.cover_source
 │   └── seed.sql                        # Categorias e fontes iniciais
 
 ├── types/

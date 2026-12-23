@@ -20,6 +20,7 @@ import {
   X,
   Database as DbIcon,
   Server,
+  Image as ImageIcon,
 } from "lucide-react";
 import { AdminNav } from "@/components/admin/admin-nav";
 import {
@@ -52,6 +53,7 @@ export function AdminGeminiKeysView({
   const [newLabel, setNewLabel] = useState("");
   const [newApiKey, setNewApiKey] = useState("");
   const [newPriority, setNewPriority] = useState(1);
+  const [newSupportsImages, setNewSupportsImages] = useState(false);
   const [submittingAdd, setSubmittingAdd] = useState(false);
   const [addModalError, setAddModalError] = useState<string | null>(null);
 
@@ -115,6 +117,7 @@ export function AdminGeminiKeysView({
           label: newLabel.trim(),
           api_key: newApiKey.trim(),
           priority: Number(newPriority) || 1,
+          supports_image_generation: newSupportsImages,
         }),
       });
 
@@ -124,6 +127,7 @@ export function AdminGeminiKeysView({
         setNewLabel("");
         setNewApiKey("");
         setNewPriority(1);
+        setNewSupportsImages(false);
         setAddModalError(null);
         setShowAddModal(false);
         setKeys(data.keys);
@@ -139,6 +143,39 @@ export function AdminGeminiKeysView({
       notify(netMsg, "error");
     } finally {
       setSubmittingAdd(false);
+    }
+  };
+
+  // Alternar suporte a geração de imagens (Nano Banana Paid Tier)
+  const handleToggleImageSupport = async (key: ExtendedGeminiApiKeyView) => {
+    if (key.source === "environment") {
+      notify("Chaves de ambiente de imagem devem ser definidas em GEMINI_IMAGE_API_KEY.", "info");
+      return;
+    }
+
+    const nextVal = !Boolean(key.supports_image_generation);
+    try {
+      const res = await fetch("/api/admin/gemini-keys", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: key.id,
+          supports_image_generation: nextVal,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        notify(
+          `Chave "${key.label}" ${nextVal ? "habilitada" : "removida"} para geração de capas Nano Banana.`,
+          "success"
+        );
+        setKeys(data.keys);
+        setKpis(data.kpis);
+      } else {
+        notify(data.error || "Falha ao alterar flag de geração de imagens.", "error");
+      }
+    } catch {
+      notify("Erro de rede ao atualizar flag de imagens.", "error");
     }
   };
 
@@ -527,6 +564,43 @@ export function AdminGeminiKeysView({
         {/* ================================================================= */}
         {/* 4. AVISO INFORMATIVO DE FONTES DE CHAVES                         */}
         {/* ================================================================= */}
+        <div
+          className={`p-4 rounded-2xl border flex items-start sm:items-center justify-between gap-4 ${
+            kpis.imageEnabledKeys > 0 || kpis.hasEnvImageKey
+              ? "bg-emerald-500/10 border-emerald-500/30"
+              : "bg-amber-500/10 border-amber-500/30"
+          }`}
+        >
+          <div className="flex items-start sm:items-center gap-3">
+            <ImageIcon
+              className={`w-5 h-5 shrink-0 mt-0.5 sm:mt-0 ${
+                kpis.imageEnabledKeys > 0 || kpis.hasEnvImageKey
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-amber-600 dark:text-amber-400"
+              }`}
+            />
+            <div className="text-xs text-zinc-700 dark:text-zinc-300">
+              <strong className="text-zinc-900 dark:text-white">
+                Capas Editoriais Nano Banana (Paid Tier):
+              </strong>{" "}
+              {kpis.imageEnabledKeys > 0 || kpis.hasEnvImageKey ? (
+                <>
+                  Ativo ({kpis.imageEnabledKeys} chave(s) no Supabase
+                  {kpis.hasEnvImageKey ? " + GEMINI_IMAGE_API_KEY no ambiente" : ""}). Chaves Free Tier permanecem 100% isoladas.
+                </>
+              ) : (
+                <>
+                  Nenhuma chave Paid Tier habilitada ainda. Defina{" "}
+                  <code className="px-1.5 py-0.5 rounded bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                    GEMINI_IMAGE_API_KEY
+                  </code>{" "}
+                  ou marque uma chave paga abaixo como <strong>Imagens IA (Paid)</strong>. Sem chave paga, o portal usa artwork oficial + fallback gamer curado.
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+
         {!kpis.isDatabaseConfigured && (
           <div className="p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 flex items-start sm:items-center justify-between gap-4">
             <div className="flex items-start sm:items-center gap-3">
@@ -643,7 +717,7 @@ export function AdminGeminiKeysView({
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         {getStatusBadge(key.status, key.cooldown_remaining_seconds, key.is_active)}
 
                         <span
@@ -656,6 +730,13 @@ export function AdminGeminiKeysView({
                           {isDbKey ? <DbIcon className="w-2.5 h-2.5" /> : <Server className="w-2.5 h-2.5" />}
                           {isDbKey ? "Supabase DB" : "Variável ENV"}
                         </span>
+
+                        {key.supports_image_generation && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-brand-purple/15 text-brand-purple border border-brand-purple/30">
+                            <ImageIcon className="w-2.5 h-2.5" />
+                            Imagens IA (Paid)
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -738,6 +819,22 @@ export function AdminGeminiKeysView({
                     {/* Controles Administrativos (Apenas para Chaves do Banco de Dados) */}
                     {isDbKey && (
                       <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => handleToggleImageSupport(key)}
+                          className={`p-2 rounded-xl border text-xs transition-colors cursor-pointer ${
+                            key.supports_image_generation
+                              ? "bg-brand-purple/15 border-brand-purple/40 text-brand-purple hover:bg-brand-purple/25"
+                              : "bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-brand-purple"
+                          }`}
+                          title={
+                            key.supports_image_generation
+                              ? "Desabilitar uso desta chave para capas Nano Banana"
+                              : "Habilitar esta chave (Paid Tier) para gerar capas Nano Banana"
+                          }
+                        >
+                          <ImageIcon className="w-3.5 h-3.5" />
+                        </button>
+
                         <button
                           onClick={() => handleToggleActive(key)}
                           className={`p-2 rounded-xl border text-xs transition-colors cursor-pointer ${
@@ -848,6 +945,22 @@ export function AdminGeminiKeysView({
                     <option value={3}>3 - Backup / Contingência</option>
                   </select>
                 </div>
+
+                <label className="flex items-start gap-2.5 p-3 rounded-xl bg-brand-purple/5 border border-brand-purple/20 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newSupportsImages}
+                    onChange={(e) => setNewSupportsImages(e.target.checked)}
+                    className="mt-0.5 rounded border-zinc-400 text-brand-purple focus:ring-brand-purple"
+                  />
+                  <span className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                    <strong className="text-zinc-900 dark:text-white">
+                      Habilitada para geração de capas com Nano Banana (Paid Tier)
+                    </strong>
+                    <br />
+                    Marque apenas se esta chave pertencer a um projeto Google AI com billing ativo. Chaves desmarcadas nunca serão usadas para gerar imagens.
+                  </span>
+                </label>
 
                 {addModalError && (
                   <div

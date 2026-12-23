@@ -54,7 +54,7 @@ No topo da página, cards interativos calculam dinamicamente a saúde operaciona
 ### 2.2 Abas de Navegação Rápida
 - **Todos os Logs (`all`)**: Exibe o fluxo cronológico global de eventos do sistema.
 - **Tarefas Não Concluídas (`incomplete`)**: Ativa o filtro indexado `task_completed = false`, priorizando incidentes que demandam triagem humana.
-- **Módulos de IA (`ai`)**: Filtra eventos pertencentes a `ai_writer`, `ai_embedding`, `ai_hub` e `game_enricher`.
+- **Módulos de IA (`ai`)**: Filtra eventos pertencentes a `ai_writer`, `ai_embedding`, `ai_hub`, `ai_cover` e `game_enricher`.
 - **Redes Sociais (`social`)**: Filtra publicações direcionadas ao `social_x`, `social_telegram`, `social_discord` e `social_instagram`.
 - **Incidentes Críticos (`critical`)**: Lista apenas registros de nível `critical` e `error`.
 
@@ -107,6 +107,11 @@ Todos os erros emitidos pelos serviços utilizam identificadores universais padr
 | `PGVECTOR_RPC_ERROR` | Falha na execução da função RPC `match_recent_articles` no PostgreSQL (extensão `vector` ausente ou índice indisponível). | A deduplicação vetorial falha, forçando o pipeline a usar fallback de URL única. | Verificar se a extensão `pgvector` e a RPC estão aplicadas no Supabase executando a migração `20260912000001_initial_schema.sql`. |
 | `DATABASE_INSERT_ERROR` | Falha ao tentar gravar registro na tabela `posts` ou tabelas satélites do Supabase. | A notícia foi gerada pela IA, mas não foi salva no banco. | 1. Verificar os detalhes técnicos (`error_details`) no log.<br>2. Inspecionar constraints de tamanho, unicidade de slug ou limites de conexão do Supabase. |
 | `HUB_SUGGESTION_FAILED` | O agente de IA falhou ao propor ou catalogar automaticamente um novo Hub permanente de jogos. | A matéria é publicada normalmente, mas fica sem vínculo com um Game Hub permanente. | Associar a matéria manualmente a um Hub existente se desejado, ou aguardar o enriquecimento no próximo ciclo. |
+| `AI_COVER_NO_PAID_KEY` | Nenhuma chave Paid Tier configurada (`GEMINI_IMAGE_API_KEY(S)` ou `supports_image_generation = true` em `/admin/chaves-ia`) para o Nano Banana 2.1. | A matéria recebe automaticamente uma capa do banco gamer curado anti-repetição (`fallback`). | Cadastrar uma chave Google AI Studio com billing ativo em `GEMINI_IMAGE_API_KEY` ou marcá-la como **Imagens IA (Paid)** em `/admin/chaves-ia`. |
+| `AI_COVER_QUOTA_REACHED` | Limite diário BRT de capas geradas por IA (`MAX_AI_COVERS_PER_DAY`, padrão `10`) atingido. | Demais matérias sem artwork oficial no mesmo dia usam o banco gamer curado anti-repetição. | Nenhuma ação obrigatória (proteção de orçamento). Ajuste `MAX_AI_COVERS_PER_DAY` se desejar aumentar a cota diária. |
+| `AI_COVER_R2_NOT_CONFIGURED` | Credenciais ou URL pública do Cloudflare R2 de capas (`resolveR2CoversConfig`) ausentes ou inválidas. | Geração de capa IA pulada com degradação segura para o banco gamer curado. | Configurar `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME` e `R2_PUBLIC_BASE_URL` (ou `R2_COVERS_*`). |
+| `AI_COVER_GENERATION_FAILED` | Falha na geração de imagem nos modelos Nano Banana (`gemini-nano-banana-2.1` e fallback `gemini-3.1-flash-lite-image`) por billing, cota ou filtro de segurança. | Matéria publicada com fallback gamer curado sem interromper a ingestão. | Verificar faturamento/cota do projeto Google AI Paid Tier e inspecionar `error_details`; regenerar manualmente em `/admin/materias` se desejar. |
+| `AI_COVER_UPLOAD_ERROR` | Falha ao gravar o JPEG otimizado no bucket Cloudflare R2 (`uploadCoverImageToR2`). | Capa gerada não foi persistida; matéria recebe fallback gamer curado. | Verificar permissões **Object Read & Write** do token R2 e conectividade do bucket. |
 
 ---
 
@@ -147,6 +152,9 @@ npm run reprocess:dlq
 
 # Executa o pipeline de ingestão e redação de notícias
 npm run sync:news
+
+# Simula ou executa backfill retroativo de capas editoriais (RAWG/Steam/Hub + Nano Banana)
+npm run backfill:covers -- --dry-run --limit=30 --include-hubs
 
 # Executa o bot de promoções e jogos grátis do Discord
 npm run deals:discord

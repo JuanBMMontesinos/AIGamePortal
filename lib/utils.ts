@@ -205,6 +205,9 @@ export function getMetacriticColor(score: number | null | undefined): {
  * e ingestão de feeds RSS de notícias e produtos de lojas parceiras.
  */
 export const ALLOWED_IMAGE_HOST_PATTERNS: readonly string[] = [
+  // Domínio próprio (Cloudflare R2 custom domains: podcast.madebyai.work, media.madebyai.work, etc.)
+  "*.madebyai.work",
+
   // Feeds Oficiais de Notícias e Comunicação de Games
   "blog.playstation.com",
   "*.playstation.com",
@@ -356,6 +359,27 @@ export function isAllowedImageHost(urlOrHost: string): boolean {
       if (hostname === pattern.toLowerCase()) {
         return true;
       }
+    }
+  }
+
+  // 3. Permite o hostname exato configurado para o bucket R2 de capas (ex.: domínio customizado ou pub-xxx.r2.dev específico)
+  const configuredR2Urls = [
+    process.env.NEXT_PUBLIC_R2_COVERS_BASE_URL,
+    process.env.R2_COVERS_PUBLIC_BASE_URL,
+    process.env.R2_PUBLIC_BASE_URL,
+  ];
+  for (const rawBase of configuredR2Urls) {
+    if (!rawBase || typeof rawBase !== "string") continue;
+    try {
+      const parsedBase = new URL(rawBase.trim());
+      if (
+        parsedBase.protocol === "https:" &&
+        parsedBase.hostname.toLowerCase() === hostname
+      ) {
+        return true;
+      }
+    } catch {
+      // Ignora valor malformado
     }
   }
 

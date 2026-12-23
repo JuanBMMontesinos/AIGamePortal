@@ -91,9 +91,12 @@ describe("Security & Allowlists", () => {
     expect(maskEmailForLog("leonardo@gmail.com")).toMatch(/^le\*+@gmail\.com$/);
   });
 
-  it("validates allowed image CDNs including GamerPower and blocks SSRF/unsafe assets", () => {
+  it("validates allowed image CDNs including GamerPower and first-party R2 hosts and blocks SSRF/unsafe assets", () => {
     expect(isValidImageUrl("https://www.gamerpower.com/offers/1b/6728c.jpg")).toBe(true);
     expect(isValidImageUrl("https://shared.fastly.steamstatic.com/store_item/header.jpg")).toBe(true);
+    expect(isValidImageUrl("https://podcast.madebyai.work/covers/2026/12/test-abc123.jpg")).toBe(true);
+    expect(isValidImageUrl("https://media.madebyai.work/covers/2026/12/test-abc123.jpg")).toBe(true);
+    expect(isValidImageUrl("https://pub-untrusted.r2.dev/covers/test.jpg")).toBe(false);
     expect(isValidImageUrl("http://169.254.169.254/latest/meta-data/")).toBe(false);
     expect(isValidImageUrl("http://127.0.0.1:8080/logo.png")).toBe(false);
     expect(isValidImageUrl("https://example.com/pixel.svg")).toBe(false);

@@ -238,6 +238,107 @@ export async function deletePodcastObjectFromR2(
 }
 
 /**
+ * Resolve e valida as credenciais S3-compatible do Cloudflare R2 para capas editoriais.
+ * Prioriza R2_COVERS_BUCKET_NAME / R2_COVERS_PUBLIC_BASE_URL quando configurados,
+ * fazendo fallback automático para o bucket atual do R2 (R2_BUCKET_NAME / R2_PUBLIC_BASE_URL)
+ * sob o prefixo covers/YYYY/MM/.
+ */
+export function resolveR2CoversConfig(env: NodeJS.ProcessEnv = process.env): ResolvedR2Config {
+  const rawCoversBucket = env.R2_COVERS_BUCKET_NAME?.trim() || "";
+  const rawCoversPublicUrl = env.R2_COVERS_PUBLIC_BASE_URL?.trim() || "";
+
+  const effectiveEnv: NodeJS.ProcessEnv = {
+    ...env,
+    R2_BUCKET_NAME:
+      rawCoversBucket && !isPlaceholderValue(rawCoversBucket)
+        ? rawCoversBucket
+        : env.R2_BUCKET_NAME,
+    R2_PUBLIC_BASE_URL:
+      rawCoversPublicUrl && !isPlaceholderValue(rawCoversPublicUrl)
+        ? rawCoversPublicUrl
+        : env.R2_PUBLIC_BASE_URL,
+  };
+
+  return resolveR2Config(effectiveEnv);
+}
+
+/**
+ * Gera uma chave imutável no bucket R2 para capas editoriais (covers/YYYY/MM/<slug>-<6hex>.<ext>).
+ */
+export function buildCoverObjectKey(
+  slug: string,
+  extension = "jpg",
+  uniqueSuffix?: string,
+  date: Date = new Date()
+): string {
+  const year = String(date.getUTCFullYear());
+  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const safeSlug =
+    (slug || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 80) || "capa";
+  const safeExt = extension.replace(/[^a-z0-9]/gi, "").toLowerCase() || "jpg";
+  const suffix = (uniqueSuffix || crypto.randomBytes(3).toString("hex"))
+    .replace(/[^a-z0-9]/gi, "")
+    .toLowerCase();
+
+  return `covers/${year}/${month}/${safeSlug}-${suffix}.${safeExt}`;
+}
+
+export interface UploadCoverImageResult {
+  objectKey: string;
+  publicUrl: string;
+  sizeBytes: number;
+  etag?: string;
+}
+
+/**
+ * Faz upload de capa editorial otimizada (JPEG/WebP) para o Cloudflare R2 com cache imutável.
+ */
+export async function uploadCoverImageToR2(params: {
+  imageBuffer: Buffer;
+  objectKey: string;
+  contentType?: string;
+  config?: ResolvedR2Config;
+}): Promise<UploadCoverImageResult> {
+  const config = params.config ?? resolveR2CoversConfig();
+  if (!config.isConfigured || !config.bucketName || !config.publicBaseUrl) {
+    throw new Error(
+      `Cloudflare R2 (capas) não configurado (${[...config.missingFields, ...config.invalidFields].join(", ")}).`
+    );
+  }
+
+  if (!params.imageBuffer || params.imageBuffer.byteLength === 0) {
+    throw new Error("Buffer de imagem de capa vazio.");
+  }
+
+  const client = createR2S3Client(config);
+  const contentType = params.contentType || "image/jpeg";
+  const normalizedKey = params.objectKey.replace(/^\/+/, "");
+
+  const putRes = await client.send(
+    new PutObjectCommand({
+      Bucket: config.bucketName,
+      Key: normalizedKey,
+      Body: params.imageBuffer,
+      ContentType: contentType,
+      CacheControl: "public, max-age=31536000, immutable",
+    })
+  );
+
+  return {
+    objectKey: normalizedKey,
+    publicUrl: `${config.publicBaseUrl}/${normalizedKey}`,
+    sizeBytes: params.imageBuffer.byteLength,
+    etag: putRes.ETag,
+  };
+}
+
+/**
  * Extrai a origin pública configurada para uso em Content-Security-Policy (media-src).
  */
 export function resolveConfiguredR2MediaOrigin(env: NodeJS.ProcessEnv = process.env): string | null {
@@ -250,4 +351,26 @@ export function resolveConfiguredR2MediaOrigin(env: NodeJS.ProcessEnv = process.
   } catch {
     return null;
   }
+}
+
+/**
+ * Extrai origins públicas HTTPS configuradas para capas hospedadas no Cloudflare R2 (CSP img-src).
+ */
+export function resolveConfiguredR2CoverOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
+  const origins = new Set<string>();
+  for (const raw of [
+    env.R2_COVERS_PUBLIC_BASE_URL,
+    env.NEXT_PUBLIC_R2_COVERS_BASE_URL,
+    env.R2_PUBLIC_BASE_URL,
+  ]) {
+    if (!raw?.trim()) continue;
+    const normalized = normalizePublicBaseUrl(raw);
+    if (!normalized) continue;
+    try {
+      origins.add(new URL(normalized).origin);
+    } catch {
+      // ignora URL inválida
+    }
+  }
+  return Array.from(origins);
 }

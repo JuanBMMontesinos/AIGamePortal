@@ -1,0 +1,138 @@
+name: Backfill de Capas Editoriais (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Simulação sem gerar/subir no R2 nem atualizar o Supabase?'
+        required: false
+        type: boolean
+        default: true
+      limit:
+        description: 'Máximo de posts processados neste lote (ex: 20)'
+        required: false
+        type: string
+        default: '20'
+      days:
+        description: 'Janela em dias (0 = todo histórico publicado)'
+        required: false
+        type: string
+        default: '0'
+      category:
+        description: 'Filtrar por slug de categoria (ex: industria) — vazio = todas'
+        required: false
+        type: string
+        default: ''
+      skip_ai:
+        description: 'Fase gratuita (apenas RAWG/Steam/Hub + banco gamer curado, sem Nano Banana)?'
+        required: false
+        type: boolean
+        default: false
+      include_hubs:
+        description: 'Também reparar game_hubs com capas genéricas do Unsplash?'
+        required: false
+        type: boolean
+        default: true
+      ignore_daily_cap:
+        description: 'Ignorar teto diário MAX_AI_COVERS_PER_DAY neste lote manual?'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backfill-editorial-covers
+  cancel-in-progress: false
+
+jobs:
+  backfill-covers:
+    name: Atualizar Capas Editoriais Retroativamente
+    environment: Production
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout do Repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js v22 com Cache NPM
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Instalar Dependências
+        run: npm ci
+
+      - name: Executar Backfill de Capas Editoriais
+        env:
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+          INPUT_LIMIT: ${{ github.event.inputs.limit }}
+          INPUT_DAYS: ${{ github.event.inputs.days }}
+          INPUT_CATEGORY: ${{ github.event.inputs.category }}
+          INPUT_SKIP_AI: ${{ github.event.inputs.skip_ai }}
+          INPUT_INCLUDE_HUBS: ${{ github.event.inputs.include_hubs }}
+          INPUT_IGNORE_DAILY_CAP: ${{ github.event.inputs.ignore_daily_cap }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RAWG_API_KEY: ${{ secrets.RAWG_API_KEY }}
+          GEMINI_IMAGE_API_KEY: ${{ secrets.GEMINI_IMAGE_API_KEY }}
+          GEMINI_IMAGE_API_KEYS: ${{ secrets.GEMINI_IMAGE_API_KEYS }}
+          GEMINI_KEYS_ENCRYPTION_SECRET: ${{ secrets.GEMINI_KEYS_ENCRYPTION_SECRET }}
+          MAX_AI_COVERS_PER_DAY: ${{ vars.MAX_AI_COVERS_PER_DAY || '10' }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_NAME: ${{ vars.R2_BUCKET_NAME || 'madebyaigames-podcast' }}
+          R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
+          R2_COVERS_BUCKET_NAME: ${{ vars.R2_COVERS_BUCKET_NAME }}
+          R2_COVERS_PUBLIC_BASE_URL: ${{ vars.R2_COVERS_PUBLIC_BASE_URL }}
+          REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
+          NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL || vars.NEXT_PUBLIC_SITE_URL }}
+        run: |
+          set -euo pipefail
+          ARGS=()
+
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            ARGS+=("--dry-run")
+          fi
+
+          if [ -n "$INPUT_LIMIT" ]; then
+            if [[ ! "$INPUT_LIMIT" =~ ^[0-9]+$ ]]; then
+              echo "Erro: limit deve ser um número inteiro positivo." >&2
+              exit 1
+            fi
+            ARGS+=("--limit=$INPUT_LIMIT")
+          fi
+
+          if [ -n "$INPUT_DAYS" ]; then
+            if [[ ! "$INPUT_DAYS" =~ ^[0-9]+$ ]]; then
+              echo "Erro: days deve ser um número inteiro (>= 0)." >&2
+              exit 1
+            fi
+            ARGS+=("--days=$INPUT_DAYS")
+          fi
+
+          if [ -n "$INPUT_CATEGORY" ]; then
+            if [[ ! "$INPUT_CATEGORY" =~ ^[a-z0-9-]+$ ]]; then
+              echo "Erro: category deve conter apenas letras minúsculas, números e hifens." >&2
+              exit 1
+            fi
+            ARGS+=("--category=$INPUT_CATEGORY")
+          fi
+
+          if [ "$INPUT_SKIP_AI" = "true" ]; then
+            ARGS+=("--skip-ai")
+          fi
+
+          if [ "$INPUT_INCLUDE_HUBS" = "true" ]; then
+            ARGS+=("--include-hubs")
+          fi
+
+          if [ "$INPUT_IGNORE_DAILY_CAP" = "true" ]; then
+            ARGS+=("--ignore-daily-cap")
+          fi
+
+          npm run backfill:covers -- "${ARGS[@]}"

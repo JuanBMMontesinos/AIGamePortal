@@ -26,6 +26,8 @@ export interface GeminiKeysAdminKPIs {
   exhaustedDailyKeys: number;
   disabledKeys: number;
   invalidKeys: number;
+  imageEnabledKeys: number;
+  hasEnvImageKey: boolean;
   isEncryptionConfigured: boolean;
   totalSuccesses: number;
   totalErrors: number;
@@ -74,6 +76,7 @@ export async function getGeminiKeysAdmin(): Promise<ExtendedGeminiApiKeyView[]> 
               : "[Criptografada — segredo ausente]",
             is_active: Boolean(row.is_active),
             priority: row.priority || 1,
+            supports_image_generation: Boolean(row.supports_image_generation),
             status,
             cooldown_until: row.cooldown_until,
             cooldown_remaining_seconds: remainingSec,
@@ -114,6 +117,7 @@ export async function getGeminiKeysAdmin(): Promise<ExtendedGeminiApiKeyView[]> 
     masked_key: maskApiKey(rawKey),
     is_active: true,
     priority: idx + 1,
+    supports_image_generation: false,
     status: "healthy",
     cooldown_until: null,
     cooldown_remaining_seconds: null,
@@ -143,6 +147,22 @@ export function calculateGeminiKeysKPIs(keys: ExtendedGeminiApiKeyView[]): Gemin
   const exhaustedDailyKeys = keys.filter((k) => k.is_active && k.status === "exhausted_daily").length;
   const invalidKeys = keys.filter((k) => k.is_active && k.status === "invalid").length;
   const disabledKeys = keys.filter((k) => !k.is_active || k.status === "disabled").length;
+  const imageEnabledKeys = keys.filter(
+    (k) => k.is_active && Boolean(k.supports_image_generation)
+  ).length;
+  const rawEnvImageKeys = [
+    ...(process.env.GEMINI_IMAGE_API_KEYS || "").split(/[,\n]/),
+    ...(process.env.GEMINI_IMAGE_API_KEY || "").split(/[,\n]/),
+  ]
+    .map((k) => k.trim())
+    .filter(
+      (k) =>
+        k.length >= 10 &&
+        !k.startsWith("#") &&
+        !k.toLowerCase().includes("your-") &&
+        !k.toLowerCase().includes("placeholder")
+    );
+  const hasEnvImageKey = rawEnvImageKeys.length > 0;
 
   const totalSuccesses = keys.reduce((acc, k) => acc + (k.total_successes || 0), 0);
   const totalErrors = keys.reduce((acc, k) => acc + (k.total_errors || 0), 0);
@@ -162,6 +182,8 @@ export function calculateGeminiKeysKPIs(keys: ExtendedGeminiApiKeyView[]): Gemin
     exhaustedDailyKeys,
     disabledKeys,
     invalidKeys,
+    imageEnabledKeys,
+    hasEnvImageKey,
     isEncryptionConfigured: isGeminiKeyEncryptionConfigured(),
     totalSuccesses,
     totalErrors,
@@ -180,6 +202,7 @@ export async function createGeminiKeyAdmin(data: {
   label: string;
   api_key: string;
   priority?: number;
+  supports_image_generation?: boolean;
 }): Promise<{ success: boolean; id?: string; error?: string }> {
   const supabase = createAdminClient();
   if (!supabase) {
@@ -202,16 +225,34 @@ export async function createGeminiKeyAdmin(data: {
 
   try {
     const storedApiKey = encryptApiKeyForStorage(cleanKey);
-    const { data: inserted, error } = await (supabase.from("gemini_api_keys") as any)
-      .insert({
-        label: cleanLabel,
-        api_key: storedApiKey,
-        priority: data.priority || 1,
-        is_active: true,
-        status: "healthy",
-      })
+    const insertPayload: Record<string, any> = {
+      label: cleanLabel,
+      api_key: storedApiKey,
+      priority: data.priority || 1,
+      is_active: true,
+      status: "healthy",
+    };
+    if (typeof data.supports_image_generation === "boolean") {
+      insertPayload.supports_image_generation = data.supports_image_generation;
+    }
+
+    let { data: inserted, error } = await (supabase.from("gemini_api_keys") as any)
+      .insert(insertPayload)
       .select("id")
       .single();
+
+    if (error && String(error.message || "").includes("supports_image_generation")) {
+      console.warn(
+        "[GeminiKeysAdmin] Coluna supports_image_generation ainda não migrada; inserindo chave sem esta flag."
+      );
+      delete insertPayload.supports_image_generation;
+      const retry = await (supabase.from("gemini_api_keys") as any)
+        .insert(insertPayload)
+        .select("id")
+        .single();
+      inserted = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       return { success: false, error: error.message };
@@ -224,11 +265,16 @@ export async function createGeminiKeyAdmin(data: {
 }
 
 /**
- * Atualiza campos operacionais da chave (is_active, priority, label)
+ * Atualiza campos operacionais da chave (is_active, priority, label, supports_image_generation)
  */
 export async function updateGeminiKeyAdmin(
   id: string,
-  updates: { is_active?: boolean; priority?: number; label?: string }
+  updates: {
+    is_active?: boolean;
+    priority?: number;
+    label?: string;
+    supports_image_generation?: boolean;
+  }
 ): Promise<{ success: boolean; error?: string }> {
   const supabase = createAdminClient();
   if (!supabase) {
@@ -236,9 +282,28 @@ export async function updateGeminiKeyAdmin(
   }
 
   try {
-    const { error } = await (supabase.from("gemini_api_keys") as any)
-      .update(updates)
+    const payload: Record<string, any> = { ...updates };
+    let { error } = await (supabase.from("gemini_api_keys") as any)
+      .update(payload)
       .eq("id", id);
+
+    if (error && String(error.message || "").includes("supports_image_generation")) {
+      console.warn(
+        "[GeminiKeysAdmin] Coluna supports_image_generation ainda não migrada; aplique a migration 20261223000001."
+      );
+      delete payload.supports_image_generation;
+      if (Object.keys(payload).length === 0) {
+        return {
+          success: false,
+          error:
+            "Aplique a migration 20261223000001_editorial_covers_and_image_keys.sql no Supabase para habilitar a flag de imagens por chave.",
+        };
+      }
+      const retry = await (supabase.from("gemini_api_keys") as any)
+        .update(payload)
+        .eq("id", id);
+      error = retry.error;
+    }
 
     if (error) {
       return { success: false, error: error.message };

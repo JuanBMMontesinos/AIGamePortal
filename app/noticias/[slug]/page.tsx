@@ -41,6 +41,7 @@ import { ParsedArticleContent } from "@/lib/utils/content-parser";
 import { getActiveAffiliateProducts, findBestAffiliateDeal } from "@/lib/data/affiliates";
 import { getPublicDiscordInviteUrl } from "@/lib/data/discord-admin";
 import { injectAffiliateLinks } from "@/lib/services/affiliate-matcher";
+import { isAiGeneratedCoverUrl } from "@/lib/services/cover-resolver";
 
 export const revalidate = 1800; // 30 minutos (1800s) para Edge Caching Cloudflare/Vercel (stale-while-revalidate)
 
@@ -312,6 +313,10 @@ export default async function PostPage({ params }: PostPageProps) {
             <ArticleCoverImage
               src={post.cover_image_url}
               alt={post.cover_image_alt || post.title}
+              isAiGenerated={
+                post.cover_source === "ai_generated" ||
+                isAiGeneratedCoverUrl(post.cover_image_url)
+              }
             />
           </div>
 

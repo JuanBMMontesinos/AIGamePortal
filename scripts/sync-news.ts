@@ -45,11 +45,15 @@ import {
   sanitizePlatformTags,
 } from "../lib/utils";
 import {
-  fetchGameArtworkUrl,
-  getFallbackCoverForCategory,
   isThirdPartyPressImageHost,
   probeRemoteImage,
+  resolveEditorialCover,
 } from "../lib/services/cover-resolver";
+import {
+  countAiCoversGeneratedToday,
+  getMaxAiCoversPerDay,
+} from "../lib/services/ai-cover-generator";
+import { resolveR2CoversConfig } from "../lib/services/r2-storage";
 import { evaluateEditorialRelevance } from "../lib/services/content-filter";
 import {
   normalizeEscapedMarkdown,
@@ -567,20 +571,34 @@ async function scrapeArticle(item: Parser.Item, feedConfig: FeedConfig): Promise
     });
   }
 
-  // Valida candidatos por ordem de qualidade (fail-closed: exige 200/206, image/*, sem hotlinking de imprensa terceira, sem challenge e >= 1200px)
+  // Valida candidatos por ordem de qualidade (fail-closed: bloqueia imprensa terceira,
+  // prioriza >= 1200px para Discover e aceita >= 800px em canais oficiais como segunda passagem)
+  const officialCandidates: string[] = [];
   for (const candidate of coverCandidates) {
     if (!isAllowedImageHost(candidate)) continue;
     if (isThirdPartyPressImageHost(candidate)) {
       console.log(`     🛡️ [Cover Policy] Ignorando hotlink de imprensa terceira: ${candidate}`);
       continue;
     }
+    officialCandidates.push(candidate);
     const probe = await probeRemoteImage(candidate, { minWidth: 1200 });
     if (!probe.ok) {
-      console.log(`     🖼️ [Discover Cover] Rejeitando candidato (${probe.reason || probe.status}): ${candidate}`);
+      console.log(`     🖼️ [Discover Cover] Rejeitando candidato 1200px (${probe.reason || probe.status}): ${candidate}`);
       continue;
     }
     imageUrl = candidate;
     break;
+  }
+
+  if (!imageUrl && officialCandidates.length > 0) {
+    for (const candidate of officialCandidates) {
+      const probe = await probeRemoteImage(candidate, { minWidth: 800 });
+      if (probe.ok) {
+        console.log(`     🖼️ [Official Cover] Usando imagem oficial secundária (${probe.width ?? ">=800"}px): ${candidate}`);
+        imageUrl = candidate;
+        break;
+      }
+    }
   }
 
   // 6. Fallback para conteúdo embutido no feed caso o extrator tenha falhado
@@ -1304,6 +1322,31 @@ export async function runNewsSync() {
     }
   }
 
+  // 3.2 Inicializar pool isolado de imagens (Paid Tier), R2 de capas e anti-repetição da Home
+  const imagePool = await GeminiPool.fromImageKeysOrEnv(supabase);
+  const r2CoversConfig = resolveR2CoversConfig();
+  const maxAiCoversPerDay = getMaxAiCoversPerDay();
+  let aiCoversGeneratedToday = await countAiCoversGeneratedToday(supabase);
+
+  const recentCoverUrls = new Set<string>();
+  try {
+    const { data: recentCoverRows } = await supabase
+      .from("posts")
+      .select("cover_image_url")
+      .eq("status", "published")
+      .order("published_at", { ascending: false })
+      .limit(25);
+    for (const row of (recentCoverRows || []) as Array<{ cover_image_url?: string | null }>) {
+      if (row.cover_image_url) recentCoverUrls.add(row.cover_image_url);
+    }
+  } catch {
+    // Segue sem pré-aquecimento de anti-repetição
+  }
+
+  console.log(
+    `🎨 [Capas Editoriais] Nano Banana Paid Keys: ${imagePool ? imagePool.size : 0} | R2 Capas: ${r2CoversConfig.isConfigured ? "ATIVO" : "INATIVO"} | Capas IA hoje (BRT): ${aiCoversGeneratedToday}/${maxAiCoversPerDay === 0 ? "∞" : maxAiCoversPerDay}`
+  );
+
   // 4. Métricas da Execução
   let totalFeedsRead = 0;
   let totalItemsInspected = 0;
@@ -1311,6 +1354,14 @@ export async function runNewsSync() {
   let totalSemanticDuplicates = 0;
   let totalPublished = 0;
   let totalErrors = 0;
+  const coverSourceStats: Record<string, number> = {
+    press_kit: 0,
+    rawg: 0,
+    steam: 0,
+    hub: 0,
+    ai_generated: 0,
+    fallback: 0,
+  };
 
   // 5. Iteração pelas fontes ativas (Supabase + Seeds Oficiais)
   let timeLimitReached = false;
@@ -1745,29 +1796,26 @@ export async function runNewsSync() {
         };
 
         // --------------------------------------------------------------------
-        // Resolução de Capa Verificada (Raspagem -> Artwork RAWG/Steam -> Hub -> Fallback)
+        // Auto-Clustering de Tópicos & Hubs de Jogos Permanentes (Fase 4)
         // --------------------------------------------------------------------
         const resolvedCategorySlug = slugify(
           generated.suggested_category || feedConfig.defaultCategorySlug || "geral"
         );
-        let safeCoverImageUrl: string | null =
+        const officialScrapedCandidate =
           scraped.imageUrl &&
           isValidImageUrl(scraped.imageUrl) &&
           !isThirdPartyPressImageHost(scraped.imageUrl)
             ? scraped.imageUrl
             : null;
 
-        if (!safeCoverImageUrl && enrichedGameMetadata.game_name) {
-          console.log(`     🎨 [Cover Resolver] Buscando artwork oficial para "${enrichedGameMetadata.game_name}"...`);
-          safeCoverImageUrl = await fetchGameArtworkUrl(enrichedGameMetadata.game_name, { minWidth: 600 });
-        }
-
-        // --------------------------------------------------------------------
-        // Auto-Clustering de Tópicos & Hubs de Jogos Permanentes (Fase 4)
-        // --------------------------------------------------------------------
         console.log("     🎮 Avaliando associação a Hubs de Jogos Permanentes...");
         let gameHubId: string | null = null;
         let associatedHubSlug: string | null = null;
+        let associatedHub: {
+          banner_image_url: string;
+          cover_image_url: string;
+          name: string;
+        } | null = null;
 
         try {
           const hubMatch = await matchOrSuggestGameHub({
@@ -1777,30 +1825,20 @@ export async function runNewsSync() {
             gameMetadata: enrichedGameMetadata,
             aiClient: ai,
             autoCreate: true,
-            defaultCoverUrl: safeCoverImageUrl,
+            defaultCoverUrl: officialScrapedCandidate,
           });
 
           if (hubMatch.matched && hubMatch.hubId) {
             gameHubId = hubMatch.hubId;
             associatedHubSlug = hubMatch.hub?.slug || null;
-            console.log(`     🎯 [Game Hub] Matéria vinculada ao Hub: "${hubMatch.hub?.name}" (/jogos/${associatedHubSlug}) ${hubMatch.isNew ? "(✨ Hub Criado pela IA)" : ""}`);
-
-            if (!safeCoverImageUrl && hubMatch.hub) {
-              for (const hubImgCandidate of [hubMatch.hub.banner_image_url, hubMatch.hub.cover_image_url]) {
-                if (
-                  !hubImgCandidate ||
-                  !isValidImageUrl(hubImgCandidate) ||
-                  isThirdPartyPressImageHost(hubImgCandidate)
-                ) {
-                  continue;
-                }
-                const probe = await probeRemoteImage(hubImgCandidate, { minWidth: 460 });
-                if (probe.ok) {
-                  safeCoverImageUrl = hubImgCandidate;
-                  break;
-                }
-              }
+            if (hubMatch.hub) {
+              associatedHub = {
+                banner_image_url: hubMatch.hub.banner_image_url,
+                cover_image_url: hubMatch.hub.cover_image_url,
+                name: hubMatch.hub.name,
+              };
             }
+            console.log(`     🎯 [Game Hub] Matéria vinculada ao Hub: "${hubMatch.hub?.name}" (/jogos/${associatedHubSlug}) ${hubMatch.isNew ? "(✨ Hub Criado pela IA)" : ""}`);
           } else {
             console.log("     ℹ️ [Game Hub] Nenhum Hub associado para esta matéria geral.");
           }
@@ -1808,13 +1846,37 @@ export async function runNewsSync() {
           console.warn(`     ⚠️ Erro ao processar Hub de Jogo: ${hubErr?.message || hubErr}`);
         }
 
-        // Garantia final de segurança e disponibilidade: assegura capa válida e acessível
-        if (!safeCoverImageUrl || !isValidImageUrl(safeCoverImageUrl)) {
-          safeCoverImageUrl = getFallbackCoverForCategory(
-            resolvedCategorySlug || feedConfig.defaultCategorySlug,
-            sanitizedTitle
-          );
+        // --------------------------------------------------------------------
+        // Resolução Híbrida de Capa (Press Kit -> RAWG/Steam -> Hub -> Nano Banana -> Fallback Gamer)
+        // --------------------------------------------------------------------
+        const resolvedCover = await resolveEditorialCover({
+          slug: finalSlug,
+          title: sanitizedTitle,
+          excerpt: generated.excerpt || scraped.cleanText.slice(0, 155),
+          tldr: generated.tldr,
+          categorySlug: resolvedCategorySlug || feedConfig.defaultCategorySlug,
+          scrapedImageUrl: officialScrapedCandidate,
+          gameMetadata: enrichedGameMetadata,
+          hub: associatedHub,
+          recentCoverUrls,
+          supabase,
+          imagePool,
+          r2Config: r2CoversConfig,
+          allowAi: true,
+          generatedTodayCount: aiCoversGeneratedToday,
+          maxAiPerDay: maxAiCoversPerDay,
+        });
+
+        const safeCoverImageUrl = resolvedCover.url;
+        recentCoverUrls.add(safeCoverImageUrl);
+        if (resolvedCover.source === "ai_generated") {
+          aiCoversGeneratedToday++;
         }
+        coverSourceStats[resolvedCover.source] =
+          (coverSourceStats[resolvedCover.source] || 0) + 1;
+        console.log(
+          `     🖼️ [Cover Resolver] Origem: ${resolvedCover.source}${resolvedCover.modelUsed ? ` (${resolvedCover.modelUsed})` : ""}${resolvedCover.skippedAiReason ? ` [IA ignorada: ${resolvedCover.skippedAiReason}]` : ""} -> ${safeCoverImageUrl}`
+        );
 
         const verifiedTldr = await verifyTldrConsistencyWithGemini(
           ai,
@@ -1822,7 +1884,7 @@ export async function runNewsSync() {
           generated.content
         );
 
-        const newPost = {
+        const newPost: Record<string, any> = {
           title: sanitizedTitle,
           slug: finalSlug,
           tldr: verifiedTldr,
@@ -1830,6 +1892,7 @@ export async function runNewsSync() {
           excerpt: generated.excerpt || scraped.cleanText.slice(0, 155),
           cover_image_url: safeCoverImageUrl,
           cover_image_alt: sanitizedTitle,
+          cover_source: resolvedCover.source,
           category_id: categoryId,
           source_id: sourceId,
           game_hub_id: gameHubId,
@@ -1846,11 +1909,23 @@ export async function runNewsSync() {
           published_at: new Date().toISOString(),
         };
 
-        const { data: insertedPost, error: insertError } = await supabase
+        let { data: insertedPost, error: insertError } = await supabase
           .from("posts")
           .insert(newPost as any)
           .select("id, title, slug")
           .single();
+
+        if (insertError && String(insertError.message || "").includes("cover_source")) {
+          console.warn("     ⚠️ Coluna cover_source ainda não migrada no Supabase; salvando post sem cover_source.");
+          delete newPost.cover_source;
+          const retry = await supabase
+            .from("posts")
+            .insert(newPost as any)
+            .select("id, title, slug")
+            .single();
+          insertedPost = retry.data;
+          insertError = retry.error;
+        }
 
         if (insertError || !insertedPost) {
           try {
@@ -2050,6 +2125,9 @@ export async function runNewsSync() {
   console.log(`⏭️ Duplicatas descartadas por URL: ${totalUrlDuplicates}`);
   console.log(`🛑 Duplicatas semânticas (pgvector >= 82%): ${totalSemanticDuplicates}`);
   console.log(`🎉 Artigos inéditos publicados: ${totalPublished}`);
+  console.log(
+    `🖼️ Origem das capas: PressKit=${coverSourceStats.press_kit} | RAWG=${coverSourceStats.rawg} | Steam=${coverSourceStats.steam} | Hub=${coverSourceStats.hub} | NanoBananaIA=${coverSourceStats.ai_generated} | Fallback=${coverSourceStats.fallback}`
+  );
   console.log(`⚠️ Falhas ou erros pontuais: ${totalErrors}`);
 
   const poolTelemetry = ai.getStatus();

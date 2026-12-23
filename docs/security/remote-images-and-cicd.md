@@ -56,6 +56,10 @@ images: {
   formats: ["image/avif", "image/webp"],
   minimumCacheTTL: 86400, // 24h de cache para assets estáticos
   remotePatterns: [
+    // Domínio próprio e Cloudflare R2 (capas editoriais & mídia própria)
+    { protocol: "https", hostname: "*.madebyai.work" },
+    // + hostname exato configurado em R2_COVERS_PUBLIC_BASE_URL / R2_PUBLIC_BASE_URL (sem wildcard *.r2.dev)
+
     // Fontes Oficiais de Notícias e Comunicação de Games
     { protocol: "https", hostname: "*.playstation.com" },
     { protocol: "https", hostname: "*.xbox.com" },
@@ -121,7 +125,7 @@ images: {
 
 Além da barreira do Next.js, implementamos validação ativa de segurança em código TypeScript em [`lib/utils.ts`](../../lib/utils.ts):
 
-No [`lib/utils.ts`](../../lib/utils.ts), `ALLOWED_IMAGE_HOST_PATTERNS` inclui explicitamente `gamerpower.com` e `*.gamerpower.com` (em paridade com `next.config.ts`) para que as capas das ofertas da GamerPower sejam aceitas nos embeds de Jogos Grátis do Discord (`sendDiscordFreeGameAlert`).
+No [`lib/utils.ts`](../../lib/utils.ts), `ALLOWED_IMAGE_HOST_PATTERNS` inclui explicitamente `"*.madebyai.work"` (domínio first-party do Cloudflare R2, permitindo validação idêntica em Client Components como `NewsCard` e `ArticleCoverImage`), `gamerpower.com` e `*.gamerpower.com` (em paridade com `next.config.ts`). Além disso, `isAllowedImageHost()` aceita apenas o hostname exato configurado em `NEXT_PUBLIC_R2_COVERS_BASE_URL` / `R2_COVERS_PUBLIC_BASE_URL` / `R2_PUBLIC_BASE_URL`, **sem** abrir wildcard permissivo para `*.r2.dev` (evitando SSRF contra buckets de terceiros).
 
 1. **`isAllowedImageHost(urlOrHost: string): boolean`**:
    - Bloqueia explicitamente:
@@ -259,6 +263,8 @@ Auditoria completa realizada em todos os 5 workflows em `.github/workflows/`:
 | **Sync News (Cron)** | `cron-sync-news.yml` | Não (Apenas cron, secrets e vars) | Nenhuma | `schedule` + `workflow_dispatch`, `contents: read` | 🟢 **CONFORME** (`environment: Production`) |
 | **Discord Deals (Cron)** | `cron-discord-deals.yml` | Sim (`dry_run`, padrão `false`) | ❌ Eliminada (Mapeado em `env: INPUT_DRY_RUN`) | `schedule` + `workflow_dispatch`, `contents: read` | 🟢 **BLINDADO** (`environment: Production`) |
 | **Sync Affiliates (Cron)** | `cron-sync-affiliates.yml` | Não (Apenas cron, secrets e vars) | Nenhuma | `schedule` + `workflow_dispatch`, `contents: read` | 🟢 **CONFORME** (`environment: Production`) |
+| **Daily Podcast (Cron)** | `cron-daily-podcast.yml` | Sim (`dry_run`, `force`, `draft`, `skip_socials`) | ❌ Eliminada (Mapeado em `env: INPUT_*`) | `schedule` + `workflow_dispatch`, `contents: read` | 🟢 **BLINDADO** (`environment: Production`) |
+| **Backfill Editorial Covers** | `backfill-editorial-covers.yml` | Sim (`dry_run`, `limit`, `days`, `category`, `skip_ai`, `include_hubs`, `ignore_daily_cap`) | ❌ Eliminada (Mapeado em `env: INPUT_*` + validação estrita via regex `^[0-9]+$` / `^[a-z0-9-]+$`) | Exclusivamente `workflow_dispatch`, `contents: read` | 🟢 **BLINDADO** (`environment: Production`) |
 
 ### 2.4 Hardening de Gatilhos (Remoção de `on: push` nos crons), Least-Privilege e Isolamento de Testes
 

@@ -24,8 +24,8 @@ Portal moderno de notícias gamer gerenciado por agentes de IA com curadoria, su
 - **Ícones**: [Lucide React](https://lucide.dev/)
 - **Datas**: [date-fns](https://date-fns.org/) com formatação amigável em português (`pt-BR`)
 - **Banco de Dados**: [Supabase](https://supabase.com/) (PostgreSQL 15+ com extensões `vector` HNSW e RLS)
-- **Automação & IA**: TypeScript Autônomo + GitHub Actions (Cron notícias 4h/4h e Podcast diário 19:00 BRT) + Google Gemini (`gemini-embedding-001` / `gemini-embedding-2`, `gemini-3.8-flash` e `gemini-3.8-flash-tts`)
-- **Áudio & Armazenamento de Podcast**: `ffmpeg` (MP3 CBR 128 kbps `-16 LUFS`) + **Cloudflare R2** (`@aws-sdk/client-s3`) + Feed RSS 2.0 `/podcast.xml` compatível com Spotify for Creators
+- **Automação & IA**: TypeScript Autônomo + GitHub Actions (Cron notícias 4h/4h, Podcast diário 19:00 BRT e Backfill manual de capas) + Google Gemini (`gemini-embedding-001` / `gemini-embedding-2`, `gemini-3.8-flash`, `gemini-3.8-flash-tts` e Nano Banana 2.1 `gemini-nano-banana-2.1` / `gemini-3.1-flash-lite-image`)
+- **Mídia & Armazenamento (Podcast + Capas IA)**: `ffmpeg` (MP3 CBR 128 kbps `-16 LUFS`), `sharp` (JPEG sRGB `>= 1200px`) + **Cloudflare R2** (`@aws-sdk/client-s3`) + Feed RSS 2.0 `/podcast.xml` compatível com Spotify for Creators
 
 ---
 
@@ -86,6 +86,8 @@ npm run start
 - `/podcast.xml` (`app/podcast.xml/route.ts`): **Feed RSS 2.0 de Podcast** com tags `itunes:*` e `<enclosure>` apontando para o Cloudflare R2 para sincronização automática no Spotify for Creators.
 - `/categoria/[slug]` (`app/categoria/[slug]/page.tsx`): **Feed por Categoria** (PlayStation, Xbox, Nintendo, PC Gaming, Hardware, Indústria, Geral) com grid responsivo e paginação clássica (`?page=X`).
 - `/transparencia-editorial` (`app/transparencia-editorial/page.tsx`): **Transparência e Governança de IA**, detalhando o pipeline, política anti-alucinação, deduplicação vetorial e contato de retificação.
+- `/admin/materias` (`app/admin/materias/page.tsx`): **Revisão Editorial & Capas**, aprovação/arquivamento, edição de título/TL;DR/Markdown, preview e troca de capa editorial (URL validada, busca gratuita de artwork oficial RAWG/Steam e geração sob demanda via Nano Banana 2.1 no R2).
+- `/admin/chaves-ia` (`app/admin/chaves-ia/page.tsx`): **Pool de Chaves Gemini**, rotação Priority-Tiered Round-Robin, criptografia AES-256-GCM opt-in, ping de latência, reset de cooldown e isolamento de chaves Paid Tier (`supports_image_generation`) para o Nano Banana.
 - `/admin/metricas` (`app/admin/metricas/page.tsx`): **Painel de Métricas B2B & Patrocínio**, visualização de KPIs comerciais (Página 5 do plano), CAC de IA, distribuição por plataforma e gerador de Pitch Deck para marcas.
 - `/admin/afiliados` (`app/admin/afiliados/page.tsx`): **Painel de Afiliados**, gestão de produtos parceiros e métricas de cliques.
 - `/admin/newsletter` (`app/admin/newsletter/page.tsx`): **Painel da Newsletter**, controle de ativação/pausa de envios, diagnóstico Resend e gestão de inscritos.
@@ -123,17 +125,24 @@ O portal utiliza um pipeline TypeScript autônomo executado a cada 4 horas (`0 *
    - **Tier 2 (Jornalismo Internacional)**: VGC, Eurogamer, Gematsu, PC Gamer, Rock Paper Shotgun, Destructoid e GamesIndustry.biz.
    - **Tier 3 (Comunidades Moderadas)**: r/Games e r/GamingLeaksAndRumours (com resolução de links externos e marcação obrigatória de rumor).
    *(Nota: Veículos de mídia brasileira foram expressamente desconsiderados por critérios de confiabilidade).*
-2. **Pipeline de Imagens Resiliente para Google Discover (≥ 1200px)**: Prioriza `og:image`, depois `media:content`, `article.image` e `enclosure`, filtrando logos/thumbnails pequenas (`isLikelyLowResOrLogoUrl`) e validando a largura real via leitura parcial de cabeçalho (`probeImageWidth`) antes de cair no fallback temático `w=1200`.
+2. **Pipeline Híbrido de Capas Editoriais em 5 Camadas (`lib/services/cover-resolver.ts` + `ai-cover-generator.ts`)**: Bloqueia hotlinks de imprensa terceira (`THIRD_PARTY_PRESS_IMAGE_HOSTS`) e resolve capas na ordem: (1) Press Kit oficial (`>= 1200px`, segunda chance `>= 800px`) → (2) Artwork oficial RAWG/Steam com expansão de siglas (`KOTOR`, `GTA`, `RE`, `FF`…) e remoção de sufixos (`Remake`, `DLC`…) → (3) Artwork do Game Hub → (4) Arte conceitual exclusiva via **Nano Banana 2.1** (`gemini-nano-banana-2.1`, 1K `1376×768` sRGB JPEG hospedada no Cloudflare R2, com chave Paid Tier isolada e cota diária BRT `MAX_AI_COVERS_PER_DAY`) → (5) Banco curado de **48 capas gamer** anti-repetição (zero fotos corporativas). Na página da matéria, capas geradas por IA exibem legenda discreta de transparência.
 3. **Deduplicação Semântica com pgvector**: Embeddings `gemini-embedding-001` / `text-embedding-004` (768d) e RPC `match_recent_articles` (similaridade >= 0.82 em 48h).
 4. **Redação & SEO Discover (Gemini Flash)**: Temperatura 0.2, títulos entre 55 e 70 caracteres sem prefixos como `RUMOR:` (garantido também por `sanitizeDiscoverTitle`), contexto editorial para o Brasil (PT-BR, BRT, lojas locais), TL;DR, tabela limpa (`"—"` quando sem confirmação), sanitização de `game_metadata` (`[]` / `""`) e schema JSON estruturado.
 5. **Enriquecimento Estruturado via APIs (`lib/services/game-enricher.ts`)**: Sanitiza placeholders iniciais e valida estúdio desenvolvedor, publicadora, datas de lançamento e notas consolidadas do Metacritic/OpenCritic via RAWG Video Games Database e OpenCritic.
 6. **Persistência no Supabase**: Gravação na tabela `posts` com status `published` e auto-associação com Game Hubs.
 7. **Revalidação ISR On-Demand**: Chamada `POST` autenticada via header `x-revalidate-secret` ao endpoint `/api/revalidate`.
 
-### Como rodar a sincronização manualmente:
+### Como rodar a sincronização ou backfill retroativo de capas manualmente:
 
 ```bash
+# Ingestão de novas notícias
 npm run sync:news
+
+# Simulação de backfill retroativo de capas (sem escrita e sem custo de IA)
+npm run backfill:covers -- --dry-run --limit=30 --include-hubs
+
+# Fase 1 gratuita do backfill (artworks oficiais RAWG/Steam/Hub + banco gamer curado)
+npm run backfill:covers -- --skip-ai --limit=200 --include-hubs
 ```
 
 ---
@@ -232,6 +241,8 @@ Consulte a pasta [supabase/](file:///d:/IAProjects/AIGamePortal/supabase):
 - [20261211000001_increment_post_views_rpc.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20261211000001_increment_post_views_rpc.sql): Função RPC atômica `increment_post_views(post_slug TEXT)` com `SECURITY DEFINER` e acesso restrito a `service_role`.
 - [20261215000001_discord_invite_url.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20261215000001_discord_invite_url.sql): Coluna `invite_url` em `discord_settings` (editável em `/admin/discord`) e RPC pública `SECURITY DEFINER` `get_discord_public_invite()` preservando o RLS dos webhooks.
 - [20261215000002_twitter_controls_and_autopause.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20261215000002_twitter_controls_and_autopause.sql): Controles avançados do X em `social_settings` (`twitter_priority_mode`, `twitter_min_reliability`, `twitter_allow_rumors`, `twitter_allowed_categories`, `twitter_daily_limit`, `twitter_daily_count`, `twitter_daily_count_date`, `twitter_auto_pause_enabled`, `twitter_include_url`).
+- [20261219000001_podcast_system.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20261219000001_podcast_system.sql): Tabelas `podcast_settings` e `podcast_episodes` com RLS estrito para o Boletim Diário em Podcast (Spotify RSS + Cloudflare R2).
+- [20261223000001_editorial_covers_and_image_keys.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20261223000001_editorial_covers_and_image_keys.sql): Isolamento de chaves Paid Tier (`gemini_api_keys.supports_image_generation`) e rastreamento de origem da capa (`posts.cover_source`) para governança de cota diária do Nano Banana e transparência editorial.
 - [seed.sql](file:///h:/IAProjects/AIGamePortal/supabase/seed.sql): Categorias e feeds RSS iniciais.
 
 ## 📊 Métricas B2B, Edge Caching & MediaTech (Fase 4)
@@ -265,6 +276,9 @@ O repositório conta com pipeline formal de qualidade estática, suítes unitár
 
 ## 📚 Documentação Técnica Completa
 Consulte a pasta [docs/](file:///d:/IAProjects/AIGamePortal/docs):
+- [docs/editorial-covers.md](docs/editorial-covers.md): Pipeline Híbrido de Capas Editoriais (5 camadas), Nano Banana 2.1, Cloudflare R2, isolamento Paid Tier, backfill retroativo e controles em `/admin/materias`.
+- [docs/gemini-key-pool.md](docs/gemini-key-pool.md): Arquitetura do Pool de Chaves Gemini, Priority-Tiered Round-Robin, criptografia AES-256-GCM e isolamento de chaves Paid Tier para imagens.
+- [docs/podcast-automation.md](docs/podcast-automation.md): Boletim Diário em Podcast (Spotify RSS + Cloudflare R2 + Gemini TTS).
 - [docs/security/hardening-phase8-logging.md](file:///d:/IAProjects/AIGamePortal/docs/security/hardening-phase8-logging.md): Hardening de Segurança (Fase 8) — Telemetria Segura, Mitigação de Log Injection (CWE-117), Sanitização Universal de Segredos (CWE-532) e RLS.
 - [docs/admin-logs.md](file:///d:/IAProjects/AIGamePortal/docs/admin-logs.md): Manual Operacional da Central de Logs & Auditoria de IA (/admin/logs), Triagem de Erros e Dicionário de 28 Códigos.
 - [docs/security/hardening-phase7.md](file:///d:/IAProjects/AIGamePortal/docs/security/hardening-phase7.md): Hardening Final da Telemetria B2B, Autenticação de Métricas e Mitigação de DoS.

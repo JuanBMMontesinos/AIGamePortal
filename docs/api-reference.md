@@ -866,5 +866,34 @@ Analisa Markdown GFM linha a linha e retorna `MarkdownBlock[]` (`heading`, `code
 ### `splitContentForMidArticleAd(content, paragraphThreshold)`
 Consome `parseMarkdownBlocks(content)` para contar exclusivamente blocos `paragraph`, evitando fatiar blocos de código com linhas em branco internas ou contabilizar tabelas/listas antes da inserção do `<AdBanner format="in-article-mid" />`.
 
+---
+
+## 17. Pipeline Híbrido de Capas Editoriais (`cover-resolver.ts`, `ai-cover-generator.ts`, `r2-storage.ts` & `/api/admin/posts`)
+
+### `lib/services/cover-resolver.ts`
+- `buildGameArtworkSearchQueries(gameName: string): string[]`: Gera variantes normalizadas de busca expandindo siglas gamer (`KOTOR`, `GTA`, `FF`, `RE`, `MGS`, `TLOU`, `GOW`, `AC`, `COD`, `RDR`, `BG3`) e removendo sufixos editoriais (`Remake`, `Remastered`, `DLC`, `Patch`, `Update`, `Sequel`, `Definitive Edition`, etc.).
+- `isArtworkNameMatch(query: string, candidateName: string): boolean`: Matcher dedicado para capas oficiais RAWG/Steam; preserva proteção contra ordinais errados (`Halo 5` ≠ `Halo 3`) e queries de 1 palavra (`Halo` ≠ `Halo: Reach`), aceitando subtítulos oficiais e equivalência romano/arábico.
+- `fetchGameArtworkWithSource(gameName, options?)`: Busca artwork oficial verificada (`probeRemoteImage`) na RAWG (`page_size=6`) e Steam Store (`slice(0, 6)`), retornando `{ url, source: "rawg" | "steam" } | null`.
+- `getFallbackCoverForCategory(categorySlug?, seedText?, recentUrls?)`: Seleciona deterministicamente uma das 48 capas gamer curadas (`FALLBACK_COVERS_BY_CATEGORY`, 6–7 por categoria, zero fotos de escritório) evitando URLs presentes em `recentUrls`.
+- `isUnsplashFallbackUrl(url?)` / `isAiGeneratedCoverUrl(url?)`: Identificam fallbacks do Unsplash e capas IA hospedadas no R2 próprio (`/covers/`).
+- `resolveEditorialCover(params)`: Orquestrador único das 5 camadas (`press_kit` → `rawg`/`steam` → `hub` → `ai_generated` → `fallback`).
+
+### `lib/services/ai-cover-generator.ts`
+- `getMaxAiCoversPerDay(env?)` / `countAiCoversGeneratedToday(supabase?)`: Controlam o teto diário BRT (`MAX_AI_COVERS_PER_DAY`, padrão `10`, `0` = ilimitado).
+- `buildEditorialCoverPrompt(input)`: Constrói prompt editorial em inglês de arte conceitual cinemática/3D escura sem texto, logotipos, marcas d'água, escritórios corporativos ou rostos humanos reais.
+- `normalizeGeneratedCoverBuffer(rawBuffer)`: Achata canal alfa sobre `#0a0a0f`, garante `>= 1200px` (`1376×768`) e converte para JPEG sRGB progressivo (`sharp`, `mozjpeg`).
+- `generateAndUploadEditorialCover(params)`: Executa geração via `gemini-nano-banana-2.1` (fallback `gemini-3.1-flash-lite-image`) usando pool isolado Paid Tier (`GeminiPool.fromImageKeysOrEnv`), envia para o R2 e registra telemetria em `ai_system_logs` (`service: "ai_cover"`).
+
+### `lib/services/r2-storage.ts` (Helpers de Capas)
+- `resolveR2CoversConfig(env?)`: Resolve bucket e URL pública de capas (`R2_COVERS_BUCKET_NAME` / `R2_COVERS_PUBLIC_BASE_URL` com fallback para `R2_BUCKET_NAME` / `R2_PUBLIC_BASE_URL`).
+- `buildCoverObjectKey(slug, extension?, uniqueSuffix?, date?)`: Gera chave imutável `covers/YYYY/MM/<slug>-<6hex>.jpg`.
+- `uploadCoverImageToR2(params)`: Envia capa otimizada com `Cache-Control: public, max-age=31536000, immutable`.
+- `resolveConfiguredR2CoverOrigins(env?)`: Lista origins HTTPS configuradas para a diretiva `img-src` da CSP.
+
+### Endpoint Administrativo de Matérias (`/api/admin/posts`)
+- **`PATCH /api/admin/posts`**: Além de `title`, `excerpt`, `tldr`, `content` e `status`, aceita `cover_image_url` (validado via `isValidImageUrl` + `!isThirdPartyPressImageHost`, gravando `cover_source = 'manual'`) e `cover_image_alt`, revalidando cache ISR automaticamente.
+- **`POST /api/admin/posts`**: Protegido por `enforceAdminApiGuard` + rate limit dedicado (`10 req/min`, prefixo `admin_posts_cover_resolve`). Aceita `{ action: "resolve_cover", id, mode: "official" | "ai" }` para buscar artwork oficial gratuita ou gerar/subir nova capa via Nano Banana 2.1 no R2 com revalidação ISR imediata.
+
+
 
 

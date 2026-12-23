@@ -14,6 +14,7 @@ export interface GeminiKeyInitOptions {
   label?: string;
   dbId?: string | null;
   priority?: number;
+  supportsImageGeneration?: boolean;
   status?: GeminiKeyStatus;
   cooldownUntil?: number | null;
   totalSuccesses?: number;
@@ -30,6 +31,7 @@ export interface GeminiKeyEntry {
   maskedKey: string;
   label: string;
   priority: number;
+  supportsImageGeneration: boolean;
   source: "database" | "environment";
   client: GoogleGenAI;
   status: GeminiKeyStatus;
@@ -48,6 +50,7 @@ export interface GeminiKeyStatusSummary {
   label: string;
   maskedKey: string;
   priority: number;
+  supportsImageGeneration: boolean;
   source: "database" | "environment";
   status: GeminiKeyStatus;
   cooldownRemainingSeconds: number | null;
@@ -85,6 +88,12 @@ export interface GeminiExecuteOptions {
   contextName?: string;
   waitIfShortCooldown?: boolean;
   maxWaitMs?: number;
+  /**
+   * Quando true (ex.: chamadas Nano Banana Paid Tier), erros 401/403/PERMISSION_DENIED
+   * isolam a chave apenas em memória para esta operação, sem sobrescrever `status = 'invalid'`
+   * no Supabase (evitando derrubar uma chave compartilhada para chamadas de texto).
+   */
+  isolateAuthErrorsFromDb?: boolean;
 }
 
 /**
@@ -301,6 +310,7 @@ export class GeminiPool {
                 label: row.label,
                 dbId: row.id,
                 priority: typeof row.priority === "number" ? row.priority : 1,
+                supportsImageGeneration: Boolean(row.supports_image_generation),
                 status,
                 cooldownUntil,
                 totalSuccesses: row.total_successes || 0,
@@ -385,6 +395,137 @@ export class GeminiPool {
   }
 
   /**
+   * Constrói um pool estritamente isolado de chaves Paid Tier habilitadas para geração de imagens (Nano Banana).
+   * - Consulta apenas chaves do Supabase com `is_active = true AND supports_image_generation = true`.
+   * - Combina (com deduplicação) com `GEMINI_IMAGE_API_KEYS` / `GEMINI_IMAGE_API_KEY` do ambiente.
+   * - NUNCA utiliza `GEMINI_API_KEYS` / `GEMINI_API_KEY` nem chaves Free Tier (`supports_image_generation = false`).
+   * - Retorna `null` (sem lançar exceção) se nenhuma chave Paid Tier de imagem estiver configurada.
+   */
+  public static async fromImageKeysOrEnv(
+    supabase?: SupabaseClient | null,
+    options?: GeminiPoolOptions
+  ): Promise<GeminiPool | null> {
+    const collected: GeminiKeyInitOptions[] = [];
+    const seenKeys = new Set<string>();
+
+    const isUsableKey = (raw: string): boolean => {
+      const clean = raw.trim();
+      if (clean.length < 10) return false;
+      const lower = clean.toLowerCase();
+      if (
+        clean.startsWith("#") ||
+        lower.includes("your-") ||
+        lower.includes("your_") ||
+        lower.includes("_example") ||
+        lower.includes("placeholder")
+      ) {
+        return false;
+      }
+      return true;
+    };
+
+    // 1. Chaves de ambiente dedicadas para Nano Banana (GEMINI_IMAGE_API_KEY / GEMINI_IMAGE_API_KEYS)
+    const rawMulti = process.env.GEMINI_IMAGE_API_KEYS || "";
+    const rawSingle = process.env.GEMINI_IMAGE_API_KEY || "";
+    const envRawList = [
+      ...rawMulti.split(/[,\n]/),
+      ...rawSingle.split(/[,\n]/),
+    ]
+      .map((k) => k.trim())
+      .filter(isUsableKey);
+
+    for (let i = 0; i < envRawList.length; i++) {
+      const k = envRawList[i];
+      if (seenKeys.has(k)) continue;
+      seenKeys.add(k);
+      collected.push({
+        key: k,
+        label: `Chave Imagem ENV #${i + 1} (${maskApiKey(k)})`,
+        dbId: null,
+        priority: 1,
+        supportsImageGeneration: true,
+        status: "healthy",
+        source: "environment",
+      });
+    }
+
+    // 2. Chaves no Supabase explicitamente marcadas como supports_image_generation = true
+    if (supabase) {
+      try {
+        const { data, error } = await supabase
+          .from("gemini_api_keys")
+          .select("*")
+          .eq("is_active", true)
+          .eq("supports_image_generation", true)
+          .order("priority", { ascending: true })
+          .order("created_at", { ascending: true });
+
+        if (!error && data && data.length > 0) {
+          const now = Date.now();
+          for (const row of data as any[]) {
+            const decrypted = decryptApiKeyFromStorage(row.api_key);
+            if (!decrypted.key || !isUsableKey(decrypted.key)) continue;
+            if (seenKeys.has(decrypted.key)) continue;
+            seenKeys.add(decrypted.key);
+
+            const cooldownUntil = row.cooldown_until
+              ? new Date(row.cooldown_until).getTime()
+              : null;
+            let status: GeminiKeyStatus = "healthy";
+            if (row.status === "cooling_down" || row.status === "exhausted_daily") {
+              if (cooldownUntil && cooldownUntil > now) {
+                status = row.status;
+              }
+            } else if (row.status === "disabled") {
+              status = "disabled";
+            } else if (row.status === "invalid") {
+              status = "invalid";
+            }
+
+            collected.push({
+              key: decrypted.key,
+              label: row.label,
+              dbId: row.id,
+              priority: typeof row.priority === "number" ? row.priority : 1,
+              supportsImageGeneration: true,
+              status,
+              cooldownUntil,
+              totalSuccesses: row.total_successes || 0,
+              totalErrors: row.total_errors || 0,
+              dailyRequestsCount: resolveDailyRequestsCount(
+                row.daily_requests_count,
+                row.last_used_at,
+                now
+              ),
+              lastUsedAt: row.last_used_at ? new Date(row.last_used_at).getTime() : null,
+              source: "database",
+            });
+          }
+        } else if (error && !String(error.message || "").includes("supports_image_generation")) {
+          console.warn(
+            `⚠️ [GeminiPool:Image] Falha ao consultar chaves de imagem no Supabase (${error.message}).`
+          );
+        }
+      } catch (err: any) {
+        if (!String(err?.message || err).includes("supports_image_generation")) {
+          console.warn(
+            `⚠️ [GeminiPool:Image] Exceção ao consultar chaves de imagem no Supabase: ${err?.message || err}`
+          );
+        }
+      }
+    }
+
+    if (collected.length === 0) {
+      return null;
+    }
+
+    return new GeminiPool(collected, {
+      ...options,
+      supabaseClient: supabase,
+    });
+  }
+
+  /**
    * Registra as chaves de API no pool interno
    */
   private registerKeys(rawKeys: Array<string | GeminiKeyInitOptions>): void {
@@ -402,6 +543,7 @@ export class GeminiPool {
       const isObj = typeof item === "object";
       const dbId = isObj && item.dbId ? item.dbId : null;
       const priority = isObj && typeof item.priority === "number" ? item.priority : 1;
+      const supportsImageGeneration = isObj ? Boolean(item.supportsImageGeneration) : false;
       const source = isObj && item.source ? item.source : "environment";
       const initialStatus = isObj && item.status ? item.status : "healthy";
       const cooldownUntil = isObj && item.cooldownUntil ? item.cooldownUntil : null;
@@ -425,6 +567,7 @@ export class GeminiPool {
         maskedKey: maskApiKey(keyString),
         label,
         priority,
+        supportsImageGeneration,
         source,
         client: new GoogleGenAI({ apiKey: keyString }),
         status: initialStatus,
@@ -590,15 +733,16 @@ export class GeminiPool {
         });
 
         // Chave inválida ou revogada (401/403/API_KEY_INVALID/PERMISSION_DENIED):
-        // Isola imediatamente como 'invalid' (não se auto-recupera em cooldown) e rotaciona
+        // Isola imediatamente como 'invalid' em memória e, salvo quando isolateAuthErrorsFromDb=true
+        // (ex.: erro de billing em geração de imagem), sincroniza o isolamento no Supabase.
         if (classification.isAuthInvalid) {
           targetEntry.status = "invalid";
           targetEntry.cooldownUntil = null;
           console.error(
-            `🚫 [GeminiPool] ${context}${targetEntry.label} marcada como INVÁLIDA (401/403/API_KEY_INVALID). Isolada do pool até intervenção administrativa.`
+            `🚫 [GeminiPool] ${context}${targetEntry.label} marcada como INVÁLIDA (401/403/API_KEY_INVALID).${options?.isolateAuthErrorsFromDb ? " Isolada apenas nesta operação de imagem." : " Isolada do pool até intervenção administrativa."}`
           );
 
-          if (targetEntry.dbId && this.options.supabaseClient) {
+          if (!options?.isolateAuthErrorsFromDb && targetEntry.dbId && this.options.supabaseClient) {
             void Promise.resolve(
               this.options.supabaseClient
                 .from("gemini_api_keys")
@@ -789,6 +933,7 @@ export class GeminiPool {
         label: e.label,
         maskedKey: e.maskedKey,
         priority: e.priority,
+        supportsImageGeneration: e.supportsImageGeneration,
         source: e.source,
         status: e.status,
         cooldownRemainingSeconds: remainingMs ? Math.ceil(remainingMs / 1000) : null,

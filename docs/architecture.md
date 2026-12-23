@@ -152,46 +152,43 @@ export async function getLatestPosts(limit = 12): Promise<Post[]> {
 
 ---
 
-## 5. Arquitetura de Imagens e Pipeline Resiliente
+## 5. Arquitetura de Imagens e Pipeline Híbrido de Capas
 
-O AIGamePortal implementa uma arquitetura defensiva multicamada para garantir que nenhuma notícia seja publicada ou renderizada com capas quebradas, links corrompidos ou arquivos de áudio indesejados.
+O AIGamePortal implementa uma arquitetura defensiva em **5 camadas** ([lib/services/cover-resolver.ts](../lib/services/cover-resolver.ts) e [lib/services/ai-cover-generator.ts](../lib/services/ai-cover-generator.ts)) para garantir que nenhuma notícia seja publicada com hotlinks de imprensa terceira, capas quebradas ou fotos genéricas fora de contexto. Consulte o guia completo em [docs/editorial-covers.md](editorial-covers.md).
 
-### 5.1 Pipeline de Extração de Capas Discover ≥ 1200px ([scripts/sync-news.ts](file:///h:/IAProjects/AIGamePortal/scripts/sync-news.ts))
+### 5.1 Pipeline Híbrido de Resolução e Geração (`scripts/sync-news.ts` + `resolveEditorialCover`)
 
-Durante o ciclo de sincronização de notícias, o script de ingestão coleta e valida candidatos em ordem de prioridade voltada para o **Google Discover (≥ 1200px de largura)**:
-
-1. **Varredura OpenGraph (`fetchOgImage`)**:
-   - Prioridade máxima: realiza requisição com headers realistas de navegador para extrair `<meta property="og:image">` ou `<meta name="twitter:image">` (normalmente imagens hero em 1200px+).
-2. **Tag Yahoo Media RSS `media:content`**:
-   - Mapeada nativamente via `customFields` no `rss-parser`, descartando itens cuja largura declarada (`$.width`) seja `< 1200`.
-3. **Extração de Artigo (`@extractus/article-extractor`)**:
-   - Extrai o texto limpo da página original e captura `article.image` como candidato.
-4. **Inspeção de Enclosure com Filtro Anti-Áudio**:
-   - Inspeciona a tag `<enclosure>`, rejeitando expressamente itens com `type="audio/*"` ou extensões de áudio/vídeo (`.mp3`, `.wav`, `.m4a`, `.mp4`).
-5. **`media:thumbnail` e HTML Embutido do Feed**:
-   - Analisa `media:thumbnail` e tags `<img>` em `content:encoded` via Cheerio apenas como último recurso antes do fallback temático.
-6. **Filtro Anti-Logo e Inspeção de Dimensão Real (`isLikelyLowResOrLogoUrl` + `probeImageWidth`)**:
-   - Descarta URLs com padrão de `logo`, `favicon`, `avatar`, `icon`, `badge`, `thumb` ou dimensões `< 1200px` na query/caminho.
-   - Baixa apenas os primeiros 64KB (`Range: bytes=0-65535`) para decodificar a largura real em cabeçalhos PNG, JPEG ou WebP; candidatos confirmadamente `< 1200px` são descartados.
-7. **Detecção Anti-Hotlink & Fallback Temático por Categoria (`w=1200`)**:
-   - CDNs bloqueadas (como `images.nintendolife.com`) ou hosts não autorizados são descartados e substituídos por wallpapers temáticos de 1200px (`FALLBACK_COVERS_BY_CATEGORY`).
+1. **Raspagem de Press Kits Oficiais (`press_kit`)**:
+   - Coleta candidatos em ordem (`og:image` / `twitter:image` → `media:content` → `article.image` → `enclosure` anti-áudio → `media:thumbnail` / `<img>`).
+   - Descarta URLs de logos/thumbnails pequenas (`isLikelyLowResOrLogoUrl`), CDNs bloqueadas por Cloudflare (`HOTLINK_BLOCKED_IMAGE_HOSTS`) e hotlinks de veículos jornalísticos terceiros (`THIRD_PARTY_PRESS_IMAGE_HOSTS`).
+   - Valida dimensão real via leitura parcial (`Range: bytes=0-65535` em `probeRemoteImage`): prioriza `>= 1200px` (Google Discover) e aceita `>= 800px` em uma segunda passagem exclusivamente em canais oficiais antes de descartar a capa.
+2. **Artwork Oficial Aprimorado (`rawg` / `steam`)**:
+   - `fetchGameArtworkWithSource()` usa `buildGameArtworkSearchQueries()` (expansão de siglas como `KOTOR`, `GTA`, `FF`, `RE`, `MGS`, `TLOU` e remoção de sufixos editoriais como `Remake`, `Remastered`, `DLC`, `Patch`) e `isArtworkNameMatch()` (aceitando subtítulos oficiais e equivalência romano/arábico, mantendo proteção contra ordinais errados).
+3. **Game Hub Associado (`hub`)**:
+   - Reaproveita `banner_image_url` ou `cover_image_url` do Hub associado (desde que não seja Unsplash nem imprensa terceira e passe em `probeRemoteImage`).
+4. **Geração Editorial Sob Demanda com Nano Banana 2.1 + Cloudflare R2 (`ai_generated`)**:
+   - Quando não há artwork oficial, `generateAndUploadEditorialCover()` gera arte conceitual editorial `16:9` em `1K` (`1376×768`) usando `gemini-nano-banana-2.1` (fallback `gemini-3.1-flash-lite-image`) via `interactions.create` (`v1beta`), proibindo texto, logotipos, marcas d'água, escritórios corporativos e rostos reais.
+   - Usa exclusivamente chaves Paid Tier isoladas (`GeminiPool.fromImageKeysOrEnv`: `GEMINI_IMAGE_API_KEY(S)` ou `gemini_api_keys.supports_image_generation = true`), respeita o teto diário BRT `MAX_AI_COVERS_PER_DAY` (padrão `10`), converte para JPEG sRGB progressivo via `sharp` e sobe em chave imutável `covers/YYYY/MM/<slug>-<6hex>.jpg` no Cloudflare R2 (`resolveR2CoversConfig`).
+5. **Fallback Gamer Curado Anti-Repetição (`fallback`)**:
+   - Em caso de indisponibilidade de chave paga, R2 ou teto atingido, `getFallbackCoverForCategory()` seleciona entre **48 capas gamer/tech verificadas (`w=1200`, 6–7 por categoria, zero fotos de escritório)** evitando repetir URLs presentes nas últimas matérias da Home.
 
 ### 5.2 Validador Centralizado de Imagens & Anti-SSRF (`isValidImageUrl` & `isAllowedImageHost`)
 
-Tanto no script de ingestão quanto no frontend ([lib/utils.ts](file:///d:/IAProjects/AIGamePortal/lib/utils.ts)), as funções `isValidImageUrl` e `isAllowedImageHost` atuam como barreira defensiva mandatória:
+Tanto no script de ingestão quanto no frontend ([lib/utils.ts](../lib/utils.ts)), as funções `isValidImageUrl` e `isAllowedImageHost` atuam como barreira defensiva mandatória:
 - **Mitigação Estrita de SSRF**: Bloqueia alvos locais e redes internas (`localhost`, `127.0.0.0/8`, `::1`, `169.254.169.254`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `metadata.google.internal`).
+- **Allowlist First-Party & R2**: Inclui estaticamente `"*.madebyai.work"` (garantindo validação em Client Components como `NewsCard` e `ArticleCoverImage` para domínios R2 como `podcast.madebyai.work` e `media.madebyai.work`) e autoriza apenas o hostname exato configurado em `NEXT_PUBLIC_R2_COVERS_BASE_URL` / `R2_COVERS_PUBLIC_BASE_URL` / `R2_PUBLIC_BASE_URL` (sem wildcard aberto `*.r2.dev`).
 - **Prevenção de Bypasses**: Validação com verificação de limites de domínio contra `ALLOWED_IMAGE_HOST_PATTERNS`, impedindo ataques de prefixo/sufixo falso (ex: `steamstatic.com.attacker.com`).
 - **Validação de Formato e Descarte Ativo**: Rejeita formatos de áudio (`.mp3`, etc.), SVGs com placeholders 1x1 e CDNs conhecidas por bloqueio Cloudflare Bot Challenge (`images.nintendolife.com`).
 
-### 5.3 Configuração Hardened do Next.js Image Optimization ([next.config.ts](file:///h:/IAProjects/AIGamePortal/next.config.ts))
+### 5.3 Configuração Hardened do Next.js Image Optimization ([next.config.ts](../next.config.ts))
 
 O Next.js opera com `images.unoptimized: true` (evitando custos e gargalos de transformação em proxy serverless com múltiplas CDNs externas) e **whitelist estrita de domínios auditados**, eliminando por completo wildcards globais (`**`):
-- Array `images.remotePatterns` restrito e otimizado cobrindo exclusivamente feeds oficiais (PlayStation, Xbox Wire, Nintendo, PC Gamer, Eurogamer, VGC, Gematsu, etc.), plataformas (Steam, Epic, RAWG, IGDB, GamerPower), e-commerces parceiros (Amazon, KaBuM!, Nuuvem) e CDNs editoriais (Unsplash, Reddit).
-- A Content Security Policy (CSP) na diretiva `img-src` reflete os mesmos provedores de mídia autorizados (incluindo `gamerpower.com` / `*.gamerpower.com`).
+- Array `images.remotePatterns` inclui o domínio próprio `*.madebyai.work` (e eventual origin R2 customizada de capas), feeds oficiais (PlayStation, Xbox Wire, Nintendo, PC Gamer, Eurogamer, VGC, Gematsu, etc.), plataformas (Steam, Epic, RAWG, IGDB, GamerPower), e-commerces parceiros (Amazon, KaBuM!, Nuuvem) e CDNs editoriais (Unsplash, Reddit).
+- A Content Security Policy (CSP) na diretiva `img-src` reflete os mesmos provedores de mídia autorizados, incluindo `https://*.madebyai.work` e a origin pública configurada do Cloudflare R2.
 
-### 5.4 Proteção nos Componentes de Interface
+### 5.4 Proteção nos Componentes de Interface & Transparência IA
 
-Os componentes visuais ([NewsCard](file:///h:/IAProjects/AIGamePortal/components/news-card.tsx), [HeroFeatured](file:///h:/IAProjects/AIGamePortal/components/hero-featured.tsx) e [ArticleCoverImage](file:///h:/IAProjects/AIGamePortal/components/article-cover-image.tsx)) nunca invocam `<Image />` com dados crus do banco. Eles validam `isValidImageUrl(post.cover_image_url)`: em cards e hero exibe-se gradiente escuro quando ausente, enquanto `<ArticleCoverImage />` exibe `/og-image.png` (`1200x630`) com `priority` e `fetchPriority="high"` mantendo `aspect-[16/9]` fixo para preservar LCP e CLS = 0.
+Os componentes visuais ([NewsCard](../components/news-card.tsx), [HeroFeatured](../components/hero-featured.tsx) e [ArticleCoverImage](../components/article-cover-image.tsx)) nunca invocam `<Image />` com dados crus do banco. Eles validam `isValidImageUrl(post.cover_image_url)`: em cards e hero exibe-se gradiente escuro quando ausente, enquanto `<ArticleCoverImage />` exibe `/og-image.png` (`1200x630`) com `priority` e `fetchPriority="high"` mantendo `aspect-[16/9]` fixo para preservar LCP e CLS = 0. Quando `isAiGenerated` é verdadeiro (`post.cover_source === "ai_generated"` ou URL R2 `/covers/`), `<ArticleCoverImage />` renderiza uma legenda discreta `<figcaption>` *"Ilustração editorial gerada por IA — Made By AI Games"* exclusivamente na página da matéria (mantendo os cards da Home limpos).
 
 ### 5.5 Tipografia com `next/font`
 

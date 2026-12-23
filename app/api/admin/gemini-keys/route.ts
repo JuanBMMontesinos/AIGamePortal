@@ -87,8 +87,13 @@ export async function POST(request: NextRequest) {
     }
 
     // Ação padrão: Cadastrar nova chave
-    const { label, api_key, priority } = body;
-    const createResult = await createGeminiKeyAdmin({ label, api_key, priority: Number(priority) || 1 });
+    const { label, api_key, priority, supports_image_generation } = body;
+    const createResult = await createGeminiKeyAdmin({
+      label,
+      api_key,
+      priority: Number(priority) || 1,
+      supports_image_generation: Boolean(supports_image_generation),
+    });
 
     if (!createResult.success) {
       return NextResponse.json({ error: createResult.error }, { status: 400 });
@@ -140,10 +145,18 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ success: true, keys, kpis, message: "Cooldown resetado com sucesso." });
     }
 
-    const payload: { is_active?: boolean; priority?: number; label?: string } = {};
+    const payload: {
+      is_active?: boolean;
+      priority?: number;
+      label?: string;
+      supports_image_generation?: boolean;
+    } = {};
     if (typeof body.is_active === "boolean") payload.is_active = body.is_active;
     if (typeof body.priority === "number") payload.priority = body.priority;
     if (typeof body.label === "string" && body.label.trim()) payload.label = body.label.trim();
+    if (typeof body.supports_image_generation === "boolean") {
+      payload.supports_image_generation = body.supports_image_generation;
+    }
 
     const updateResult = await updateGeminiKeyAdmin(id, payload);
     if (!updateResult.success) {

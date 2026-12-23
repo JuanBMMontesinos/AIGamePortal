@@ -32,6 +32,15 @@ export interface Source {
   created_at: string;
 }
 
+export type CoverSource =
+  | "press_kit"
+  | "rawg"
+  | "steam"
+  | "hub"
+  | "ai_generated"
+  | "fallback"
+  | "manual";
+
 export interface Post {
   id: string;
   title: string;
@@ -41,6 +50,7 @@ export interface Post {
   excerpt: string | null;
   cover_image_url: string | null;
   cover_image_alt: string | null;
+  cover_source?: CoverSource | null;
   category_id: string | null;
   source_id: string | null;
   source_original_url: string;
@@ -282,6 +292,7 @@ export type LogService =
   | "ai_writer"
   | "ai_embedding"
   | "ai_hub"
+  | "ai_cover"
   | "podcast_pipeline"
   | "podcast_storage"
   | "social_x"
@@ -352,6 +363,11 @@ export type FailureReasonCode =
   | "PODCAST_FFMPEG_ERROR"
   | "PODCAST_SCRIPT_INVALID"
   | "PODCAST_INSUFFICIENT_ARTICLES"
+  | "AI_COVER_NO_PAID_KEY"
+  | "AI_COVER_QUOTA_REACHED"
+  | "AI_COVER_R2_NOT_CONFIGURED"
+  | "AI_COVER_GENERATION_FAILED"
+  | "AI_COVER_UPLOAD_ERROR"
   | (string & {});
 
 export interface AISystemLog {
@@ -408,6 +424,7 @@ export interface GeminiApiKeyRow {
   api_key: string;
   is_active: boolean;
   priority: number;
+  supports_image_generation?: boolean;
   status: GeminiApiKeyDbStatus;
   cooldown_until: string | null;
   daily_requests_count: number;
@@ -427,6 +444,7 @@ export interface GeminiApiKeyAdminView {
   masked_key: string;
   is_active: boolean;
   priority: number;
+  supports_image_generation?: boolean;
   status: GeminiApiKeyDbStatus;
   cooldown_until: string | null;
   daily_requests_count: number;
@@ -452,6 +470,7 @@ export interface Database {
           api_key: string;
           is_active?: boolean;
           priority?: number;
+          supports_image_generation?: boolean;
           status?: GeminiApiKeyDbStatus;
           cooldown_until?: string | null;
           daily_requests_count?: number;
@@ -470,6 +489,7 @@ export interface Database {
           api_key?: string;
           is_active?: boolean;
           priority?: number;
+          supports_image_generation?: boolean;
           status?: GeminiApiKeyDbStatus;
           cooldown_until?: string | null;
           daily_requests_count?: number;

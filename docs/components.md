@@ -268,19 +268,21 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
 
 ---
 
-### `<ArticleCoverImage src={src} alt={alt} />`
-- **Arquivo**: [components/article-cover-image.tsx](file:///h:/IAProjects/AIGamePortal/components/article-cover-image.tsx)
+### `<ArticleCoverImage src={src} alt={alt} isAiGenerated={isAiGenerated} />`
+- **Arquivo**: [components/article-cover-image.tsx](../components/article-cover-image.tsx)
 - **Tipo**: Client Component (`"use client"`)
 - **Props**:
   ```typescript
   interface ArticleCoverImageProps {
     src: string | null;
     alt: string;
+    isAiGenerated?: boolean;
   }
   ```
-- **Funcionalidades (LCP & CLS = 0)**:
-  - Renderiza a capa da matéria em `next/image` com `fill`, `priority` e `fetchPriority="high"` dentro de um contêiner fixo `aspect-[16/9]`.
+- **Funcionalidades (LCP, CLS = 0 & Transparência Editorial)**:
+  - Renderiza um `<figure>` envolvendo a capa da matéria em `next/image` com `fill`, `priority` e `fetchPriority="high"` dentro de um contêiner fixo `aspect-[16/9]`.
   - Caso `src` seja inválido segundo `isValidImageUrl()` ou dispare `onError`, realiza fallback imediato para `/og-image.png` (`1200x630`) sem retornar `null` e sem colapsar a altura do layout.
+  - Quando `isAiGenerated === true` (determinado em `app/noticias/[slug]/page.tsx` por `post.cover_source === "ai_generated" || isAiGeneratedCoverUrl(post.cover_image_url)`), exibe uma legenda discreta `<figcaption>` abaixo da capa — *"Ilustração editorial gerada por IA — Made By AI Games"* — exclusivamente na página da matéria, sem poluir `NewsCard` ou `HeroFeatured` na Home.
 
 ---
 

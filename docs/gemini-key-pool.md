@@ -95,9 +95,13 @@ flowchart TD
 6. **Mascaramento Seguro e Criptografia Opt-in em Repouso**:
    - Chaves nunca são expostas integralmente no terminal, logs ou no frontend (`AIzaSyDu...1AAA`), e o sanitizador `lib/services/logger.ts` redige tokens `AIza...` e `AQ....`.
    - Com `GEMINI_KEYS_ENCRYPTION_SECRET` definida (Vercel + GitHub Actions), [lib/utils/key-crypto.ts](file:///h:/IAProjects/AIGamePortal/lib/utils/key-crypto.ts) cifra novas chaves com AES-256-GCM (`enc:v1:...`) preservando leitura zero-downtime de chaves legadas em texto plano.
-7. **Catálogo Centralizado de Modelos Ativos ([lib/config/gemini-models.ts](file:///h:/IAProjects/AIGamePortal/lib/config/gemini-models.ts))**:
-   - Fonte única para geração (`gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3.5-flash-lite`, `gemini-flash-latest`), embeddings (`gemini-embedding-001`, `gemini-embedding-2` — sem o descontinuado `text-embedding-004`) e Ping de verificação (`gemini-3.5-flash-lite` primeiro).
+7. **Catálogo Centralizado de Modelos Ativos ([lib/config/gemini-models.ts](../lib/config/gemini-models.ts))**:
+   - Fonte única para geração de texto (`gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3.5-flash-lite`, `gemini-flash-latest`), embeddings (`gemini-embedding-001`, `gemini-embedding-2`), TTS (`gemini-3.8-flash-tts`), Ping (`gemini-3.5-flash-lite` primeiro) e **geração de capas editoriais Nano Banana** (`GEMINI_IMAGE_MODELS = ["gemini-nano-banana-2.1", "gemini-3.1-flash-lite-image"]`, `PRIMARY_IMAGE_MODEL`).
    - Parâmetros de amostragem legados (`temperature`, `topP`, `topK`), depreciados pela API oficial na família Gemini 3.6+, foram removidos das chamadas em `sync-news.ts` e `hub-matcher.ts`.
+8. **Isolamento Estrito de Chaves Paid Tier para Imagens (Nano Banana)**:
+   - Os modelos Nano Banana não possuem Free Tier na API Gemini. Para evitar que chamadas de imagem gerem erros `403`/`429` nas chaves gratuitas de texto, o pool oferece `GeminiPool.fromImageKeysOrEnv(supabase)`, que carrega **exclusivamente** chaves de `GEMINI_IMAGE_API_KEY` / `GEMINI_IMAGE_API_KEYS` e/ou linhas ativas em `gemini_api_keys` marcadas com `supports_image_generation = true` (migration `20261223000001`).
+   - Retorna `null` (sem lançar erro) quando nenhuma chave Paid Tier está disponível, degradando graciosamente para o banco curado de capas gamer.
+   - Nas chamadas de imagem, `execute(..., { isolateAuthErrorsFromDb: true })` impede que uma recusa de billing/permissão marque uma chave compartilhada como `invalid` no Supabase para chamadas de texto.
 
 ---
 
@@ -112,6 +116,7 @@ CREATE TABLE IF NOT EXISTS public.gemini_api_keys (
     api_key TEXT NOT NULL,                                   -- Chave de API completa (AIzaSy...)
     is_active BOOLEAN NOT NULL DEFAULT true,                 -- Liga/desliga manual
     priority INTEGER NOT NULL DEFAULT 1,                     -- Ordem de prioridade (1 = maior)
+    supports_image_generation BOOLEAN NOT NULL DEFAULT false,-- Paid Tier habilitada para Nano Banana (migration 20261223000001)
     status TEXT NOT NULL DEFAULT 'healthy' CHECK (
         status IN ('healthy', 'cooling_down', 'exhausted_daily', 'disabled', 'invalid')
     ),
@@ -153,8 +158,9 @@ O topo da página exibe cards estilizados com o padrão Cyberpunk/Gamer do porta
 
 ### 5.3 Ações Administrativas na Interface
 1. **Adicionar Nova Chave**:
-   - Modal de cadastro com label amigável, chave de API (validada contra prefixos comuns e comprimento mínimo) e prioridade (1 a 5).
-   - Validação imediata: executa teste de ping opcional antes de salvar.
+   - Modal de cadastro com label amigável, chave de API (validada contra prefixos comuns e comprimento mínimo), prioridade (1 a 5) e checkbox opcional **"Habilitada para geração de capas com Nano Banana (Paid Tier)"** (`supports_image_generation`).
+2. **Banner de Status & Toggle Nano Banana (Paid Tier)**:
+   - Banner dedicado no topo informa se há chave Paid Tier ativa (Supabase DB ou `GEMINI_IMAGE_API_KEY`), e cada card de chave do banco exibe badge **"Imagens IA (Paid)"** com botão de alternância direta.
 2. **Teste de Conectividade (Ping)**:
    - Botão de raio (*Zap*) que realiza uma chamada rápida com timeout de 8 segundos no Google AI Studio.
    - Retorna a **latência em milissegundos**, o **modelo utilizado** (`gemini-3.8-flash`) e confirma se a chave está válida e funcional.
@@ -172,9 +178,9 @@ O topo da página exibe cards estilizados com o padrão Cyberpunk/Gamer do porta
 | `GET` | — | Retorna lista de chaves com chaves mascaradas (`masked_key`), tempos restantes de cooldown e KPIs consolidados. |
 | `POST` | `action: "ping"`, `id` ou `api_key` | Testa a conectividade no Google AI Studio, medindo latência e identificando modelo. |
 | `POST` | `action: "reset_all"` | Reseta o cooldown de todas as chaves do pool de volta para `healthy`. |
-| `POST` | `label`, `api_key`, `priority` | Cadastra uma nova chave no Supabase com status inicial `healthy`. |
+| `POST` | `label`, `api_key`, `priority`, `supports_image_generation?` | Cadastra uma nova chave no Supabase com status inicial `healthy`. |
 | `PATCH` | `id`, `action: "reset_cooldown"` | Desbloqueia manualmente uma chave específica em cooldown. |
-| `PATCH` | `id`, `is_active`, `priority`, `label` | Atualiza parâmetros operacionais da chave no banco. |
+| `PATCH` | `id`, `is_active`, `priority`, `label`, `supports_image_generation?` | Atualiza parâmetros operacionais da chave no banco. |
 | `DELETE`| `id` | Remove a chave permanentemente do banco de dados. |
 
 ---

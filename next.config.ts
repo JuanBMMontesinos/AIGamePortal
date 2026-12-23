@@ -1,5 +1,34 @@
 import type { NextConfig } from "next";
 
+function resolveExtraR2ImageHosts(): string[] {
+  const hosts = new Set<string>();
+  for (const raw of [
+    process.env.R2_COVERS_PUBLIC_BASE_URL,
+    process.env.NEXT_PUBLIC_R2_COVERS_BASE_URL,
+    process.env.R2_PUBLIC_BASE_URL,
+  ]) {
+    if (!raw?.trim()) continue;
+    try {
+      const parsed = new URL(raw.trim());
+      if (
+        parsed.protocol === "https:" &&
+        parsed.hostname &&
+        parsed.hostname !== "localhost" &&
+        parsed.hostname !== "127.0.0.1" &&
+        parsed.hostname !== "madebyai.work" &&
+        !parsed.hostname.endsWith(".madebyai.work")
+      ) {
+        hosts.add(parsed.hostname.toLowerCase());
+      }
+    } catch {
+      // ignora URL inválida
+    }
+  }
+  return Array.from(hosts);
+}
+
+const extraR2ImageHosts = resolveExtraR2ImageHosts();
+
 const nextConfig: NextConfig = {
   serverExternalPackages: ["@supabase/supabase-js", "sharp"],
   outputFileTracingIncludes: {
@@ -16,6 +45,13 @@ const nextConfig: NextConfig = {
     formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 86400, // 24 horas de cache para imagens otimizadas
     remotePatterns: [
+      // Domínio próprio e Cloudflare R2 (capas editoriais & mídia própria)
+      { protocol: "https", hostname: "*.madebyai.work" },
+      ...extraR2ImageHosts.map((hostname) => ({
+        protocol: "https" as const,
+        hostname,
+      })),
+
       // Fontes Oficiais de Notícias e Comunicação de Games
       { protocol: "https", hostname: "*.playstation.com" },
       { protocol: "https", hostname: "*.xbox.com" },
@@ -89,13 +125,20 @@ const nextConfig: NextConfig = {
     }
     const mediaSrcDirective = `media-src ${Array.from(podcastMediaOrigins).join(" ")}`;
 
+    const extraImgOrigins = extraR2ImageHosts.map((host) => `https://${host}`);
+    const imgSrcDirective = [
+      "img-src 'self' data: blob: https://*.madebyai.work",
+      ...extraImgOrigins,
+      "https://images.unsplash.com https://*.steamstatic.com https://*.steampowered.com https://*.playstation.com https://*.xbox.com https://*.s-microsoft.com https://*.thesourcemediaassets.com https://*.nintendo.com https://*.nintendolife.com https://nintendoeverything.com https://*.nintendoeverything.com https://m.media-amazon.com https://images-na.ssl-images-amazon.com https://*.media-amazon.com https://*.kabum.com.br https://*.nuuvem.com https://*.epicgames.com https://media.rawg.io https://images.igdb.com https://pcgamer.com https://*.pcgamer.com https://*.futurecdn.net https://*.eurogamer.net https://*.gamesindustry.biz https://*.reedpopservices.com https://*.gnwcdn.com https://*.ign.com https://*.ignimgs.com https://*.gamespot.com https://*.polygon.com https://videogameschronicle.com https://*.videogameschronicle.com https://gematsu.com https://*.gematsu.com https://rockpapershotgun.com https://*.rockpapershotgun.com https://destructoid.com https://*.destructoid.com https://preview.redd.it https://i.redd.it https://external-preview.redd.it https://*.redd.it https://gamespress.com https://*.gamespress.com https://gamerpower.com https://*.gamerpower.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com",
+    ].join(" ");
+
     // Content Security Policy (CSP) estruturado para Next.js 15, Google AdSense, Supabase, Google Fonts, CDNs parceiras e áudio R2
     const contentSecurityPolicy = [
       "default-src 'self'",
       "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://pagead2.googlesyndication.com https://adservice.google.com https://www.googletagservices.com https://tpc.googlesyndication.com https://ep1.adtrafficquality.google",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com data:",
-      "img-src 'self' data: blob: https://images.unsplash.com https://*.steamstatic.com https://*.steampowered.com https://*.playstation.com https://*.xbox.com https://*.s-microsoft.com https://*.thesourcemediaassets.com https://*.nintendo.com https://*.nintendolife.com https://nintendoeverything.com https://*.nintendoeverything.com https://m.media-amazon.com https://images-na.ssl-images-amazon.com https://*.media-amazon.com https://*.kabum.com.br https://*.nuuvem.com https://*.epicgames.com https://media.rawg.io https://images.igdb.com https://pcgamer.com https://*.pcgamer.com https://*.futurecdn.net https://*.eurogamer.net https://*.gamesindustry.biz https://*.reedpopservices.com https://*.gnwcdn.com https://*.ign.com https://*.ignimgs.com https://*.gamespot.com https://*.polygon.com https://videogameschronicle.com https://*.videogameschronicle.com https://gematsu.com https://*.gematsu.com https://rockpapershotgun.com https://*.rockpapershotgun.com https://destructoid.com https://*.destructoid.com https://preview.redd.it https://i.redd.it https://external-preview.redd.it https://*.redd.it https://gamespress.com https://*.gamespress.com https://gamerpower.com https://*.gamerpower.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com",
+      imgSrcDirective,
       mediaSrcDirective,
       "connect-src 'self' https://*.supabase.co https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://ep1.adtrafficquality.google https://rawg.io https://api.rawg.io",
       "frame-src 'self' https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://www.google.com https://pagead2.googlesyndication.com",

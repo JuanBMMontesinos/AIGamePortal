@@ -39,6 +39,7 @@ erDiagram
         text excerpt
         text cover_image_url
         text cover_image_alt
+        text cover_source
         uuid category_id FK
         uuid source_id FK
         uuid game_hub_id FK
@@ -228,6 +229,7 @@ Entidade central contendo o conteúdo das matérias geradas e estruturadas por I
 | `excerpt` | `TEXT` | `NULL` | Meta description (150-160 caracteres) |
 | `cover_image_url` | `TEXT` | `NULL` | Imagem destacada de capa |
 | `cover_image_alt` | `TEXT` | `NULL` | Texto alternativo para acessibilidade e SEO |
+| `cover_source` | `TEXT` | `NULL` (`CHECK`) | Origem verificada da capa: `'press_kit'`, `'rawg'`, `'steam'`, `'hub'`, `'ai_generated'`, `'fallback'` ou `'manual'` (migration `20261223000001`, indexada em `idx_posts_cover_source_published_at`) |
 | `category_id` | `UUID` | `FK -> categories.id ON DELETE SET NULL` | Categoria primária |
 | `source_id` | `UUID` | `FK -> sources.id ON DELETE SET NULL` | Fonte originária |
 | `source_original_url` | `TEXT` | `NOT NULL` | URL original para conformidade E-E-A-T |
@@ -717,3 +719,4 @@ Todas as tabelas possuem `ENABLE ROW LEVEL SECURITY`.
 | `20261216000001_social_facebook_and_reddit.sql` | Adiciona colunas de controle e telemetria para Facebook Page e Reddit em `social_settings`. *(Nota: o canal Reddit foi posteriormente removido de `/admin/redes` e da aplicação; as colunas `*_reddit_*` permanecem inativas/legadas no banco sem DDL destrutivo.)* |
 | `20261218000001_update_ign_games_feed.sql` | Atualiza a URL oficial do feed IGN Games na tabela `sources`. |
 | `20261219000001_podcast_system.sql` | Cria as tabelas `podcast_settings` (restrita a `service_role`) e `podcast_episodes` (leitura pública apenas de `published`, `UNIQUE (edition_date)`), índices e políticas RLS para o Boletim Diário em Podcast. |
+| `20261223000001_editorial_covers_and_image_keys.sql` | Adiciona `supports_image_generation BOOLEAN NOT NULL DEFAULT false` (com índice parcial `idx_gemini_api_keys_image_enabled`) em `gemini_api_keys` para isolamento Paid Tier do Nano Banana e `cover_source TEXT` (com constraint `posts_cover_source_check` e índice `idx_posts_cover_source_published_at`) em `posts`. |

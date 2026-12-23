@@ -34,5 +34,11 @@ export const GEMINI_TTS_MODELS = [
   "gemini-3.8-flash-tts",
 ] as const;
 
+export const GEMINI_IMAGE_MODELS = [
+  "gemini-nano-banana-2.1",
+  "gemini-3.1-flash-lite-image",
+] as const;
+
 export const PRIMARY_EMBEDDING_MODEL = GEMINI_EMBEDDING_MODELS[0];
 export const PRIMARY_TTS_MODEL = GEMINI_TTS_MODELS[0];
+export const PRIMARY_IMAGE_MODEL = GEMINI_IMAGE_MODELS[0];

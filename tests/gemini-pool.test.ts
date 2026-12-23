@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   GEMINI_EMBEDDING_MODELS,
   GEMINI_GENERATION_MODELS,
+  GEMINI_IMAGE_MODELS,
   GEMINI_PING_MODELS,
   PRIMARY_EMBEDDING_MODEL,
+  PRIMARY_IMAGE_MODEL,
 } from "@/lib/config/gemini-models";
 import {
   GeminiAllKeysExhaustedError,
@@ -29,6 +31,11 @@ describe("Catálogo centralizado de modelos Gemini", () => {
     expect(GEMINI_GENERATION_MODELS).toContain("gemini-3.5-flash-lite");
     expect(GEMINI_GENERATION_MODELS).toContain("gemini-flash-latest");
     expect(GEMINI_PING_MODELS).toContain("gemini-3.5-flash-lite");
+    expect(GEMINI_IMAGE_MODELS).toEqual([
+      "gemini-nano-banana-2.1",
+      "gemini-3.1-flash-lite-image",
+    ]);
+    expect(PRIMARY_IMAGE_MODEL).toBe("gemini-nano-banana-2.1");
   });
 });
 
@@ -237,5 +244,43 @@ describe("GeminiPool - Classificação de erros, Priority Tiers, Daily Count e I
         process.env.GEMINI_KEYS_ENCRYPTION_SECRET = prevSecret;
       }
     }
+  });
+
+  it("isola erros de autenticação em chamadas de imagem (isolateAuthErrorsFromDb=true) sem marcar chave no DB como invalid", async () => {
+    let dbUpdateCalled = false;
+    const mockSupabase = {
+      from: () => ({
+        update: () => {
+          dbUpdateCalled = true;
+          return { eq: async () => ({ error: null }) };
+        },
+      }),
+    } as any;
+
+    const pool = new GeminiPool(
+      [
+        {
+          key: "AIzaSySharedKeyBillingOff111",
+          label: "Shared",
+          dbId: "db-id-1",
+          supportsImageGeneration: true,
+          source: "database",
+        },
+      ],
+      { supabaseClient: mockSupabase, logKeyRotation: false }
+    );
+
+    await expect(
+      pool.execute(
+        async () => {
+          const err: any = new Error("PERMISSION_DENIED: Billing not enabled");
+          err.status = 403;
+          throw err;
+        },
+        { isolateAuthErrorsFromDb: true }
+      )
+    ).rejects.toBeInstanceOf(GeminiAllKeysExhaustedError);
+
+    expect(dbUpdateCalled).toBe(false);
   });
 });

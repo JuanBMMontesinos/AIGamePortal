@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildGameArtworkSearchQueries,
+  FALLBACK_COVERS_BY_CATEGORY,
+  getFallbackCoverForCategory,
+  isAiGeneratedCoverUrl,
+  isArtworkNameMatch,
   isGameNameMatch,
   isGenericNonGameTitle,
   isOfficialOrSafeCoverHost,
@@ -46,6 +51,23 @@ describe("game-enricher & cover-resolver guards", () => {
     expect(isOfficialOrSafeCoverHost("https://xboxwire.thesourcemediaassets.com/sites/2/hero.jpg")).toBe(true);
     expect(isOfficialOrSafeCoverHost("https://media.rawg.io/media/games/abc.jpg")).toBe(true);
     expect(isOfficialOrSafeCoverHost("https://shared.akamai.steamstatic.com/app/header.jpg")).toBe(true);
+    expect(isOfficialOrSafeCoverHost("https://media.madebyai.work/covers/2026/12/test.jpg")).toBe(true);
     expect(isOfficialOrSafeCoverHost("https://assets-prd.ignimgs.com/2026/12/test.jpg")).toBe(false);
+  });
+
+  it("supports acronym/suffix expansion, subtitled artwork matching, and anti-repetition fallbacks", () => {
+    expect(buildGameArtworkSearchQueries("Star Wars KOTOR 2 Remake")[0]).toBe(
+      "Star Wars Knights of the Old Republic 2"
+    );
+    expect(
+      isArtworkNameMatch(
+        "Star Wars Knights of the Old Republic 2",
+        "STAR WARS™ Knights of the Old Republic™ II - The Sith Lords"
+      )
+    ).toBe(true);
+    expect(isAiGeneratedCoverUrl("https://podcast.madebyai.work/covers/2026/12/x.jpg")).toBe(true);
+    expect(FALLBACK_COVERS_BY_CATEGORY.industria.length).toBeGreaterThanOrEqual(6);
+    const first = FALLBACK_COVERS_BY_CATEGORY.industria[0];
+    expect(getFallbackCoverForCategory("industria", "same-seed", [first])).not.toBe(first);
   });
 });
