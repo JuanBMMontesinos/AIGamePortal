@@ -134,8 +134,9 @@ A função `generateSocialCopy(payload)` transforma os metadados brutos do artig
 ### 3.3 Facebook (Página Oficial via Meta Graph API v25.0)
 
 - **Endpoint**: `POST https://graph.facebook.com/{META_GRAPH_API_VERSION}/{FACEBOOK_PAGE_ID}/feed`
-- **Payload**: `{ message, link, access_token }`, aproveitando automaticamente as metatags Open Graph (`og:title`, `og:description`, `og:image`) já emitidas em `app/noticias/[slug]/page.tsx`.
-- **Requisito de visibilidade pública**: O Meta App deve estar em **Live Mode** (em *Development Mode*, posts publicados via API na Página ficam visíveis apenas a administradores/desenvolvedores/testadores do App).
+- **Payload**: `{ message, link, access_token }`, aproveitando automaticamente as metatags Open Graph (`og:title`, `og:description`, `og:image`, `og:site_name`) emitidas em `app/(editorial)/noticias/[slug]/page.tsx` e `app/(editorial)/podcast/[slug]/page.tsx` (com normalização defensiva de domínio legado `madebyai.work` → `madebyaigames.work` em capas/show notes de podcast via `lib/data/podcast.ts` e prioridade de `NEXT_PUBLIC_SITE_URL` sobre `SITE_URL` legado em `scripts/sync-news.ts`).
+- **Requisito de visibilidade pública e compliance**: O Meta App deve estar em **Live Mode** (em *Development Mode*, posts publicados via API na Página ficam visíveis apenas a administradores/desenvolvedores/testadores do App) e manter a **URL da Política de Privacidade** atualizada no domínio ativo (`https://madebyaigames.work/privacidade`) para evitar restrições automáticas da Meta.
+- **Limitação de links já publicados**: A Meta Graph API não permite editar o anexo de link (`link`) de um post já publicado na Página (`POST /{post-id}` altera apenas `message`). Em migrações de domínio, a abordagem recomendada é configurar redirect `301/308` permanente do domínio antigo para o novo (preservando engajamento), ou excluir o post antigo e republicar com a nova URL.
 
 ### 3.4 Instagram Business (Card Editorial 4:5 JPEG via Meta Graph API v25.0)
 
@@ -221,7 +222,7 @@ A função `generateSocialCopy(payload)` transforma os metadados brutos do artig
    INSTAGRAM_BUSINESS_ACCOUNT_ID=seu_ig_business_account_id
    INSTAGRAM_ACCESS_TOKEN=seu_token_meta_permanente
    ```
-   > **Precedência de `NEXT_PUBLIC_SITE_URL` no GitHub Actions (`Environment: Production`):** os workflows `.github/workflows/cron-sync-news.yml` e `.github/workflows/cron-daily-podcast.yml` resolvem `NEXT_PUBLIC_SITE_URL` como `${{ vars.NEXT_PUBLIC_SITE_URL || secrets.NEXT_PUBLIC_SITE_URL }}`. Assim, atualizar o domínio em **Variables** do ambiente `Production` prevalece sobre qualquer secret legado, evitando erros `INSTAGRAM_MEDIA_ERROR` (`code 9004 / subcode 2207052`) causados por URLs de card apontando para domínio antigo.
+   > **Precedência de `NEXT_PUBLIC_SITE_URL` no GitHub Actions (`Environment: Production`):** os workflows `.github/workflows/cron-sync-news.yml` e `.github/workflows/cron-daily-podcast.yml` (além dos demais workflows de produção, validados em `tests/supabase-and-ci.test.ts`) resolvem `NEXT_PUBLIC_SITE_URL` como `${{ vars.NEXT_PUBLIC_SITE_URL || secrets.NEXT_PUBLIC_SITE_URL }}`. Assim, atualizar o domínio em **Variables** do ambiente `Production` prevalece sobre qualquer secret legado, evitando tanto erros `INSTAGRAM_MEDIA_ERROR` (`code 9004 / subcode 2207052`) quanto Link Cards do Facebook e show notes do podcast apontando para domínio antigo.
 
 ---
 
