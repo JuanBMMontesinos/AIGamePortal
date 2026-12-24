@@ -53,7 +53,7 @@ describe("Upstash REST, Rate Limit & B2B Metrics Cache", () => {
   });
 
   it("extracts client IP respecting Cloudflare > X-Real-IP > sanitized X-Forwarded-For", () => {
-    const cfReq = new NextRequest("https://madebyai.work/api/test", {
+    const cfReq = new NextRequest("https://madebyaigames.work/api/test", {
       headers: {
         "cf-connecting-ip": "104.28.1.1",
         "x-forwarded-for": "1.2.3.4",
@@ -61,7 +61,7 @@ describe("Upstash REST, Rate Limit & B2B Metrics Cache", () => {
     });
     expect(getClientIp(cfReq)).toBe("104.28.1.1");
 
-    const xffReq = new NextRequest("https://madebyai.work/api/test", {
+    const xffReq = new NextRequest("https://madebyaigames.work/api/test", {
       headers: {
         "x-forwarded-for": "203.0.113.19:8080, 10.0.0.1",
       },
@@ -75,7 +75,7 @@ describe("Upstash REST, Rate Limit & B2B Metrics Cache", () => {
 
     globalThis.fetch = vi.fn(async () => new Response("Bad Gateway", { status: 502 })) as typeof fetch;
 
-    const req = new NextRequest("https://madebyai.work/api/out/1", {
+    const req = new NextRequest("https://madebyaigames.work/api/out/1", {
       headers: { "cf-connecting-ip": "198.51.100.44" },
     });
 

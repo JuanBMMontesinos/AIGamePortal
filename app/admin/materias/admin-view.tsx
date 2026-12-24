@@ -601,7 +601,7 @@ export function AdminPostsView({ initialData }: AdminPostsViewProps) {
                       type="url"
                       value={editCoverUrl}
                       onChange={(e) => setEditCoverUrl(e.target.value)}
-                      placeholder="https://media.madebyai.work/covers/..."
+                      placeholder="https://media.madebyaigames.work/covers/..."
                       className="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs font-mono text-zinc-900 dark:text-white"
                     />
                     <p className="text-[11px] text-zinc-500">

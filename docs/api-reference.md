@@ -257,10 +257,17 @@ Determina o conjunto de cores semânticas (fundo, texto, borda) para o badge de 
 ---
 
 ### `getSiteUrl()`
-Retorna a URL canônica base do portal sem barra final, a partir de `NEXT_PUBLIC_SITE_URL`, com fallback para `"https://madebyai.work"`.
+Retorna a URL canônica base do portal sem barra final, a partir de `NEXT_PUBLIC_SITE_URL`, com fallback para `"https://madebyaigames.work"`.
 
 ```typescript
 export function getSiteUrl(): string
+```
+
+### `getSiteDomain(urlOverride?)`
+Deriva o hostname canônico público do portal (sem `www.`) a partir de `urlOverride` ou `getSiteUrl()`, aplicando fallback seguro para `"madebyaigames.work"` quando o ambiente estiver em `localhost`/IP local ou URL inválida. Utilizado em legendas/cards do Instagram, cabeçalhos `Referer` e `User-Agent`.
+
+```typescript
+export function getSiteDomain(urlOverride?: string): string
 ```
 
 ---

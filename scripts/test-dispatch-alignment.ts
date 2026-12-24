@@ -54,7 +54,7 @@ function assert(condition: boolean, label: string, detail?: string) {
 const samplePayload: SocialArticlePayload = {
   title: "Teste de Alinhamento Telegram & Discord",
   slug: "teste-alinhamento-telegram-discord",
-  url: "https://aigameportal.com/noticias/teste-alinhamento-telegram-discord",
+  url: "https://madebyaigames.work/noticias/teste-alinhamento-telegram-discord",
   tldr: ["Ponto 1 de teste", "Ponto 2 de teste"],
   category: "geral",
   coverImageUrl: null,
@@ -193,7 +193,7 @@ async function runTests() {
     clearSupabaseEnv();
 
     // 2.7 Escape HTML na URL/hashtags e limite de 1024 caracteres visíveis no Telegram
-    const longUrl = "https://madebyai.work/noticias/teste?a=1&b=<tag>&c=valor";
+    const longUrl = "https://madebyaigames.work/noticias/teste?a=1&b=<tag>&c=valor";
     const longCopy = generateSocialCopy({
       ...samplePayload,
       title: "Título muito longo ".repeat(20),

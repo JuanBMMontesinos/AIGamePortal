@@ -91,7 +91,7 @@ sequenceDiagram
 ```
 
 > [!NOTE]
-> A validação CSRF em `isAllowedSameSiteOrigin()` (`lib/utils/security.ts`) aceita o domínio canônico (`madebyai.work`) e sua variante `www.madebyai.work`, sem bypass por substring `localhost` em produção. Além disso, a rota `/newsletter/unsubscribe` ignora `?status=success` na URL para evitar *spoofing* visual sem mutação real, e o endpoint `/api/newsletter/subscribe` bloqueia domínios reservados de teste (`isBlockedTestEmail`).
+> A validação CSRF em `isAllowedSameSiteOrigin()` (`lib/utils/security.ts`) aceita o domínio canônico (`madebyaigames.work`) e sua variante `www.madebyaigames.work`, sem bypass por substring `localhost` em produção. Além disso, a rota `/newsletter/unsubscribe` ignora `?status=success` na URL para evitar *spoofing* visual sem mutação real, e o endpoint `/api/newsletter/subscribe` bloqueia domínios reservados de teste (`isBlockedTestEmail`).
 
 ### 2.3 Geração e Validação de Tokens HMAC-SHA256 (Unsubscribe & Double Opt-In)
 Em [`lib/utils/security.ts`](../../lib/utils/security.ts):
@@ -104,13 +104,13 @@ Em [`lib/utils/security.ts`](../../lib/utils/security.ts):
 No disparo semanal executado por [`scripts/send-weekly-newsletter.ts`](../../scripts/send-weekly-newsletter.ts), cada e-mail é gerado com:
 1. **Cabeçalhos de 1-Clique para Clientes de E-mail**:
    ```http
-   List-Unsubscribe: <https://madebyai.work/api/newsletter/unsubscribe?email=gamer%40dominio.com&token=3b8f...>
+   List-Unsubscribe: <https://madebyaigames.work/api/newsletter/unsubscribe?email=gamer%40dominio.com&token=3b8f...>
    List-Unsubscribe-Post: List-Unsubscribe=One-Click
    ```
    Quando o usuário clica no botão nativo "Cancelar inscrição" no cabeçalho do Gmail ou Yahoo, o cliente envia um `POST` direto para a URL assinada, processando o cancelamento sem exigir navegação.
 2. **Link Seguro no Rodapé HTML**:
    Aponta diretamente para a página de confirmação:
-   `https://madebyai.work/newsletter/unsubscribe?email=gamer%40dominio.com&token=3b8f...`
+   `https://madebyaigames.work/newsletter/unsubscribe?email=gamer%40dominio.com&token=3b8f...`
 
 ---
 

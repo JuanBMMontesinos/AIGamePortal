@@ -218,7 +218,7 @@ async function runTests() {
     server.calls.length = 0;
     resetRateLimitStateForTests();
 
-    const rlReq = new NextRequest("https://madebyai.work/api/admin/auth", {
+    const rlReq = new NextRequest("https://madebyaigames.work/api/admin/auth", {
       headers: { "cf-connecting-ip": "198.51.100.77" },
     });
     const r1 = await rateLimit(rlReq, { limit: 2, windowSeconds: 60, prefix: "dist_test" });
@@ -245,7 +245,7 @@ async function runTests() {
 
     server.forceHttpErrorStatus = 502;
     const fallbackRl = await rateLimit(
-      new NextRequest("https://madebyai.work/api/admin/auth", {
+      new NextRequest("https://madebyaigames.work/api/admin/auth", {
         headers: { "cf-connecting-ip": "198.51.100.78" },
       }),
       { limit: 2, windowSeconds: 60, prefix: "dist_fallback" }
@@ -261,7 +261,7 @@ async function runTests() {
     resetRateLimitStateForTests();
     envRef.NODE_ENV = "production";
 
-    const oldIpReq = new NextRequest("https://madebyai.work/api/out/1", {
+    const oldIpReq = new NextRequest("https://madebyaigames.work/api/out/1", {
       headers: { "cf-connecting-ip": "10.99.99.99" },
     });
     const oldIpHit1 = await rateLimit(oldIpReq, { limit: 2, windowSeconds: 300, prefix: "lru" });
@@ -271,7 +271,7 @@ async function runTests() {
     for (let i = 0; i < 5050; i++) {
       const ip = `10.${Math.floor(i / 65025)}.${Math.floor(i / 255) % 255}.${i % 255}`;
       await rateLimit(
-        new NextRequest("https://madebyai.work/api/out/1", { headers: { "cf-connecting-ip": ip } }),
+        new NextRequest("https://madebyaigames.work/api/out/1", { headers: { "cf-connecting-ip": ip } }),
         { limit: 5, windowSeconds: 300, prefix: "lru" }
       );
     }

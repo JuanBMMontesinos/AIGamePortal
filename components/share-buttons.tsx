@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Share2, Check, Copy, X as CloseIcon } from "lucide-react";
+import { getSiteUrl } from "@/lib/utils";
 
 export interface ShareButtonsProps {
   title: string;
@@ -69,7 +70,7 @@ function getBestSummary(excerpt?: string | null, tldr?: string[] | null): string
 }
 
 function getPublicShareUrl(urlProp?: string): string {
-  const publicDomain = (process.env.NEXT_PUBLIC_SITE_URL || "https://madebyai.work").replace(/\/+$/, "");
+  const publicDomain = getSiteUrl();
 
   if (urlProp) {
     // Se a URL informada for localhost, substitui pelo domínio público real para que o crawler do Twitter/WhatsApp possa raspar a thumb
@@ -166,7 +167,7 @@ export function ShareButtons({
   const cleanTitle = cleanText(title);
 
   // Hashtags essenciais e concisas para economizar caracteres
-  let xTags = ["Games", "AIGamePortal"];
+  let xTags = ["Games", "MadeByAiGames"];
   if (categoryName) {
     const cleanCat = categoryName.replace(/[^a-zA-Z0-9]/g, "");
     if (cleanCat && cleanCat.length <= 12 && cleanCat.toLowerCase() !== "geral") {

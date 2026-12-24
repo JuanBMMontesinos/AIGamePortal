@@ -18,7 +18,7 @@ import {
 import { TwitterApi } from "twitter-api-v2";
 import { rateLimit, createRateLimitResponse } from "@/lib/utils/rate-limit";
 import { enforceAdminApiGuard, isServerAdminAuthenticated } from "@/lib/utils/admin-auth";
-import { getSiteUrl } from "@/lib/utils";
+import { getSiteDomain, getSiteUrl } from "@/lib/utils";
 import { logSocialDispatch } from "@/lib/services/logger";
 import { VALID_TWITTER_CATEGORY_SLUGS, normalizeCategorySlug } from "@/lib/utils/news-priority";
 import type { TwitterPriorityMode } from "@/types/database";
@@ -535,7 +535,7 @@ export async function POST(request: NextRequest) {
 
       const graphVersion = getMetaGraphApiVersion();
       const cardImageUrl = `${siteUrl}/api/social/instagram-card/__test__`;
-      const caption = `🎮 Made By AI Games • Teste Operacional do Card Editorial 4:5\n\nValidação de integração com a Meta Graph API (${graphVersion}) executada em ${new Date().toLocaleString("pt-BR")}.\n\n🔗 Acesse o portal pelo link na bio (madebyai.work)\n\n#MadeByAiGames #Games`;
+      const caption = `🎮 Made By AI Games • Teste Operacional do Card Editorial 4:5\n\nValidação de integração com a Meta Graph API (${graphVersion}) executada em ${new Date().toLocaleString("pt-BR")}.\n\n🔗 Acesse o portal pelo link na bio (${getSiteDomain(siteUrl)})\n\n#MadeByAiGames #Games`;
 
       try {
         const containerRes = await fetch(

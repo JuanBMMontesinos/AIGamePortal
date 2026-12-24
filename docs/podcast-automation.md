@@ -52,13 +52,13 @@ Protegido por sessão HMAC (`ADMIN_SECRET_KEY`) e rate limiting em `app/api/admi
 1. **Banco de Dados**: aplicar `supabase/migrations/20261219000001_podcast_system.sql`.
 2. **Cloudflare R2**:
    - Criar o bucket `madebyaigames-podcast`.
-   - Conectar domínio customizado HTTPS (ex.: `https://podcast.madebyai.work` em uma zona DNS ativa na Cloudflare) ou habilitar `Public Development URL` (`https://pub-xxx.r2.dev`) para validação inicial.
+   - Conectar domínio customizado HTTPS (ex.: `https://podcast.madebyaigames.work` em uma zona DNS ativa na Cloudflare) ou habilitar `Public Development URL` (`https://pub-xxx.r2.dev`) para validação inicial.
    - Gerar API Token com permissão **Object Read & Write** restrito ao bucket e configurar `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (Secrets) e `R2_BUCKET_NAME`, `R2_PUBLIC_BASE_URL` (Variables) no GitHub Actions (`Production`) e na Vercel.
 3. **Capa Oficial (`public/podcast-cover.jpg`)**: imagem quadrada **3000×3000 px**, JPEG ou PNG sRGB, **totalmente opaca (sem canal alfa/transparência)**.
 4. **Primeiro Episódio**: ativar a chave mestre em `/admin/podcast` e disparar `.github/workflows/cron-daily-podcast.yml` manualmente.
 5. **Spotify for Creators (vínculo único via RSS)**:
    - **Atenção:** o Spotify for Creators não oferece API pública de upload direto. Não crie o programa no modo *"Hospedado pelo Spotify"* (upload manual).
-   - Com o 1º episódio já publicado em `https://madebyai.work/podcast.xml`, clique em **`+ Começar um novo...`** → **"Já tenho um podcast / Importar feed RSS"** → informe `https://madebyai.work/podcast.xml` e confirme o código enviado ao e-mail `<itunes:owner>`.
+   - Com o 1º episódio já publicado em `https://madebyaigames.work/podcast.xml`, clique em **`+ Começar um novo...`** → **"Já tenho um podcast / Importar feed RSS"** → informe `https://madebyaigames.work/podcast.xml` e confirme o código enviado ao e-mail `<itunes:owner>`.
    - Após a publicação no Spotify, copie o link público `https://open.spotify.com/show/...` para `/admin/podcast` e `NEXT_PUBLIC_SPOTIFY_PODCAST_URL`.
 
 ---
@@ -73,8 +73,8 @@ npm run podcast:daily -- --dry-run
 npm run podcast:daily -- --force --draft --skip-socials
 
 # Validar HTTP HEAD e Byte-Range (exigido pelo Spotify) no MP3 hospedado no R2
-curl -I https://podcast.madebyai.work/episodes/...mp3
-curl -r 0-1023 -s -o /dev/null -w "%{http_code}\n" https://podcast.madebyai.work/episodes/...mp3
+curl -I https://podcast.madebyaigames.work/episodes/...mp3
+curl -r 0-1023 -s -o /dev/null -w "%{http_code}\n" https://podcast.madebyaigames.work/episodes/...mp3
 
 # Suíte de testes unitários do módulo de podcast
 npx vitest run tests/podcast.test.ts

@@ -20,7 +20,7 @@ async function runTests() {
     delete process.env[key];
   }
   const origSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;
-  process.env.NEXT_PUBLIC_SITE_URL = "https://madebyai.work";
+  process.env.NEXT_PUBLIC_SITE_URL = "https://madebyaigames.work";
 
   const {
     scheduleAfterResponse,
@@ -78,22 +78,22 @@ async function runTests() {
       "1.2 scheduleAfterResponse captura erro na callback onError sem propagar exceção"
     );
 
-    const prefetchReqNext = new NextRequest("https://madebyai.work/api/out/123", {
+    const prefetchReqNext = new NextRequest("https://madebyaigames.work/api/out/123", {
       headers: { "next-router-prefetch": "1", "user-agent": "Mozilla/5.0 Chrome/130.0" },
     });
-    const prefetchReqSec = new NextRequest("https://madebyai.work/api/out/123", {
+    const prefetchReqSec = new NextRequest("https://madebyaigames.work/api/out/123", {
       headers: { "sec-purpose": "prefetch", "user-agent": "Mozilla/5.0 Chrome/130.0" },
     });
-    const prefetchReqMw = new NextRequest("https://madebyai.work/api/out/123", {
+    const prefetchReqMw = new NextRequest("https://madebyaigames.work/api/out/123", {
       headers: { "x-middleware-prefetch": "1" },
     });
-    const botReq = new NextRequest("https://madebyai.work/api/out/123", {
+    const botReq = new NextRequest("https://madebyaigames.work/api/out/123", {
       headers: { "user-agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" },
     });
-    const humanReq = new NextRequest("https://madebyai.work/api/out/123", {
+    const humanReq = new NextRequest("https://madebyaigames.work/api/out/123", {
       headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0.0.0" },
     });
-    const emptyUaReq = new NextRequest("https://madebyai.work/api/out/123");
+    const emptyUaReq = new NextRequest("https://madebyaigames.work/api/out/123");
 
     assert(
       isPrefetchRequest(prefetchReqNext) === true &&
@@ -175,7 +175,7 @@ async function runTests() {
       {
         productId: validProductUuid,
         postId: missingPostUuid,
-        referrer: "https://madebyai.work/noticias/teste",
+        referrer: "https://madebyaigames.work/noticias/teste",
         userAgent: "Mozilla/5.0",
       },
       mockSupabaseRetry
@@ -273,20 +273,20 @@ async function runTests() {
     console.log("\n[3] Validando handlers /api/out/[id] e /api/out/search:");
 
     const fallbackRes = await outIdHandler(
-      new NextRequest("https://madebyai.work/api/out/produto-inexistente", {
+      new NextRequest("https://madebyaigames.work/api/out/produto-inexistente", {
         headers: { "cf-connecting-ip": "198.51.100.201" },
       }),
       { params: Promise.resolve({ id: "produto-inexistente" }) }
     );
     assert(
       fallbackRes.status === 307 &&
-        fallbackRes.headers.get("location") === "https://madebyai.work/",
-      "3.1 /api/out/[id] usa getSiteUrl() (madebyai.work) no fallback de produto inexistente"
+        fallbackRes.headers.get("location") === "https://madebyaigames.work/",
+      "3.1 /api/out/[id] usa getSiteUrl() (madebyaigames.work) no fallback de produto inexistente"
     );
 
     const curatedId = MOCK_AFFILIATE_PRODUCTS[0].id;
     const validOutRes = await outIdHandler(
-      new NextRequest(`https://madebyai.work/api/out/${curatedId}?postId=123`, {
+      new NextRequest(`https://madebyaigames.work/api/out/${curatedId}?postId=123`, {
         headers: {
           "cf-connecting-ip": "198.51.100.202",
           "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
@@ -302,7 +302,7 @@ async function runTests() {
     );
 
     const searchPrefetchRes = await outSearchHandler(
-      new NextRequest("https://madebyai.work/api/out/search?q=ps5", {
+      new NextRequest("https://madebyaigames.work/api/out/search?q=ps5", {
         headers: {
           "cf-connecting-ip": "198.51.100.203",
           "next-router-prefetch": "1",
@@ -349,10 +349,10 @@ async function runTests() {
       secondaryPosts: MOCK_POSTS.slice(1, 5),
       deals: [dealSample],
       subscriberEmail: "leitor@gmail.com",
-      siteUrl: "https://madebyai.work",
+      siteUrl: "https://madebyaigames.work",
       unsubscribeToken: "token_exemplo_64chars",
     });
-    const expectedNewsletterOutUrl = `https://madebyai.work/api/out/${encodeURIComponent(dealSample.id)}?ref=newsletter`;
+    const expectedNewsletterOutUrl = `https://madebyaigames.work/api/out/${encodeURIComponent(dealSample.id)}?ref=newsletter`;
     assert(
       tpl.html.includes(expectedNewsletterOutUrl) &&
         tpl.text.includes(expectedNewsletterOutUrl) &&
@@ -375,7 +375,7 @@ async function runTests() {
     const rlsMigrationPath = path.resolve(
       "supabase/migrations/20261213000002_harden_affiliate_clicks_rls.sql"
     );
-    const rlsMigrationSql = fs.readFileSync(rlsMigrationPath, "utf8");
+    const rlsMigrationSql = fs.readFileSync(rlsMigrationPath, "utf8").replace(/\r\n/g, "\n");
     assert(
       rlsMigrationSql.includes('DROP POLICY IF EXISTS "Permitir registro de clique anônimo e autenticado" ON public.affiliate_clicks;') &&
         rlsMigrationSql.includes("REVOKE ALL ON TABLE public.affiliate_clicks FROM PUBLIC, anon, authenticated;") &&

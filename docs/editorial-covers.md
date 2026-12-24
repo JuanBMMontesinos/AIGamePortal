@@ -66,8 +66,8 @@ Módulo: [lib/services/r2-storage.ts](../lib/services/r2-storage.ts)
 - **`resolveR2CoversConfig()`**: reutiliza as credenciais S3 (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`). Prioriza `R2_COVERS_BUCKET_NAME` e `R2_COVERS_PUBLIC_BASE_URL` quando definidos; caso omitidos, faz fallback automático para o bucket já configurado do podcast (`R2_BUCKET_NAME` / `R2_PUBLIC_BASE_URL`).
 - **Chaves Imutáveis (`buildCoverObjectKey`)**: objetos gravados em `covers/YYYY/MM/<slug>-<6hex>.jpg` com `Cache-Control: public, max-age=31536000, immutable`, evitando cache obsoleto em CDNs e crawlers sociais ao regenerar capas.
 - **Segurança & Allowlist**:
-  - `ALLOWED_IMAGE_HOST_PATTERNS` ([lib/utils.ts](../lib/utils.ts)) inclui estaticamente `"*.madebyai.work"` (funcionando em Client Components como `NewsCard` e `ArticleCoverImage`, onde env vars privadas não existem) e valida o hostname exato configurado em `NEXT_PUBLIC_R2_COVERS_BASE_URL` / `R2_COVERS_PUBLIC_BASE_URL` / `R2_PUBLIC_BASE_URL` — sem abrir wildcard inseguro para `*.r2.dev`.
-  - [next.config.ts](../next.config.ts) libera `*.madebyai.work` e a origin pública R2 configurada em `images.remotePatterns` e na diretiva `img-src` da CSP.
+  - `ALLOWED_IMAGE_HOST_PATTERNS` ([lib/utils.ts](../lib/utils.ts)) inclui estaticamente `"*.madebyaigames.work"` (mantendo `"*.madebyai.work"` transitoriamente durante a migração, funcionando em Client Components como `NewsCard` e `ArticleCoverImage`, onde env vars privadas não existem) e valida o hostname exato configurado em `NEXT_PUBLIC_R2_COVERS_BASE_URL` / `R2_COVERS_PUBLIC_BASE_URL` / `R2_PUBLIC_BASE_URL` — sem abrir wildcard inseguro para `*.r2.dev`.
+  - [next.config.ts](../next.config.ts) libera `*.madebyaigames.work` (com compatibilidade transitória para `*.madebyai.work`) e a origin pública R2 configurada em `images.remotePatterns` e na diretiva `img-src` da CSP.
 
 ---
 

@@ -28,8 +28,33 @@ export function deriveSubscriberStatus(
   return row.unsubscribed_at ? "unsubscribed" : "pending";
 }
 
+export const DEFAULT_SITE_DOMAIN = "madebyaigames.work";
+export const DEFAULT_SITE_URL = `https://${DEFAULT_SITE_DOMAIN}`;
+
 export function getSiteUrl(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL || "https://madebyai.work").replace(/\/+$/, "");
+  return (process.env.NEXT_PUBLIC_SITE_URL || DEFAULT_SITE_URL).replace(/\/+$/, "");
+}
+
+export function getSiteDomain(urlOverride?: string): string {
+  const raw = (urlOverride || getSiteUrl()).trim();
+  try {
+    const parsed = new URL(raw);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    if (
+      !host ||
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "0.0.0.0" ||
+      host === "[::1]" ||
+      host.endsWith(".localhost") ||
+      host.endsWith(".local")
+    ) {
+      return DEFAULT_SITE_DOMAIN;
+    }
+    return host;
+  } catch {
+    return DEFAULT_SITE_DOMAIN;
+  }
 }
 
 export function formatIsoWithTimezoneOffset(
@@ -205,7 +230,9 @@ export function getMetacriticColor(score: number | null | undefined): {
  * e ingestão de feeds RSS de notícias e produtos de lojas parceiras.
  */
 export const ALLOWED_IMAGE_HOST_PATTERNS: readonly string[] = [
-  // Domínio próprio (Cloudflare R2 custom domains: podcast.madebyai.work, media.madebyai.work, etc.)
+  // Domínio próprio (Cloudflare R2 custom domains: podcast.madebyaigames.work, media.madebyaigames.work, etc.)
+  "*.madebyaigames.work",
+  // Compatibilidade transitória para mídia/capas legadas no R2 durante a migração de domínio
   "*.madebyai.work",
 
   // Feeds Oficiais de Notícias e Comunicação de Games

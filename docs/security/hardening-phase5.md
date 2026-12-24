@@ -163,13 +163,13 @@ A validação utiliza a função utilitária `safeConstantTimeCompare(secret, ex
 
 #### Exemplo com `x-revalidate-secret` (Recomendado):
 ```bash
-curl -X POST "https://madebyai.games/api/revalidate?slug=materia-gamer" \
+curl -X POST "https://madebyaigames.work/api/revalidate?slug=materia-gamer" \
   -H "x-revalidate-secret: SEU_REVALIDATION_SECRET"
 ```
 
 #### Exemplo com `Authorization: Bearer`:
 ```bash
-curl -X POST "https://madebyai.games/api/revalidate?path=/" \
+curl -X POST "https://madebyaigames.work/api/revalidate?path=/" \
   -H "Authorization: Bearer SEU_REVALIDATION_SECRET"
 ```
 

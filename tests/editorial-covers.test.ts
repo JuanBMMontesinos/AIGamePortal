@@ -130,15 +130,22 @@ describe("Editorial Covers — Official Artwork Matcher, Curated Fallbacks, R2 &
   });
 
   it("recognizes first-party R2 covers as safe/official and detects AI covers vs Unsplash fallbacks", () => {
-    const aiUrl = "https://podcast.madebyai.work/covers/2026/12/kotor-2-remake-a1b2c3.jpg";
-    const mediaUrl = "https://media.madebyai.work/covers/2026/12/assinaturas-games-f0e1d2.jpg";
+    const aiUrl = "https://podcast.madebyaigames.work/covers/2026/12/kotor-2-remake-a1b2c3.jpg";
+    const mediaUrl = "https://media.madebyaigames.work/covers/2026/12/assinaturas-games-f0e1d2.jpg";
+    const legacyAiUrl = "https://podcast.madebyai.work/covers/2026/12/kotor-2-remake-a1b2c3.jpg";
+    const legacyMediaUrl = "https://media.madebyai.work/covers/2026/12/assinaturas-games-f0e1d2.jpg";
 
     expect(isValidImageUrl(aiUrl)).toBe(true);
     expect(isValidImageUrl(mediaUrl)).toBe(true);
+    expect(isValidImageUrl(legacyAiUrl)).toBe(true);
+    expect(isValidImageUrl(legacyMediaUrl)).toBe(true);
     expect(isOfficialOrSafeCoverHost(aiUrl)).toBe(true);
+    expect(isOfficialOrSafeCoverHost(legacyAiUrl)).toBe(true);
     expect(isAiGeneratedCoverUrl(aiUrl)).toBe(true);
     expect(isAiGeneratedCoverUrl(mediaUrl)).toBe(true);
-    expect(isAiGeneratedCoverUrl("https://podcast.madebyai.work/episodes/2026/12/ep.mp3")).toBe(
+    expect(isAiGeneratedCoverUrl(legacyAiUrl)).toBe(true);
+    expect(isAiGeneratedCoverUrl(legacyMediaUrl)).toBe(true);
+    expect(isAiGeneratedCoverUrl("https://podcast.madebyaigames.work/episodes/2026/12/ep.mp3")).toBe(
       false
     );
     expect(isUnsplashFallbackUrl(aiUrl)).toBe(false);
@@ -155,24 +162,24 @@ describe("Editorial Covers — Official Artwork Matcher, Curated Fallbacks, R2 &
       R2_ACCESS_KEY_ID: "key123",
       R2_SECRET_ACCESS_KEY: "sec123",
       R2_BUCKET_NAME: "madebyaigames-podcast",
-      R2_PUBLIC_BASE_URL: "https://podcast.madebyai.work",
+      R2_PUBLIC_BASE_URL: "https://podcast.madebyaigames.work",
     } as unknown as NodeJS.ProcessEnv);
     expect(fallbackCfg.isConfigured).toBe(true);
     expect(fallbackCfg.bucketName).toBe("madebyaigames-podcast");
-    expect(fallbackCfg.publicBaseUrl).toBe("https://podcast.madebyai.work");
+    expect(fallbackCfg.publicBaseUrl).toBe("https://podcast.madebyaigames.work");
 
     const dedicatedCfg = resolveR2CoversConfig({
       R2_ACCOUNT_ID: "acc123",
       R2_ACCESS_KEY_ID: "key123",
       R2_SECRET_ACCESS_KEY: "sec123",
       R2_BUCKET_NAME: "madebyaigames-podcast",
-      R2_PUBLIC_BASE_URL: "https://podcast.madebyai.work",
+      R2_PUBLIC_BASE_URL: "https://podcast.madebyaigames.work",
       R2_COVERS_BUCKET_NAME: "madebyaigames-media",
-      R2_COVERS_PUBLIC_BASE_URL: "https://media.madebyai.work",
+      R2_COVERS_PUBLIC_BASE_URL: "https://media.madebyaigames.work",
     } as unknown as NodeJS.ProcessEnv);
     expect(dedicatedCfg.isConfigured).toBe(true);
     expect(dedicatedCfg.bucketName).toBe("madebyaigames-media");
-    expect(dedicatedCfg.publicBaseUrl).toBe("https://media.madebyai.work");
+    expect(dedicatedCfg.publicBaseUrl).toBe("https://media.madebyaigames.work");
 
     const objKey = buildCoverObjectKey(
       "Remake de Star Wars KOTOR 2!",
@@ -183,10 +190,10 @@ describe("Editorial Covers — Official Artwork Matcher, Curated Fallbacks, R2 &
     expect(objKey).toBe("covers/2026/12/remake-de-star-wars-kotor-2-ab12cd.jpg");
 
     const origins = resolveConfiguredR2CoverOrigins({
-      R2_COVERS_PUBLIC_BASE_URL: "https://media.madebyai.work/path",
-      R2_PUBLIC_BASE_URL: "https://podcast.madebyai.work",
+      R2_COVERS_PUBLIC_BASE_URL: "https://media.madebyaigames.work/path",
+      R2_PUBLIC_BASE_URL: "https://podcast.madebyaigames.work",
     } as unknown as NodeJS.ProcessEnv);
-    expect(origins).toEqual(["https://media.madebyai.work", "https://podcast.madebyai.work"]);
+    expect(origins).toEqual(["https://media.madebyaigames.work", "https://podcast.madebyaigames.work"]);
   });
 
   it("strictly isolates Paid Tier image keys from Free Tier text keys in GeminiPool.fromImageKeysOrEnv", async () => {
@@ -323,7 +330,7 @@ describe("Editorial Covers — Official Artwork Matcher, Curated Fallbacks, R2 &
       artworkFetcher: async () => null,
       aiGenerator: async () => ({
         ok: true,
-        url: "https://podcast.madebyai.work/covers/2026/12/futuro-assinaturas-abc123.jpg",
+        url: "https://podcast.madebyaigames.work/covers/2026/12/futuro-assinaturas-abc123.jpg",
         modelUsed: "gemini-nano-banana-2.1",
       }),
       allowAi: true,

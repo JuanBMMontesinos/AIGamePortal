@@ -53,7 +53,7 @@ Preencha com suas credenciais do Supabase (opcional para testes locais — a apl
 NEXT_PUBLIC_SUPABASE_URL=https://seu-projeto.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=sua-chave-anon-publica
 REVALIDATION_SECRET=aigameportal_super_secret_token_2026
-NEXT_PUBLIC_SITE_URL=https://madebyai.work
+NEXT_PUBLIC_SITE_URL=https://madebyaigames.work
 ```
 
 ### 3. Executando o Servidor de Desenvolvimento
@@ -152,7 +152,7 @@ npm run backfill:covers -- --skip-ai --limit=200 --include-hubs
 Quando uma nova notícia for inserida ou atualizada no Supabase, o pipeline ou um **Supabase Database Webhook** dispara a revalidação imediata:
 
 ```http
-POST https://madebyai.work/api/revalidate
+POST https://madebyaigames.work/api/revalidate
 x-revalidate-secret: SEU_SEGREDO
 Content-Type: application/json
 
@@ -243,6 +243,7 @@ Consulte a pasta [supabase/](file:///d:/IAProjects/AIGamePortal/supabase):
 - [20261215000002_twitter_controls_and_autopause.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20261215000002_twitter_controls_and_autopause.sql): Controles avançados do X em `social_settings` (`twitter_priority_mode`, `twitter_min_reliability`, `twitter_allow_rumors`, `twitter_allowed_categories`, `twitter_daily_limit`, `twitter_daily_count`, `twitter_daily_count_date`, `twitter_auto_pause_enabled`, `twitter_include_url`).
 - [20261219000001_podcast_system.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20261219000001_podcast_system.sql): Tabelas `podcast_settings` e `podcast_episodes` com RLS estrito para o Boletim Diário em Podcast (Spotify RSS + Cloudflare R2).
 - [20261223000001_editorial_covers_and_image_keys.sql](file:///h:/IAProjects/AIGamePortal/supabase/migrations/20261223000001_editorial_covers_and_image_keys.sql): Isolamento de chaves Paid Tier (`gemini_api_keys.supports_image_generation`) e rastreamento de origem da capa (`posts.cover_source`) para governança de cota diária do Nano Banana e transparência editorial.
+- [20261223000002_migrate_domain_to_madebyaigames_work.sql](supabase/migrations/20261223000002_migrate_domain_to_madebyaigames_work.sql): Migração idempotente do domínio canônico `madebyai.work` → `madebyaigames.work` (atualiza `DEFAULT` e remetente em `newsletter_settings`, além de URLs de mídia/podcast/links internos em `posts`, `podcast_episodes`, `podcast_settings` e `game_hubs`).
 - [seed.sql](file:///h:/IAProjects/AIGamePortal/supabase/seed.sql): Categorias e feeds RSS iniciais.
 
 ## 📊 Métricas B2B, Edge Caching & MediaTech (Fase 4)

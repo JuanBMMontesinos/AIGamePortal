@@ -131,7 +131,7 @@ import { NewsletterBox } from "@/components/NewsletterBox";
 ### Descadastro Seguro: `GET` & `POST /api/newsletter/unsubscribe`
 - Conforme as leis de proteção de dados (LGPD, CAN-SPAM e RFC 8058):
   - **`GET /api/newsletter/unsubscribe?email=...&token=...`**: Idempotente (sem mutação no banco). Redireciona o usuário para `getSiteUrl()` (`/newsletter/unsubscribe`) com a interface de confirmação. Scanners automáticos de antivírus não desativam mais o usuário indevidamente.
-  - **`POST /api/newsletter/unsubscribe`**: Endpoint com mutação segura via `createAdminClient()` (`service_role`), protegido por **Rate Limiting** (5 req/min) e **CSRF Same-Site** (`madebyai.work` e `www.madebyai.work`). Exige o token criptográfico `HMAC-SHA256(email, SECRET)`. Atualiza `is_active = false` e `unsubscribed_at = now()`, registrando telemetria em `ai_system_logs`.
+  - **`POST /api/newsletter/unsubscribe`**: Endpoint com mutação segura via `createAdminClient()` (`service_role`), protegido por **Rate Limiting** (5 req/min) e **CSRF Same-Site** (`madebyaigames.work` e `www.madebyaigames.work`). Exige o token criptográfico `HMAC-SHA256(email, SECRET)`. Atualiza `is_active = false` e `unsubscribed_at = now()`, registrando telemetria em `ai_system_logs`.
   - **Suporte RFC 8058 One-Click**: Clientes de e-mail modernos (Gmail, Yahoo) realizam o cancelamento direto via cabeçalhos `List-Unsubscribe` e `List-Unsubscribe-Post`.
 
 ---
@@ -167,17 +167,17 @@ O workflow [`.github/workflows/cron-weekly-newsletter.yml`](../.github/workflows
 - **Environment**: `environment: Production` (lendo secrets e variables configuradas no Environment `Production` do GitHub).
 - **Disparo Manual**: Ativado via `workflow_dispatch` com opções de marcar `dry_run` (`default: false`) e fornecer `test_email` (ambos mapeados via `env:` sem interpolação em `run:`).
 - **Salvaguardas no Script (`scripts/send-weekly-newsletter.ts` & `lib/services/newsletter-email.ts`)**:
-  - Serviço compartilhado [`lib/services/newsletter-email.ts`](../lib/services/newsletter-email.ts) unificando a busca de conteúdo (`fetchNewsletterEditionContent`), o template semanal (`buildWeeklyNewsletterTemplate`), o e-mail de Double Opt-In (`buildDoubleOptInEmailTemplate`) e a resolução do remetente (`resolveNewsletterFromAddress`), que prioriza `sender_name` e `sender_email` válidos de `newsletter_settings` (ignorando legados `AIGamePortal`/`@aigameportal.com`) com fallback para `RESEND_FROM_EMAIL`.
+  - Serviço compartilhado [`lib/services/newsletter-email.ts`](../lib/services/newsletter-email.ts) unificando a busca de conteúdo (`fetchNewsletterEditionContent`), o template semanal (`buildWeeklyNewsletterTemplate`), o e-mail de Double Opt-In (`buildDoubleOptInEmailTemplate`) e a resolução do remetente (`resolveNewsletterFromAddress`), que prioriza `sender_name` e `sender_email` válidos de `newsletter_settings` (ignorando legados `AIGamePortal`/`@aigameportal.com`/`@madebyai.work`) com fallback para `RESEND_FROM_EMAIL`.
   - Ordenação de artigos por `views_count DESC` com desempate determinístico por `published_at DESC`.
   - Filtro defensivo contra domínios reservados de teste (`isBlockedTestEmail`).
   - Guarda *fail-closed* para o segredo HMAC antes do envio real (`UNSUBSCRIBE_SECRET_MISSING`) e atualização de `newsletter_settings.last_dispatch_status` / `last_dispatch_log` também em erros precoces (`RESEND_KEY_MISSING`, zero artigos, etc.).
 - **Segurança no Acesso ao Banco**: `scripts/send-weekly-newsletter.ts` e `lib/data/newsletter-admin.ts` exigem estritamente `SUPABASE_SERVICE_ROLE_KEY` (`createAdminClient()`), sem fallback silencioso para `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 - **Segredos e Variáveis no GitHub (`Environment: Production` ou `Repository Secrets/Variables`)**:
   - `RESEND_API_KEY` (`secrets`): Chave de API gerada no painel da Resend.
-  - `RESEND_FROM_EMAIL` (`secrets` ou `vars`): E-mail remetente autenticado (ex: `Made By AI Games <newsletter@madebyai.work>`).
+  - `RESEND_FROM_EMAIL` (`secrets` ou `vars`): E-mail remetente autenticado (ex: `Made By AI Games <newsletter@madebyaigames.work>`).
   - `SUPABASE_URL` (`secrets` ou `vars`): URL do projeto Supabase.
   - `SUPABASE_SERVICE_ROLE_KEY` (`secrets`): Chave de serviço para bypass de RLS na leitura de inscritos.
-  - `NEXT_PUBLIC_SITE_URL` (`secrets` ou `vars`): Domínio público do portal (ex: `https://madebyai.work`).
+  - `NEXT_PUBLIC_SITE_URL` (`secrets` ou `vars`): Domínio público do portal (ex: `https://madebyaigames.work`).
   - `NEWSLETTER_UNSUBSCRIBE_SECRET` (`secrets`, **Obrigatório**): Deve ser **idêntico** ao configurado na Vercel para que os tokens gerados pelo cron validem no endpoint `/api/newsletter/unsubscribe`.
 
 ---

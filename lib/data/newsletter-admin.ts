@@ -49,7 +49,7 @@ export const DEFAULT_NEWSLETTER_SETTINGS: NewsletterSettings = {
   is_enabled: false,
   disabled_reason: "Aguardando configuração e homologação do serviço Resend",
   sender_name: "Made By AI Games",
-  sender_email: process.env.RESEND_FROM_EMAIL || "newsletter@madebyai.work",
+  sender_email: process.env.RESEND_FROM_EMAIL || "newsletter@madebyaigames.work",
   test_recipient_email: null,
   last_dispatched_at: null,
   last_dispatch_status: "idle",

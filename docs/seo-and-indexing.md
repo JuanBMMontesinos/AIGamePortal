@@ -1,6 +1,6 @@
 # SEO Técnico, Dados Estruturados, RSS & Sitemaps — Made By AI Games
 
-Este documento detalha a arquitetura técnica de SEO, dados estruturados Schema.org, metatags globais para o **Google Discover**, **Feed RSS 2.0** (`/feed.xml`) e feeds de sitemap para o **Google News** implementados no **Made By AI Games** (`https://madebyai.work`, Next.js 15 App Router).
+Este documento detalha a arquitetura técnica de SEO, dados estruturados Schema.org, metatags globais para o **Google Discover**, **Feed RSS 2.0** (`/feed.xml`) e feeds de sitemap para o **Google News** implementados no **Made By AI Games** (`https://madebyaigames.work`, Next.js 15 App Router).
 
 ---
 
@@ -52,7 +52,7 @@ Atende às exigências de Rich Results do Google para matérias jornalísticas e
 | `articleSection` | `string` | `post.categories?.name \|\| "Geral"` | Editoria/plataforma da notícia. |
 | `isAccessibleForFree` | `boolean` | `true` | Sinaliza conteúdo gratuito sem paywall. |
 | `mainEntityOfPage` | `WebPage` | `{ "@type": "WebPage", "@id": canonicalUrl }` | URL canônica absoluta da página do artigo. |
-| `author` | `Organization` | `Made By AI Games` | Aponta para `https://madebyai.work/transparencia-editorial` atestando autoria institucional auditada. |
+| `author` | `Organization` | `Made By AI Games` | Aponta para `https://madebyaigames.work/transparencia-editorial` atestando autoria institucional auditada. |
 | `publisher` | `Organization` | `Made By AI Games` | Logotipo oficial retangular de alta resolução (`/logo.png`, `600x60px`). |
 
 #### Exemplo de JSON-LD `NewsArticle`:
@@ -62,7 +62,7 @@ Atende às exigências de Rich Results do Google para matérias jornalísticas e
   "headline": "Ghost of Yōtei: Novo gameplay revela sistema de combate com duas espadas e mundo aberto no PS5 Pro",
   "description": "Sucker Punch exibe 18 minutos de combate visceral de Ghost of Yōtei no PS5 Pro.",
   "image": [
-    "https://madebyai.work/og-image.png"
+    "https://madebyaigames.work/og-image.png"
   ],
   "datePublished": "2026-12-11T11:30:00-03:00",
   "dateModified": "2026-12-11T11:30:00-03:00",
@@ -71,20 +71,20 @@ Atende às exigências de Rich Results do Google para matérias jornalísticas e
   "isAccessibleForFree": true,
   "mainEntityOfPage": {
     "@type": "WebPage",
-    "@id": "https://madebyai.work/noticias/ghost-of-yotei-gameplay-ps5-pro-combate"
+    "@id": "https://madebyaigames.work/noticias/ghost-of-yotei-gameplay-ps5-pro-combate"
   },
   "author": {
     "@type": "Organization",
     "name": "Made By AI Games",
-    "url": "https://madebyai.work/transparencia-editorial"
+    "url": "https://madebyaigames.work/transparencia-editorial"
   },
   "publisher": {
     "@type": "Organization",
     "name": "Made By AI Games",
-    "url": "https://madebyai.work",
+    "url": "https://madebyaigames.work",
     "logo": {
       "@type": "ImageObject",
-      "url": "https://madebyai.work/logo.png",
+      "url": "https://madebyaigames.work/logo.png",
       "width": 600,
       "height": 60
     }
@@ -106,19 +106,19 @@ Gera a trilha de navegação estruturada reconhecida pela SERP do Google:
       "@type": "ListItem",
       "position": 1,
       "name": "Início",
-      "item": "https://madebyai.work"
+      "item": "https://madebyaigames.work"
     },
     {
       "@type": "ListItem",
       "position": 2,
       "name": "PlayStation",
-      "item": "https://madebyai.work/categoria/playstation"
+      "item": "https://madebyaigames.work/categoria/playstation"
     },
     {
       "@type": "ListItem",
       "position": 3,
       "name": "Ghost of Yōtei: Novo gameplay revela...",
-      "item": "https://madebyai.work/noticias/ghost-of-yotei-gameplay-ps5-pro-combate"
+      "item": "https://madebyaigames.work/noticias/ghost-of-yotei-gameplay-ps5-pro-combate"
     }
   ]
 }
@@ -164,20 +164,20 @@ Sem esta instrução no cabeçalho `<meta name="robots">`, o Google Discover ren
 O portal expõe dois sitemaps complementares configurados no [app/robots.ts](file:///h:/IAProjects/AIGamePortal/app/robots.ts) e um Feed RSS 2.0 dedicado para agregadores e Google Publisher Center:
 
 ### 4.1 Sitemap Padrão ([app/sitemap.ts](file:///h:/IAProjects/AIGamePortal/app/sitemap.ts))
-- **URL pública**: `https://madebyai.work/sitemap.xml`
+- **URL pública**: `https://madebyaigames.work/sitemap.xml`
 - **Revalidação**: Cache a cada 1 hora (`revalidate = 3600`) ou sob demanda via `/api/revalidate`.
 - **Conteúdo indexado**:
-  - `https://madebyai.work` (`priority: 1.0`, `changeFrequency: 'always'`)
-  - `https://madebyai.work/jogos` (`priority: 0.9`, `changeFrequency: 'daily'`) e `/jogos/{slug}` (`priority: 0.85`, `changeFrequency: 'daily'`)
-  - `https://madebyai.work/podcast` (`priority: 0.85`, `changeFrequency: 'daily'`) e `/podcast/{slug}` (`priority: 0.8`, `changeFrequency: 'weekly'`)
-  - `https://madebyai.work/categoria/{slug}` (`priority: 0.8`, `changeFrequency: 'hourly'`)
-  - `https://madebyai.work/transparencia-editorial` (`priority: 0.5`, `changeFrequency: 'monthly'`)
+  - `https://madebyaigames.work` (`priority: 1.0`, `changeFrequency: 'always'`)
+  - `https://madebyaigames.work/jogos` (`priority: 0.9`, `changeFrequency: 'daily'`) e `/jogos/{slug}` (`priority: 0.85`, `changeFrequency: 'daily'`)
+  - `https://madebyaigames.work/podcast` (`priority: 0.85`, `changeFrequency: 'daily'`) e `/podcast/{slug}` (`priority: 0.8`, `changeFrequency: 'weekly'`)
+  - `https://madebyaigames.work/categoria/{slug}` (`priority: 0.8`, `changeFrequency: 'hourly'`)
+  - `https://madebyaigames.work/transparencia-editorial` (`priority: 0.5`, `changeFrequency: 'monthly'`)
   - Até 5.000 matérias publicadas no Supabase com `lastModified` atualizado (`priority: 0.9`, `changeFrequency: 'daily'`).
 
 ---
 
 ### 4.2 Google News Sitemap Exclusivo ([app/news-sitemap.xml/route.ts](file:///h:/IAProjects/AIGamePortal/app/news-sitemap.xml/route.ts))
-- **URL pública**: `https://madebyai.work/news-sitemap.xml`
+- **URL pública**: `https://madebyaigames.work/news-sitemap.xml`
 - **Tipo de Resposta**: `application/xml; charset=utf-8` com `dynamic = "force-dynamic"` e `Cache-Control: public, s-maxage=300, stale-while-revalidate=600`.
 - **Janela Temporal**: Apenas matérias com `published_at >= now - 48 horas` (artigos com mais de 2 dias são automaticamente omitidos, em conformidade com as regras estritas do Google Notícias).
 - **Namespaces XML**:
@@ -195,7 +195,7 @@ O portal expõe dois sitemaps complementares configurados no [app/robots.ts](fil
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
   <url>
-    <loc>https://madebyai.work/noticias/ghost-of-yotei-gameplay-ps5-pro-combate</loc>
+    <loc>https://madebyaigames.work/noticias/ghost-of-yotei-gameplay-ps5-pro-combate</loc>
     <news:news>
       <news:publication>
         <news:name>Made By AI Games</news:name>
@@ -211,7 +211,7 @@ O portal expõe dois sitemaps complementares configurados no [app/robots.ts](fil
 ---
 
 ### 4.3 Feed RSS 2.0 Oficial ([app/feed.xml/route.ts](file:///h:/IAProjects/AIGamePortal/app/feed.xml/route.ts))
-- **URL pública**: `https://madebyai.work/feed.xml`
+- **URL pública**: `https://madebyaigames.work/feed.xml`
 - **Tipo de Resposta**: `application/rss+xml; charset=utf-8` com `dynamic = "force-dynamic"` e `Cache-Control: public, s-maxage=300, stale-while-revalidate=600`.
 - **Descoberta Automática**: Declarada em `app/layout.tsx` (`alternates.types['application/rss+xml']`) e vinculada no rodapé em [components/footer.tsx](file:///h:/IAProjects/AIGamePortal/components/footer.tsx).
 - **Estrutura & Namespaces**:
@@ -221,7 +221,7 @@ O portal expõe dois sitemaps complementares configurados no [app/robots.ts](fil
 ---
 
 ### 4.4 Feed RSS 2.0 de Podcast & Schema.org ([app/podcast.xml/route.ts](file:///h:/IAProjects/AIGamePortal/app/podcast.xml/route.ts))
-- **URL pública**: `https://madebyai.work/podcast.xml` (`application/rss+xml; charset=utf-8`, `dynamic = "force-dynamic"`, `s-maxage=300`).
+- **URL pública**: `https://madebyaigames.work/podcast.xml` (`application/rss+xml; charset=utf-8`, `dynamic = "force-dynamic"`, `s-maxage=300`).
 - **Compatibilidade Spotify / Apple Podcasts**: Implementado via [lib/services/podcast-rss.ts](file:///h:/IAProjects/AIGamePortal/lib/services/podcast-rss.ts) com namespaces `itunes`, `atom`, `content` e `podcast`, emitindo apenas episódios `status = 'published'`, `<enclosure url="..." length="..." type="audio/mpeg" />`, `<guid isPermaLink="false">`, `<itunes:duration>` (`HH:MM:SS`), `<itunes:explicit>false</itunes:explicit>`, `<itunes:owner>` e `<itunes:image>` (`3000×3000` opaca).
 - **Dados Estruturados (JSON-LD)**: [lib/seo/structured-data.ts](file:///h:/IAProjects/AIGamePortal/lib/seo/structured-data.ts) exporta `buildPodcastSeriesGraph` (em `/podcast`) e `buildPodcastEpisodeGraph` (em `/podcast/[slug]`, com `AudioObject` e `BreadcrumbList`).
 
@@ -229,7 +229,7 @@ O portal expõe dois sitemaps complementares configurados no [app/robots.ts](fil
 
 ## 5. Rastreamento e Robots.txt ([app/robots.ts](file:///h:/IAProjects/AIGamePortal/app/robots.ts))
 
-O arquivo `robots.ts` organiza os agentes de rastreamento utilizando `getSiteUrl()` (fallback `https://madebyai.work`):
+O arquivo `robots.ts` organiza os agentes de rastreamento utilizando `getSiteUrl()` (fallback `https://madebyaigames.work`):
 
 ```typescript
 import type { MetadataRoute } from "next";
@@ -279,4 +279,4 @@ Antes de publicar ou alterar a rotina de notícias, valide os seguintes pontos (
 2. **Headline e Título Discover**: O título da matéria possui entre 55 e 70 caracteres sem prefixos como `RUMOR:` (`sanitizeDiscoverTitle`), e não ultrapassa 110 caracteres no Schema.org?
 3. **Data e Fuso Horário**: Os campos `datePublished`, `dateModified`, `og:article:published_time` e `<news:publication_date>` estão em ISO 8601 com fuso `-03:00`?
 4. **Sitemaps & RSS**: `/sitemap.xml`, `/news-sitemap.xml` (`<news:language>pt</news:language>`) e `/feed.xml` respondem sem erros?
-5. **Google Rich Results Test & Search Console**: Validar a URL do artigo no [Teste de Resultados Prontos do Google](https://search.google.com/test/rich-results) e verificar a propriedade `madebyai.work` via DNS no Google Search Console.
+5. **Google Rich Results Test & Search Console**: Validar a URL do artigo no [Teste de Resultados Prontos do Google](https://search.google.com/test/rich-results) e verificar a propriedade `madebyaigames.work` via DNS no Google Search Console.

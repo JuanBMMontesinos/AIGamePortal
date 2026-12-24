@@ -71,7 +71,7 @@ async function checkTelegramUpdates() {
 const mockPayload: SocialArticlePayload = {
   title: "PlayStation anuncia novo State of Play com grandes novidades para 2026",
   slug: "playstation-anuncia-novo-state-of-play-2026",
-  url: "https://aigameportal.com/noticias/playstation-anuncia-novo-state-of-play-2026",
+  url: "https://madebyaigames.work/noticias/playstation-anuncia-novo-state-of-play-2026",
   tldr: [
     "Sony confirma transmissão especial focada nos próximos lançamentos de PS5.",
     "Expectativa de novidades sobre jogos exclusivos e atualizações de estúdios parceiros.",
@@ -87,7 +87,7 @@ const mockPayload: SocialArticlePayload = {
 async function getArticlePayload(): Promise<SocialArticlePayload> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aigameportal.com").replace(/\/+$/, "");
+  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://madebyaigames.work").replace(/\/+$/, "");
 
   if (supabaseUrl && supabaseKey) {
     try {

@@ -100,7 +100,7 @@ O endpoint aceita parâmetros via query string, corpo JSON direto (`{ slug, cate
 
 #### Exemplo A: Revalidação JSON via Cabeçalho `x-revalidate-secret` (Padrão do `sync-news.ts`)
 ```bash
-curl -X POST "https://madebyai.work/api/revalidate" \
+curl -X POST "https://madebyaigames.work/api/revalidate" \
   -H "x-revalidate-secret: SEU_SEGREDO" \
   -H "Content-Type: application/json" \
   -d '{"slug":"ghost-of-yotei-gameplay-ps5-pro-combate","categorySlug":"playstation","hubSlug":"ghost-of-yotei"}'
@@ -108,7 +108,7 @@ curl -X POST "https://madebyai.work/api/revalidate" \
 
 #### Exemplo B: Revalidação via Cabeçalho `Authorization: Bearer`
 ```bash
-curl -X POST "https://madebyai.work/api/revalidate?path=/" \
+curl -X POST "https://madebyaigames.work/api/revalidate?path=/" \
   -H "Authorization: Bearer SEU_SEGREDO"
 ```
 
@@ -174,7 +174,7 @@ curl -X POST "https://madebyai.work/api/revalidate?path=/" \
 1. **Via Pipeline (`scripts/sync-news.ts`)**: Logo após o `INSERT` na tabela `public.posts`, `triggerISRRevalidation()` envia uma chamada `POST` para `/api/revalidate` com o header `x-revalidate-secret` e corpo JSON `{ slug, categorySlug, hubSlug }`, invalidando em uma única requisição a matéria, a homepage, os sitemaps, o feed RSS, a categoria e o hub do jogo.
 2. **Via Supabase Database Webhook (Dashboard do Supabase)**:
    - **Tabela**: `public.posts` (eventos `INSERT`, `UPDATE`, `DELETE`) — opcionalmente também `public.game_hubs`.
-   - **URL**: `https://madebyai.work/api/revalidate` (método `POST`).
+   - **URL**: `https://madebyaigames.work/api/revalidate` (método `POST`).
    - **HTTP Headers**: `Content-Type: application/json` e `x-revalidate-secret: <REVALIDATION_SECRET>`.
 
 Isso garante que, no mesmo segundo em que uma matéria é criada ou editada no PostgreSQL, as páginas públicas e os feeds de indexação são regenerados automaticamente.

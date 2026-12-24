@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { B2BMetricsSummary } from "@/lib/data/metrics-summary";
+import { getSiteUrl } from "@/lib/utils";
 
 export interface AdminMetricsViewProps {
   initialSummary: B2BMetricsSummary;
@@ -70,9 +71,7 @@ export function AdminMetricsView({ initialSummary }: AdminMetricsViewProps) {
     }
   };
 
-  const publicSiteUrl = (
-    process.env.NEXT_PUBLIC_SITE_URL || "https://madebyai.work"
-  ).replace(/\/+$/, "");
+  const publicSiteUrl = getSiteUrl();
   const handleCopyPitch = () => {
     const optionalTimeStr =
       summary.audience.avgTimeOnPageSeconds !== null
@@ -147,7 +146,7 @@ C) SERVIDORES DE JOGOS & HOSPEDAGEM
    - Entrega Estimada: 40.000 a 70.000 visualizações de jogadores de PC
    - Valor Sugerido: R$ 2.200 / mês
 
-Contato Comercial: comercial@madebyai.work
+Contato Comercial: comercial@madebyaigames.work
 Painel de Telemetria: ${publicSiteUrl}/admin/metricas
 ================================================================`;
 

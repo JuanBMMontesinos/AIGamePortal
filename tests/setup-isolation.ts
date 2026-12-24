@@ -38,5 +38,5 @@ for (const key of SENSITIVE_OR_LIVE_ENV_KEYS) {
   delete process.env[key];
 }
 
-process.env.NEXT_PUBLIC_SITE_URL = "https://madebyai.work";
+process.env.NEXT_PUBLIC_SITE_URL = "https://madebyaigames.work";
 process.env.TEST_ISOLATED = "true";

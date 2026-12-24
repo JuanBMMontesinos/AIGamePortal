@@ -78,7 +78,7 @@ async function fetchActiveSubscribers(): Promise<string[]> {
 
   if (!supabase) {
     console.log("⚠️ Supabase não configurado. Modo de demonstração com e-mail simulado.");
-    return ["demo-gamer@madebyai.com"];
+    return ["demo-gamer@madebyaigames.work"];
   }
 
   const { data, error } = await supabase
@@ -93,7 +93,7 @@ async function fetchActiveSubscribers(): Promise<string[]> {
     );
     if (isDryRun) {
       console.log("ℹ️ Utilizando assinante de teste simulado para compilar a prévia no modo Dry-Run.");
-      return ["preview-subscriber@madebyai.com"];
+      return ["preview-subscriber@madebyaigames.work"];
     }
     return [];
   }
@@ -262,7 +262,7 @@ async function runWeeklyNewsletter() {
     // 2. Modo Dry-Run: salva prévia do HTML em arquivo e sai sem gastar quotas
     if (isDryRun) {
       console.log("\n🧪 [DRY-RUN] Gerando arquivo de prévia HTML para inspeção...");
-      const previewEmail = subscribers[0] || "preview@madebyai.com";
+      const previewEmail = subscribers[0] || "preview@madebyaigames.work";
       const previewToken = generateUnsubscribeToken(previewEmail);
       if (!previewToken) {
         console.warn(

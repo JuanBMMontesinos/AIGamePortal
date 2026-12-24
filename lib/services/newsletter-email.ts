@@ -13,7 +13,7 @@ import { deriveSubscriberStatus } from "@/lib/utils";
 
 export { deriveSubscriberStatus };
 
-const DEFAULT_FALLBACK_FROM = "Made By AI Games <newsletter@madebyai.work>";
+const DEFAULT_FALLBACK_FROM = "Made By AI Games <newsletter@madebyaigames.work>";
 
 /**
  * Escapa caracteres HTML especiais para prevenir injeção de markup/atributos em templates de e-mail.
@@ -46,7 +46,7 @@ export function isMissingColumnError(error: any): boolean {
 
 /**
  * Resolve o remetente (From) da newsletter unificando configurações do banco (`newsletter_settings`)
- * e variáveis de ambiente (`RESEND_FROM_EMAIL`), ignorando valores legados (`AIGamePortal` / `aigameportal.com`).
+ * e variáveis de ambiente (`RESEND_FROM_EMAIL`), ignorando valores legados (`AIGamePortal` / `aigameportal.com` / `madebyai.work`).
  */
 export function resolveNewsletterFromAddress(
   settings?: Pick<NewsletterSettings, "sender_name" | "sender_email"> | null
@@ -55,8 +55,12 @@ export function resolveNewsletterFromAddress(
   const dbName = (settings?.sender_name || "").trim();
   const envFrom = (process.env.RESEND_FROM_EMAIL || "").trim();
 
+  const lowerDbEmail = dbEmail.toLowerCase();
   const isDbEmailValid = Boolean(
-    dbEmail && dbEmail.includes("@") && !dbEmail.toLowerCase().includes("@aigameportal.com")
+    dbEmail &&
+      dbEmail.includes("@") &&
+      !lowerDbEmail.includes("@aigameportal.com") &&
+      !lowerDbEmail.includes("@madebyai.work")
   );
   const isDbNameCustomAndValid = Boolean(dbName && dbName !== "AIGamePortal");
 

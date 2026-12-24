@@ -78,7 +78,7 @@ describe("Telegram Access & Single Source of Truth", () => {
       const invalidUrls = [
         "javascript:alert(1)",
         "https://evil.com/MadeByAiGamesBot",
-        "https://t.me/share/url?url=https://madebyai.work",
+        "https://t.me/share/url?url=https://madebyaigames.work",
         "https://t.me/",
         "https://t.me/MadeByAiGamesBot/extra",
         "ftp://t.me/MadeByAiGamesBot",

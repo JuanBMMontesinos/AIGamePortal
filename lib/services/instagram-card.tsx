@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { ImageResponse } from "next/og";
-import { getSiteUrl, isValidImageUrl } from "../utils";
+import { getSiteDomain, getSiteUrl, isValidImageUrl } from "../utils";
 import { safeFetchExternal } from "../utils/url-safety";
 
 export const INSTAGRAM_CARD_WIDTH = 1080;
@@ -138,7 +138,7 @@ async function fetchCoverImageBuffer(coverImageUrl?: string | null): Promise<Buf
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
         Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-        Referer: "https://madebyai.work/",
+        Referer: `https://${getSiteDomain()}/`,
       },
       signal: AbortSignal.timeout(8000),
     });
@@ -410,7 +410,7 @@ export async function renderInstagramEditorialCardJpeg(
                 fontWeight: 700,
               }}
             >
-              madebyai.work • @madebyaigames
+              {getSiteDomain()} • @madebyaigames
             </div>
           </div>
         </div>

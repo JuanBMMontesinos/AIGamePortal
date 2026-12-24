@@ -17,7 +17,7 @@ Para garantir que o portal opere com 100% de confiabilidade e sem desperdício d
 ## 2. Acesso e Autenticação
 
 - **URL Local**: `http://localhost:3000/admin/redes`
-- **URL Produção**: `https://madebyai.work/admin/redes`
+- **URL Produção**: `https://madebyaigames.work/admin/redes`
 - **Mecanismo de Segurança**: Protegido por sessão autenticada (`admin_session`) validada pela chave mestra `ADMIN_SECRET_KEY` configurada no `.env.local` e nos secrets da Vercel/GitHub Actions.
 
 ---

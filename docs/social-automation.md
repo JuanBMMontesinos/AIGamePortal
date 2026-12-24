@@ -67,7 +67,7 @@ A função `generateSocialCopy(payload)` transforma os metadados brutos do artig
 - Utiliza marcadores padronizados `▪️`.
 
 ### 2.3 Link Canônico
-- Aponta diretamente para o artigo completo no portal (`https://aigameportal.com.br/noticias/[slug]`).
+- Aponta diretamente para o artigo completo no portal (`https://madebyaigames.work/noticias/[slug]`).
 
 ### 2.4 Hashtags Estratégicas Contextuais
 - Mapeadas automaticamente pela categoria principal e metadados de plataformas:
@@ -95,7 +95,7 @@ A função `generateSocialCopy(payload)` transforma os metadados brutos do artig
       [
         {
           "text": "Ler Matéria Completa 🎮",
-          "url": "https://aigameportal.com.br/noticias/[slug]"
+          "url": "https://madebyaigames.work/noticias/[slug]"
         }
       ]
     ]
@@ -108,7 +108,7 @@ A função `generateSocialCopy(payload)` transforma os metadados brutos do artig
   ▪️ Transmissão ao vivo acontecerá na próxima quinta-feira às 18h com foco em títulos first-party.
   ▪️ Mais de 15 jogos para PlayStation 5 e PS VR2 receberão datas de lançamento e trailers.
 
-  🔗 aigameportal.com.br/noticias/playstation-anuncia-novo-state-of-play
+  🔗 madebyaigames.work/noticias/playstation-anuncia-novo-state-of-play
 
   #PlayStation #PS5 #Games #Gaming
   [ Botão: Ler Matéria Completa 🎮 ]
@@ -141,9 +141,9 @@ A função `generateSocialCopy(payload)` transforma os metadados brutos do artig
 
 - **Geração de Mídia (`lib/services/instagram-card.tsx` + `/api/social/instagram-card/[slug]`)**:
   - A Meta rejeita imagens WebP/PNG e banners ultrawide fora do intervalo `4:5` a `1.91:1`.
-  - O endpoint `/api/social/instagram-card/[slug]` baixa a capa com proteção anti-SSRF (`safeFetchExternal`), aplica corte inteligente via `sharp`, compõe o overlay editorial (`next/og` + `@fontsource/inter`) com selo de categoria/rumor, manchete, resumo TL;DR e assinatura `MADE BY AI GAMES`, retornando um arquivo **JPEG sRGB `1080x1350` (`4:5`)**.
+  - O endpoint `/api/social/instagram-card/[slug]` baixa a capa com proteção anti-SSRF (`safeFetchExternal`), aplica corte inteligente via `sharp`, compõe o overlay editorial (`next/og` + `@fontsource/inter`) com selo de categoria/rumor, manchete, resumo TL;DR, assinatura `MADE BY AI GAMES` e rodapé dinâmico derivado de `getSiteDomain()` (`madebyaigames.work • @madebyaigames`), retornando um arquivo **JPEG sRGB `1080x1350` (`4:5`)**.
   - Pode ser desativado com `INSTAGRAM_USE_EDITORIAL_CARD=false` para enviar a capa original diretamente.
-- **Legenda (`buildInstagramCopy`)**: Respeita o limite de 2.200 caracteres e substitui links crus não-clicáveis por CTA orientado à bio (`madebyai.work`).
+- **Legenda (`buildInstagramCopy`)**: Respeita o limite de 2.200 caracteres e substitui links crus não-clicáveis por CTA orientado à bio derivado dinamicamente via `getSiteDomain()` (`lib/utils.ts`, com fallback seguro `madebyaigames.work` contra `localhost`).
 - **Fluxo de publicação**: `POST /{ig-user-id}/media` → polling `waitForInstagramContainerReady()` até `FINISHED` → `POST /{ig-user-id}/media_publish`.
 
 ---
@@ -173,7 +173,7 @@ A função `generateSocialCopy(payload)` transforma os metadados brutos do artig
 3. Na seção **User Authentication Settings**, clique em **Set up** (ou **Edit**):
    - **App permissions**: Selecione obrigatoriamente **Read and Write** (o padrão inicial do X é "Read-only").
    - **Type of App**: **Web App, Automated App or Bot**.
-   - **App info**: Preencha Callback URI / Redirect URL (ex: `https://aigameportal.vercel.app`) e Website URL (`https://aigameportal.vercel.app`).
+   - **App info**: Preencha Callback URI / Redirect URL (ex: `https://madebyaigames.work`) e Website URL (`https://madebyaigames.work`).
    - Clique em **Save**.
 4. ⚠️ **PASSO CRÍTICO — REGENERAÇÃO DE TOKENS**:
    - Alterar a permissão para "Read and Write" **NÃO atualiza tokens já gerados**.
@@ -201,7 +201,7 @@ A função `generateSocialCopy(payload)` transforma os metadados brutos do artig
    - **Páginas**: adicione/reivindique a Página `https://www.facebook.com/madebyaigames/`.
    - **Contas do Instagram**: adicione `@madebyaigames` (garantindo que esteja como conta **Profissional/Business** e vinculada à Página do Facebook).
 3. Acesse [developers.facebook.com](https://developers.facebook.com/), crie um App do tipo **Business** e associe-o ao seu Portfólio Empresarial.
-4. No painel do App, adicione a URL de Política de Privacidade (`https://madebyai.work/privacidade`) em **Configurações básicas** e alterne o App de **Development** para **Live Mode** (obrigatório para que os posts do Facebook fiquem visíveis ao público).
+4. No painel do App, adicione a URL de Política de Privacidade (`https://madebyaigames.work/privacidade`) em **Configurações básicas** e alterne o App de **Development** para **Live Mode** (obrigatório para que os posts do Facebook fiquem visíveis ao público).
 5. Volte a **Configurações do negócio > Usuários > Usuários do sistema**:
    - Crie um usuário do sistema (ex.: `madebyai-publisher-bot`, função Administrador ou Funcionário).
    - Clique em **Atribuir ativos** e dê acesso com controle total / criação de conteúdo à **Página do Facebook**, à **Conta do Instagram** e ao **App**.

@@ -57,6 +57,8 @@ images: {
   minimumCacheTTL: 86400, // 24h de cache para assets estáticos
   remotePatterns: [
     // Domínio próprio e Cloudflare R2 (capas editoriais & mídia própria)
+    { protocol: "https", hostname: "*.madebyaigames.work" },
+    // Compatibilidade transitória para mídia/capas legadas no R2 durante a migração de domínio
     { protocol: "https", hostname: "*.madebyai.work" },
     // + hostname exato configurado em R2_COVERS_PUBLIC_BASE_URL / R2_PUBLIC_BASE_URL (sem wildcard *.r2.dev)
 
@@ -80,11 +82,7 @@ images: {
     { protocol: "https", hostname: "*.gamesindustry.biz" },
 
     // CDNs de Jogos e Plataformas
-    { protocol: "https", hostname: "shared.fastly.steamstatic.com" },
-    { protocol: "https", hostname: "cdn.cloudflare.steamstatic.com" },
-    { protocol: "https", hostname: "cdn.akamai.steamstatic.com" },
-    { protocol: "https", hostname: "store.fastly.steamstatic.com" },
-    { protocol: "https", hostname: "*.steamstatic.com" },
+    { protocol: "https", hostname: "**.steamstatic.com" },
     { protocol: "https", hostname: "*.steampowered.com" },
     { protocol: "https", hostname: "*.epicgames.com" },
     { protocol: "https", hostname: "media.rawg.io" },
@@ -125,7 +123,7 @@ images: {
 
 Além da barreira do Next.js, implementamos validação ativa de segurança em código TypeScript em [`lib/utils.ts`](../../lib/utils.ts):
 
-No [`lib/utils.ts`](../../lib/utils.ts), `ALLOWED_IMAGE_HOST_PATTERNS` inclui explicitamente `"*.madebyai.work"` (domínio first-party do Cloudflare R2, permitindo validação idêntica em Client Components como `NewsCard` e `ArticleCoverImage`), `gamerpower.com` e `*.gamerpower.com` (em paridade com `next.config.ts`). Além disso, `isAllowedImageHost()` aceita apenas o hostname exato configurado em `NEXT_PUBLIC_R2_COVERS_BASE_URL` / `R2_COVERS_PUBLIC_BASE_URL` / `R2_PUBLIC_BASE_URL`, **sem** abrir wildcard permissivo para `*.r2.dev` (evitando SSRF contra buckets de terceiros).
+No [`lib/utils.ts`](../../lib/utils.ts), `ALLOWED_IMAGE_HOST_PATTERNS` inclui explicitamente `"*.madebyaigames.work"` (domínio first-party do Cloudflare R2, com `"*.madebyai.work"` mantido transitoriamente durante a migração, permitindo validação idêntica em Client Components como `NewsCard` e `ArticleCoverImage`), `gamerpower.com` e `*.gamerpower.com` (em paridade com `next.config.ts`). Além disso, `isAllowedImageHost()` aceita apenas o hostname exato configurado em `NEXT_PUBLIC_R2_COVERS_BASE_URL` / `R2_COVERS_PUBLIC_BASE_URL` / `R2_PUBLIC_BASE_URL`, **sem** abrir wildcard permissivo para `*.r2.dev` (evitando SSRF contra buckets de terceiros).
 
 1. **`isAllowedImageHost(urlOrHost: string): boolean`**:
    - Bloqueia explicitamente:

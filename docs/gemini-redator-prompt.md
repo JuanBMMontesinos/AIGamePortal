@@ -1,6 +1,6 @@
 # Especificação do Agente Redator & Otimizador SEO (Google Gemini) — Made By AI Games
 
-Este documento contém a especificação definitiva, arquitetura de prompt, diretrizes editoriais, esquemas formais e exemplos Few-Shot do **Agente Redator & Otimizador SEO** do **Made By AI Games** (`madebyai.work`).
+Este documento contém a especificação definitiva, arquitetura de prompt, diretrizes editoriais, esquemas formais e exemplos Few-Shot do **Agente Redator & Otimizador SEO** do **Made By AI Games** (`madebyaigames.work`).
 
 O agente foi desenhado para operar em [scripts/sync-news.ts](file:///h:/IAProjects/AIGamePortal/scripts/sync-news.ts) utilizando o pool de modelos **Google Gemini Flash** (`gemini-3.8-flash`, `gemini-2.0-flash`, `gemini-3.6-flash`, `gemini-flash-latest`, `gemini-1.5-flash`).
 

@@ -15,6 +15,8 @@ function resolveExtraR2ImageHosts(): string[] {
         parsed.hostname &&
         parsed.hostname !== "localhost" &&
         parsed.hostname !== "127.0.0.1" &&
+        parsed.hostname !== "madebyaigames.work" &&
+        !parsed.hostname.endsWith(".madebyaigames.work") &&
         parsed.hostname !== "madebyai.work" &&
         !parsed.hostname.endsWith(".madebyai.work")
       ) {
@@ -46,6 +48,8 @@ const nextConfig: NextConfig = {
     minimumCacheTTL: 86400, // 24 horas de cache para imagens otimizadas
     remotePatterns: [
       // Domínio próprio e Cloudflare R2 (capas editoriais & mídia própria)
+      { protocol: "https", hostname: "*.madebyaigames.work" },
+      // Compatibilidade transitória para mídia/capas legadas no R2 durante a migração de domínio
       { protocol: "https", hostname: "*.madebyai.work" },
       ...extraR2ImageHosts.map((hostname) => ({
         protocol: "https" as const,
@@ -72,11 +76,7 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "*.gamesindustry.biz" },
 
       // CDNs de Jogos e Plataformas
-      { protocol: "https", hostname: "shared.fastly.steamstatic.com" },
-      { protocol: "https", hostname: "cdn.cloudflare.steamstatic.com" },
-      { protocol: "https", hostname: "cdn.akamai.steamstatic.com" },
-      { protocol: "https", hostname: "store.fastly.steamstatic.com" },
-      { protocol: "https", hostname: "*.steamstatic.com" },
+      { protocol: "https", hostname: "**.steamstatic.com" },
       { protocol: "https", hostname: "*.steampowered.com" },
       { protocol: "https", hostname: "*.epicgames.com" },
       { protocol: "https", hostname: "media.rawg.io" },
@@ -111,7 +111,12 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     // Resolve origin pública configurada para o bucket Cloudflare R2 (evita wildcard global https:)
-    const podcastMediaOrigins = new Set<string>(["'self'", "https://podcast.madebyai.work"]);
+    const podcastMediaOrigins = new Set<string>([
+      "'self'",
+      "https://podcast.madebyaigames.work",
+      // Compatibilidade transitória para episódios legados no R2 durante a migração
+      "https://podcast.madebyai.work",
+    ]);
     const rawR2Base = process.env.R2_PUBLIC_BASE_URL?.trim();
     if (rawR2Base) {
       try {
@@ -127,7 +132,7 @@ const nextConfig: NextConfig = {
 
     const extraImgOrigins = extraR2ImageHosts.map((host) => `https://${host}`);
     const imgSrcDirective = [
-      "img-src 'self' data: blob: https://*.madebyai.work",
+      "img-src 'self' data: blob: https://*.madebyaigames.work https://*.madebyai.work",
       ...extraImgOrigins,
       "https://images.unsplash.com https://*.steamstatic.com https://*.steampowered.com https://*.playstation.com https://*.xbox.com https://*.s-microsoft.com https://*.thesourcemediaassets.com https://*.nintendo.com https://*.nintendolife.com https://nintendoeverything.com https://*.nintendoeverything.com https://m.media-amazon.com https://images-na.ssl-images-amazon.com https://*.media-amazon.com https://*.kabum.com.br https://*.nuuvem.com https://*.epicgames.com https://media.rawg.io https://images.igdb.com https://pcgamer.com https://*.pcgamer.com https://*.futurecdn.net https://*.eurogamer.net https://*.gamesindustry.biz https://*.reedpopservices.com https://*.gnwcdn.com https://*.ign.com https://*.ignimgs.com https://*.gamespot.com https://*.polygon.com https://videogameschronicle.com https://*.videogameschronicle.com https://gematsu.com https://*.gematsu.com https://rockpapershotgun.com https://*.rockpapershotgun.com https://destructoid.com https://*.destructoid.com https://preview.redd.it https://i.redd.it https://external-preview.redd.it https://*.redd.it https://gamespress.com https://*.gamespress.com https://gamerpower.com https://*.gamerpower.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com",
     ].join(" ");

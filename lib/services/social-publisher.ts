@@ -1,5 +1,5 @@
 import { TwitterApi } from "twitter-api-v2";
-import { isValidImageUrl } from "../utils";
+import { getSiteDomain, isValidImageUrl } from "../utils";
 import {
   autoPauseTwitterChannel,
   getSocialSettingsAdmin,
@@ -378,7 +378,7 @@ export function buildInstagramCopy(input: {
 }): string {
   const { hook, bullets, hashtagsLine } = input;
   const MAX_INSTAGRAM_CAPTION = 2200;
-  const ctaLine = "🔗 Leia a matéria completa pelo link na bio (madebyai.work)";
+  const ctaLine = `🔗 Leia a matéria completa pelo link na bio (${getSiteDomain()})`;
   const bulletsText = bullets.map((b) => `▪️ ${b}`).join("\n");
 
   const fullCaption = [hook, bulletsText, ctaLine, hashtagsLine].filter(Boolean).join("\n\n");

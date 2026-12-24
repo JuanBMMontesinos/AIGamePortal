@@ -30,7 +30,7 @@ delete process.env.UPSTASH_REDIS_REST_KV_REST_API_URL;
 delete process.env.UPSTASH_REDIS_REST_KV_REST_API_TOKEN;
 delete process.env.KV_REST_API_URL;
 delete process.env.KV_REST_API_TOKEN;
-process.env.NEXT_PUBLIC_SITE_URL = "https://madebyai.work";
+process.env.NEXT_PUBLIC_SITE_URL = "https://madebyaigames.work";
 process.env.NEWSLETTER_UNSUBSCRIBE_SECRET = "audit_test_secret_key_for_newsletter_2026_1234";
 
 async function runTests() {
@@ -54,15 +54,15 @@ async function runTests() {
   // 1. Proteção CSRF Same-Site (isAllowedSameSiteOrigin)
   // ---------------------------------------------------------------------------
   console.log("[TESTE 1] Validação CSRF Same-Site (isAllowedSameSiteOrigin):");
-  const siteUrl = "https://madebyai.work";
+  const siteUrl = "https://madebyaigames.work";
 
   assert(
-    isAllowedSameSiteOrigin("https://madebyai.work", null, siteUrl) === true,
-    "1.1: Aceita domínio apex (https://madebyai.work)"
+    isAllowedSameSiteOrigin("https://madebyaigames.work", null, siteUrl) === true,
+    "1.1: Aceita domínio apex (https://madebyaigames.work)"
   );
   assert(
-    isAllowedSameSiteOrigin("https://www.madebyai.work", null, siteUrl) === true,
-    "1.2: Aceita subdomínio www (https://www.madebyai.work)"
+    isAllowedSameSiteOrigin("https://www.madebyaigames.work", null, siteUrl) === true,
+    "1.2: Aceita subdomínio www (https://www.madebyaigames.work)"
   );
   assert(
     isAllowedSameSiteOrigin(null, null, siteUrl) === true,
@@ -81,7 +81,7 @@ async function runTests() {
     "1.6: Bloqueia spoof de substring evil-localhost.com"
   );
   assert(
-    isAllowedSameSiteOrigin("https://evil.com", "https://madebyai.work/newsletter/unsubscribe", siteUrl) === false,
+    isAllowedSameSiteOrigin("https://evil.com", "https://madebyaigames.work/newsletter/unsubscribe", siteUrl) === false,
     "1.7: Rejeita Origin inválido mesmo quando Referer aponta para o portal"
   );
 
@@ -105,11 +105,11 @@ async function runTests() {
   const { POST: subscribeHandler } = await import("@/app/api/newsletter/subscribe/route");
 
   const blockedRes = await subscribeHandler(
-    new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
+    new NextRequest("https://madebyaigames.work/api/newsletter/subscribe", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        origin: "https://madebyai.work",
+        origin: "https://madebyaigames.work",
         "cf-connecting-ip": "198.51.100.1",
       },
       body: JSON.stringify({ email: "teste@example.com", website_url_hp: "" }),
@@ -118,11 +118,11 @@ async function runTests() {
   assert(blockedRes.status === 400, "3.1: Rejeita e-mail de domínio de teste (@example.com) com HTTP 400");
 
   const hpRes = await subscribeHandler(
-    new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
+    new NextRequest("https://madebyaigames.work/api/newsletter/subscribe", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        origin: "https://madebyai.work",
+        origin: "https://madebyaigames.work",
         "cf-connecting-ip": "198.51.100.2",
       },
       body: JSON.stringify({ email: "bot@gmail.com", website_url_hp: "http://spam.site" }),
@@ -137,11 +137,11 @@ async function runTests() {
   delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   const noServiceRoleSubRes = await subscribeHandler(
-    new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
+    new NextRequest("https://madebyaigames.work/api/newsletter/subscribe", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        origin: "https://madebyai.work",
+        origin: "https://madebyaigames.work",
         "cf-connecting-ip": "198.51.100.3",
       },
       body: JSON.stringify({ email: "gamer@gmail.com", website_url_hp: "" }),
@@ -170,34 +170,34 @@ async function runTests() {
 
   const getRes = await unsubGetHandler(
     new NextRequest(
-      `https://madebyai.work/api/newsletter/unsubscribe?email=${encodeURIComponent(testEmail)}&token=${validToken}`
+      `https://madebyaigames.work/api/newsletter/unsubscribe?email=${encodeURIComponent(testEmail)}&token=${validToken}`
     )
   );
   const redirectLocation = getRes.headers.get("location") || "";
   assert(
     getRes.status === 307 &&
-      redirectLocation.startsWith("https://madebyai.work/newsletter/unsubscribe") &&
+      redirectLocation.startsWith("https://madebyaigames.work/newsletter/unsubscribe") &&
       !redirectLocation.includes("aigameportal.com"),
-    `4.2: GET redireciona para https://madebyai.work/newsletter/unsubscribe (location=${redirectLocation})`
+    `4.2: GET redireciona para https://madebyaigames.work/newsletter/unsubscribe (location=${redirectLocation})`
   );
 
-  // POST com Origin www.madebyai.work e token válido -> 200 (mock offline)
+  // POST com Origin www.madebyaigames.work e token válido -> 200 (mock offline)
   const wwwRes = await unsubPostHandler(
-    new NextRequest("https://www.madebyai.work/api/newsletter/unsubscribe", {
+    new NextRequest("https://www.madebyaigames.work/api/newsletter/unsubscribe", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        origin: "https://www.madebyai.work",
+        origin: "https://www.madebyaigames.work",
         "cf-connecting-ip": "198.51.100.4",
       },
       body: JSON.stringify({ email: testEmail, token: validToken }),
     })
   );
-  assert(wwwRes.status === 200, `4.3: POST com Origin www.madebyai.work e token válido aceito (status=${wwwRes.status})`);
+  assert(wwwRes.status === 200, `4.3: POST com Origin www.madebyaigames.work e token válido aceito (status=${wwwRes.status})`);
 
   // POST com Origin localhost.evil.com -> 403
   const spoofOriginRes = await unsubPostHandler(
-    new NextRequest("https://madebyai.work/api/newsletter/unsubscribe", {
+    new NextRequest("https://madebyaigames.work/api/newsletter/unsubscribe", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -211,11 +211,11 @@ async function runTests() {
 
   // POST com token inválido -> 403
   const badTokenRes = await unsubPostHandler(
-    new NextRequest("https://madebyai.work/api/newsletter/unsubscribe", {
+    new NextRequest("https://madebyaigames.work/api/newsletter/unsubscribe", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        origin: "https://madebyai.work",
+        origin: "https://madebyaigames.work",
         "cf-connecting-ip": "198.51.100.6",
       },
       body: JSON.stringify({ email: testEmail, token: "token_invalido_forjado" }),
@@ -226,7 +226,7 @@ async function runTests() {
   // POST RFC 8058 One-Click (form-urlencoded + query params, sem Origin/Referer) -> 200
   const rfc8058Res = await unsubPostHandler(
     new NextRequest(
-      `https://madebyai.work/api/newsletter/unsubscribe?email=${encodeURIComponent(testEmail)}&token=${validToken}`,
+      `https://madebyaigames.work/api/newsletter/unsubscribe?email=${encodeURIComponent(testEmail)}&token=${validToken}`,
       {
         method: "POST",
         headers: {
@@ -246,11 +246,11 @@ async function runTests() {
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock-test.supabase.co";
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon_key_for_test_only";
   const noServiceRoleUnsubRes = await unsubPostHandler(
-    new NextRequest("https://madebyai.work/api/newsletter/unsubscribe", {
+    new NextRequest("https://madebyaigames.work/api/newsletter/unsubscribe", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        origin: "https://madebyai.work",
+        origin: "https://madebyaigames.work",
         "cf-connecting-ip": "198.51.100.8",
       },
       body: JSON.stringify({ email: testEmail, token: validToken }),
@@ -317,21 +317,21 @@ async function runTests() {
 
   const confirmGetRes = await confirmGetHandler(
     new NextRequest(
-      `https://madebyai.work/api/newsletter/confirm?email=${encodeURIComponent(testEmail)}&token=${confirmData!.token}&exp=${confirmData!.expiresAt}`
+      `https://madebyaigames.work/api/newsletter/confirm?email=${encodeURIComponent(testEmail)}&token=${confirmData!.token}&exp=${confirmData!.expiresAt}`
     )
   );
   const confirmLoc = confirmGetRes.headers.get("location") || "";
   assert(
-    confirmGetRes.status === 307 && confirmLoc.startsWith("https://madebyai.work/newsletter/confirm"),
+    confirmGetRes.status === 307 && confirmLoc.startsWith("https://madebyaigames.work/newsletter/confirm"),
     `6.1: GET /api/newsletter/confirm redireciona de forma idempotente (location=${confirmLoc})`
   );
 
   const confirmPostOk = await confirmPostHandler(
-    new NextRequest("https://madebyai.work/api/newsletter/confirm", {
+    new NextRequest("https://madebyaigames.work/api/newsletter/confirm", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        origin: "https://www.madebyai.work",
+        origin: "https://www.madebyaigames.work",
         "cf-connecting-ip": "198.51.100.31",
       },
       body: JSON.stringify({
@@ -344,11 +344,11 @@ async function runTests() {
   assert(confirmPostOk.status === 200, `6.2: POST /api/newsletter/confirm válido aceito (status=${confirmPostOk.status})`);
 
   const confirmPostExpired = await confirmPostHandler(
-    new NextRequest("https://madebyai.work/api/newsletter/confirm", {
+    new NextRequest("https://madebyaigames.work/api/newsletter/confirm", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        origin: "https://madebyai.work",
+        origin: "https://madebyaigames.work",
         "cf-connecting-ip": "198.51.100.32",
       },
       body: JSON.stringify({
@@ -361,11 +361,11 @@ async function runTests() {
   assert(confirmPostExpired.status === 410, `6.3: Token expirado retorna HTTP 410 (status=${confirmPostExpired.status})`);
 
   const confirmPostInvalid = await confirmPostHandler(
-    new NextRequest("https://madebyai.work/api/newsletter/confirm", {
+    new NextRequest("https://madebyaigames.work/api/newsletter/confirm", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        origin: "https://madebyai.work",
+        origin: "https://madebyaigames.work",
         "cf-connecting-ip": "198.51.100.33",
       },
       body: JSON.stringify({
@@ -378,7 +378,7 @@ async function runTests() {
   assert(confirmPostInvalid.status === 403, `6.4: Token inválido retorna HTTP 403 (status=${confirmPostInvalid.status})`);
 
   const confirmPostCsrf = await confirmPostHandler(
-    new NextRequest("https://madebyai.work/api/newsletter/confirm", {
+    new NextRequest("https://madebyaigames.work/api/newsletter/confirm", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -397,11 +397,11 @@ async function runTests() {
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock-test.supabase.co";
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon_key_for_test_only";
   const confirmNoServiceRole = await confirmPostHandler(
-    new NextRequest("https://madebyai.work/api/newsletter/confirm", {
+    new NextRequest("https://madebyaigames.work/api/newsletter/confirm", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        origin: "https://madebyai.work",
+        origin: "https://madebyaigames.work",
         "cf-connecting-ip": "198.51.100.35",
       },
       body: JSON.stringify({
@@ -423,11 +423,11 @@ async function runTests() {
   // ---------------------------------------------------------------------------
   console.log("\n[TESTE 7] Subscribe: Reativação autenticada, Double Opt-In e Rate Limit por E-mail:");
   const reactivateRes = await subscribeHandler(
-    new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
+    new NextRequest("https://madebyaigames.work/api/newsletter/subscribe", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        origin: "https://madebyai.work",
+        origin: "https://madebyaigames.work",
         "cf-connecting-ip": "198.51.100.41",
       },
       body: JSON.stringify({ email: testEmail, unsubscribeToken: validToken }),
@@ -442,11 +442,11 @@ async function runTests() {
   );
 
   const badReactivateRes = await subscribeHandler(
-    new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
+    new NextRequest("https://madebyaigames.work/api/newsletter/subscribe", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        origin: "https://madebyai.work",
+        origin: "https://madebyaigames.work",
         "cf-connecting-ip": "198.51.100.42",
       },
       body: JSON.stringify({ email: testEmail, unsubscribeToken: "token_falso" }),
@@ -456,11 +456,11 @@ async function runTests() {
 
   const rlEmail = "ratelimit.check@gmail.com";
   const rl1 = await subscribeHandler(
-    new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
+    new NextRequest("https://madebyaigames.work/api/newsletter/subscribe", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        origin: "https://madebyai.work",
+        origin: "https://madebyaigames.work",
         "cf-connecting-ip": "198.51.100.43",
       },
       body: JSON.stringify({ email: rlEmail }),
@@ -478,24 +478,38 @@ async function runTests() {
   console.log("\n[TESTE 8] Remetente Unificado (resolveNewsletterFromAddress) & Templates:");
   const origEnvFrom = process.env.RESEND_FROM_EMAIL;
   try {
-    process.env.RESEND_FROM_EMAIL = "Env Sender <env@madebyai.work>";
+    process.env.RESEND_FROM_EMAIL = "Env Sender <env@madebyaigames.work>";
     assert(
       resolveNewsletterFromAddress({
         sender_name: "Made By AI Games",
-        sender_email: "newsletter@madebyai.work",
-      }) === "Made By AI Games <newsletter@madebyai.work>",
+        sender_email: "newsletter@madebyaigames.work",
+      }) === "Made By AI Games <newsletter@madebyaigames.work>",
       "8.1: Prioriza sender_name + sender_email válidos do banco sobre ENV"
     );
     assert(
       resolveNewsletterFromAddress({
         sender_name: "AIGamePortal",
         sender_email: "newsletter@aigameportal.com",
-      }) === "Env Sender <env@madebyai.work>",
+      }) === "Env Sender <env@madebyaigames.work>",
       "8.2: Ignora remetente legado AIGamePortal/@aigameportal.com usando RESEND_FROM_EMAIL"
+    );
+    assert(
+      resolveNewsletterFromAddress({
+        sender_name: "Made By AI Games",
+        sender_email: "newsletter@madebyai.work",
+      }) === "Env Sender <env@madebyaigames.work>",
+      "8.2b: Ignora remetente legado @madebyai.work usando RESEND_FROM_EMAIL"
     );
     delete process.env.RESEND_FROM_EMAIL;
     assert(
-      resolveNewsletterFromAddress(null) === "Made By AI Games <newsletter@madebyai.work>",
+      resolveNewsletterFromAddress({
+        sender_name: "Made By AI Games",
+        sender_email: "newsletter@madebyai.work",
+      }) === "Made By AI Games <newsletter@madebyaigames.work>",
+      "8.2c: Remetente legado @madebyai.work sem RESEND_FROM_EMAIL cai no fallback @madebyaigames.work"
+    );
+    assert(
+      resolveNewsletterFromAddress(null) === "Made By AI Games <newsletter@madebyaigames.work>",
       "8.3: Fallback final padronizado para Made By AI Games"
     );
   } finally {
@@ -508,7 +522,7 @@ async function runTests() {
     secondaryPosts: MOCK_POSTS.slice(1, 5),
     deals: MOCK_AFFILIATE_PRODUCTS.slice(0, 2),
     subscriberEmail: testEmail,
-    siteUrl: "https://madebyai.work",
+    siteUrl: "https://madebyaigames.work",
     unsubscribeToken: validToken,
   });
   assert(
@@ -520,8 +534,8 @@ async function runTests() {
 
   const optInTpl = buildDoubleOptInEmailTemplate({
     subscriberEmail: testEmail,
-    confirmUrl: `https://madebyai.work/newsletter/confirm?email=${encodeURIComponent(testEmail)}`,
-    siteUrl: "https://madebyai.work",
+    confirmUrl: `https://madebyaigames.work/newsletter/confirm?email=${encodeURIComponent(testEmail)}`,
+    siteUrl: "https://madebyaigames.work",
   });
   assert(
     optInTpl.html.includes("Confirmar Minha Inscrição") &&
@@ -574,7 +588,7 @@ async function runTests() {
     }) as typeof fetch;
 
     const rlUpstash = await rateLimit(
-      new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
+      new NextRequest("https://madebyaigames.work/api/newsletter/subscribe", {
         headers: { "cf-connecting-ip": "198.51.100.99" },
       }),
       { limit: 3, windowSeconds: 60, prefix: "upstash_zrem_test" }
@@ -599,7 +613,7 @@ async function runTests() {
     process.env.UPSTASH_REDIS_REST_KV_REST_API_TOKEN = "mock_vercel_token";
 
     const rlVercelPrefixed = await rateLimit(
-      new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
+      new NextRequest("https://madebyaigames.work/api/newsletter/subscribe", {
         headers: { "cf-connecting-ip": "198.51.100.100" },
       }),
       { limit: 5, windowSeconds: 60, prefix: "vercel_prefixed_test" }
@@ -619,7 +633,7 @@ async function runTests() {
     process.env.KV_REST_API_TOKEN = "mock_kv_token";
 
     const rlKv = await rateLimit(
-      new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
+      new NextRequest("https://madebyaigames.work/api/newsletter/subscribe", {
         headers: { "cf-connecting-ip": "198.51.100.101" },
       }),
       { limit: 5, windowSeconds: 60, prefix: "kv_default_test" }
@@ -677,33 +691,33 @@ async function runTests() {
     delete envRef.SUPABASE_SECRET_KEY;
 
     const urlOnlySubRes = await subscribeHandler(
-      new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
+      new NextRequest("https://madebyaigames.work/api/newsletter/subscribe", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          origin: "https://madebyai.work",
+          origin: "https://madebyaigames.work",
           "cf-connecting-ip": "198.51.100.151",
         },
         body: JSON.stringify({ email: "urlonly1@gmail.com", website_url_hp: "" }),
       })
     );
     const urlOnlyUnsubRes = await unsubPostHandler(
-      new NextRequest("https://madebyai.work/api/newsletter/unsubscribe", {
+      new NextRequest("https://madebyaigames.work/api/newsletter/unsubscribe", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          origin: "https://madebyai.work",
+          origin: "https://madebyaigames.work",
           "cf-connecting-ip": "198.51.100.152",
         },
         body: JSON.stringify({ email: testEmail, token: validToken }),
       })
     );
     const urlOnlyConfirmRes = await confirmPostHandler(
-      new NextRequest("https://madebyai.work/api/newsletter/confirm", {
+      new NextRequest("https://madebyaigames.work/api/newsletter/confirm", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          origin: "https://madebyai.work",
+          origin: "https://madebyaigames.work",
           "cf-connecting-ip": "198.51.100.153",
         },
         body: JSON.stringify({
@@ -729,11 +743,11 @@ async function runTests() {
     delete envRef.SUPABASE_SECRET_KEY;
 
     const prodNoEnvSubRes = await subscribeHandler(
-      new NextRequest("https://madebyai.work/api/newsletter/subscribe", {
+      new NextRequest("https://madebyaigames.work/api/newsletter/subscribe", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          origin: "https://madebyai.work",
+          origin: "https://madebyaigames.work",
           "cf-connecting-ip": "198.51.100.154",
         },
         body: JSON.stringify({ email: "prodcheck@gmail.com", website_url_hp: "" }),

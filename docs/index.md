@@ -243,7 +243,8 @@ d:/IAProjects/AIGamePortal/
 │   │   ├── 20261211000001_increment_post_views_rpc.sql # RPC atômica increment_post_views
 │   │   ├── 20261215000002_twitter_controls_and_autopause.sql # Política editorial, cota e URL do X
 │   │   ├── 20261219000001_podcast_system.sql      # Tabelas podcast_settings e podcast_episodes com RLS
-│   │   └── 20261223000001_editorial_covers_and_image_keys.sql # supports_image_generation + posts.cover_source
+│   │   ├── 20261223000001_editorial_covers_and_image_keys.sql # supports_image_generation + posts.cover_source
+│   │   └── 20261223000002_migrate_domain_to_madebyaigames_work.sql # Migração idempotente madebyai.work -> madebyaigames.work
 │   └── seed.sql                        # Categorias e fontes iniciais
 
 ├── types/

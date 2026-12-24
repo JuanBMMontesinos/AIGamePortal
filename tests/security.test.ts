@@ -9,7 +9,7 @@ import {
   verifySubscribeConfirmToken,
   verifyUnsubscribeToken,
 } from "@/lib/utils/security";
-import { isValidImageUrl } from "@/lib/utils";
+import { getSiteDomain, isValidImageUrl } from "@/lib/utils";
 import {
   createAdminSessionToken,
   verifyAdminSessionToken,
@@ -76,12 +76,20 @@ describe("Security & Allowlists", () => {
   });
 
   it("enforces same-site CSRF origin rules without substring spoof", () => {
-    const siteUrl = "https://madebyai.work";
-    expect(isAllowedSameSiteOrigin("https://madebyai.work", null, siteUrl)).toBe(true);
-    expect(isAllowedSameSiteOrigin("https://www.madebyai.work", null, siteUrl)).toBe(true);
+    const siteUrl = "https://madebyaigames.work";
+    expect(isAllowedSameSiteOrigin("https://madebyaigames.work", null, siteUrl)).toBe(true);
+    expect(isAllowedSameSiteOrigin("https://www.madebyaigames.work", null, siteUrl)).toBe(true);
     expect(isAllowedSameSiteOrigin(null, null, siteUrl)).toBe(true);
-    expect(isAllowedSameSiteOrigin("https://evil.com", "https://madebyai.work", siteUrl)).toBe(false);
+    expect(isAllowedSameSiteOrigin("https://evil.com", "https://madebyaigames.work", siteUrl)).toBe(false);
     expect(isAllowedSameSiteOrigin("https://localhost.attacker.com", null, siteUrl)).toBe(false);
+  });
+
+  it("derives canonical site domain safely avoiding localhost leakage", () => {
+    expect(getSiteDomain("https://madebyaigames.work")).toBe("madebyaigames.work");
+    expect(getSiteDomain("https://www.madebyaigames.work/noticias/abc")).toBe("madebyaigames.work");
+    expect(getSiteDomain("http://localhost:3000")).toBe("madebyaigames.work");
+    expect(getSiteDomain("http://127.0.0.1:3000")).toBe("madebyaigames.work");
+    expect(getSiteDomain("not-a-valid-url")).toBe("madebyaigames.work");
   });
 
   it("blocks reserved test email domains and masks emails for logs", () => {
@@ -94,6 +102,8 @@ describe("Security & Allowlists", () => {
   it("validates allowed image CDNs including GamerPower and first-party R2 hosts and blocks SSRF/unsafe assets", () => {
     expect(isValidImageUrl("https://www.gamerpower.com/offers/1b/6728c.jpg")).toBe(true);
     expect(isValidImageUrl("https://shared.fastly.steamstatic.com/store_item/header.jpg")).toBe(true);
+    expect(isValidImageUrl("https://podcast.madebyaigames.work/covers/2026/12/test-abc123.jpg")).toBe(true);
+    expect(isValidImageUrl("https://media.madebyaigames.work/covers/2026/12/test-abc123.jpg")).toBe(true);
     expect(isValidImageUrl("https://podcast.madebyai.work/covers/2026/12/test-abc123.jpg")).toBe(true);
     expect(isValidImageUrl("https://media.madebyai.work/covers/2026/12/test-abc123.jpg")).toBe(true);
     expect(isValidImageUrl("https://pub-untrusted.r2.dev/covers/test.jpg")).toBe(false);

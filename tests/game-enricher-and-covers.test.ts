@@ -51,6 +51,7 @@ describe("game-enricher & cover-resolver guards", () => {
     expect(isOfficialOrSafeCoverHost("https://xboxwire.thesourcemediaassets.com/sites/2/hero.jpg")).toBe(true);
     expect(isOfficialOrSafeCoverHost("https://media.rawg.io/media/games/abc.jpg")).toBe(true);
     expect(isOfficialOrSafeCoverHost("https://shared.akamai.steamstatic.com/app/header.jpg")).toBe(true);
+    expect(isOfficialOrSafeCoverHost("https://media.madebyaigames.work/covers/2026/12/test.jpg")).toBe(true);
     expect(isOfficialOrSafeCoverHost("https://media.madebyai.work/covers/2026/12/test.jpg")).toBe(true);
     expect(isOfficialOrSafeCoverHost("https://assets-prd.ignimgs.com/2026/12/test.jpg")).toBe(false);
   });
@@ -65,6 +66,7 @@ describe("game-enricher & cover-resolver guards", () => {
         "STAR WARS™ Knights of the Old Republic™ II - The Sith Lords"
       )
     ).toBe(true);
+    expect(isAiGeneratedCoverUrl("https://podcast.madebyaigames.work/covers/2026/12/x.jpg")).toBe(true);
     expect(isAiGeneratedCoverUrl("https://podcast.madebyai.work/covers/2026/12/x.jpg")).toBe(true);
     expect(FALLBACK_COVERS_BY_CATEGORY.industria.length).toBeGreaterThanOrEqual(6);
     const first = FALLBACK_COVERS_BY_CATEGORY.industria[0];

@@ -16,7 +16,7 @@ A **Central de Logs & Auditoria** unifica a telemetria desses serviços na tabel
 
 ### 1.1 Credenciais e URLs de Acesso
 - **URL Local**: `http://localhost:3000/admin/logs`
-- **URL em Produção**: `https://aigameportal.vercel.app/admin/logs`
+- **URL em Produção**: `https://madebyaigames.work/admin/logs`
 - **Mecanismo de Autenticação**: Protegido por sessão com cookie criptográfico `admin_session` assinado digitalmente com HMAC-SHA256 ou validação da chave mestra `ADMIN_SECRET_KEY` configurada no ambiente.
 - **Proteção contra Indexação**: A rota possui cabeçalhos e metadados estritos `robots: { index: false, follow: false }`, sendo invisível para rastreadores de motores de busca.
 

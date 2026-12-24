@@ -2,6 +2,7 @@ import { SupabaseClient } from "@supabase/supabase-js";
 import type { CoverSource, GameHub, GameMetadata } from "@/types/database";
 import {
   decodeHtmlEntitiesInUrl,
+  getSiteDomain,
   isUnconfirmedPlaceholder,
   isValidImageUrl,
 } from "../utils";
@@ -108,6 +109,8 @@ export const THIRD_PARTY_PRESS_IMAGE_HOSTS: readonly string[] = [
 ] as const;
 
 export const OFFICIAL_PRESS_IMAGE_HOSTS: readonly string[] = [
+  "madebyaigames.work",
+  // Compatibilidade transitória para mídia/capas legadas durante a migração de domínio
   "madebyai.work",
   "blog.playstation.com",
   "playstation.com",
@@ -181,7 +184,12 @@ export function isAiGeneratedCoverUrl(url?: string | null): boolean {
     if (parsed.protocol !== "https:") return false;
     if (!parsed.pathname.includes("/covers/")) return false;
     const host = parsed.hostname.toLowerCase();
-    if (host === "madebyai.work" || host.endsWith(".madebyai.work")) {
+    if (
+      host === "madebyaigames.work" ||
+      host.endsWith(".madebyaigames.work") ||
+      host === "madebyai.work" ||
+      host.endsWith(".madebyai.work")
+    ) {
       return true;
     }
     for (const rawBase of [
@@ -360,7 +368,7 @@ export async function probeRemoteImage(
         Range: "bytes=0-65535",
         "User-Agent": BROWSER_USER_AGENT,
         Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-        Referer: "https://madebyai.work/",
+        Referer: `https://${getSiteDomain()}/`,
       },
       signal: AbortSignal.timeout(options?.timeoutMs ?? 5000),
     });

@@ -27,7 +27,7 @@ graph LR
 ## 2. Configuração Inicial de DNS (Orange Cloud)
 
 No painel da Cloudflare (`Dash -> DNS -> Records`):
-1. Aponte seu domínio principal (`aigameportal.com` ou `cname.vercel-dns.com` se hospedado na Vercel).
+1. Aponte seu domínio principal (`madebyaigames.work` ou `cname.vercel-dns.com` se hospedado na Vercel).
 2. Certifique-se de que o **Proxy Status** está definido como **Proxied (Nuvem Laranja / Orange Cloud)**:
    * Tipo: `CNAME` | Nome: `@` | Destino: `cname.vercel-dns.com` | Proxy: **Proxied**
    * Tipo: `CNAME` | Nome: `www` | Destino: `cname.vercel-dns.com` | Proxy: **Proxied**
@@ -154,7 +154,7 @@ No Cloudflare Dashboard:
 Para proteção absoluta das rotas administrativas contra scanners e ataques de força bruta:
 1. Acesse `Zero Trust -> Access -> Applications`.
 2. Clique em **Add an Application** -> **Self-hosted**.
-3. Defina o domínio: `aigameportal.com` e Path: `/admin*`.
+3. Defina o domínio: `madebyaigames.work` e Path: `/admin*`.
 4. Crie uma política de acesso permitindo apenas o seu endereço de e-mail corporativo (com envio de código OTP de 6 dígitos) ou restrição por IP.
 5. Isso impede que qualquer visitante não autorizado chegue sequer à tela de login do Next.js.
 
@@ -165,7 +165,7 @@ Para proteção absoluta das rotas administrativas contra scanners e ataques de 
 Execute o comando cURL no terminal inspecionando os cabeçalhos de resposta:
 
 ```bash
-curl -I https://aigameportal.com/noticias/ghost-of-yotei-gameplay-ps5-pro-combate
+curl -I https://madebyaigames.work/noticias/ghost-of-yotei-gameplay-ps5-pro-combate
 ```
 
 ### Cabeçalhos de Verificação Cloudflare:

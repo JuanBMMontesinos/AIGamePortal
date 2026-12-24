@@ -29,7 +29,7 @@ function buildSanitizedEnv(): NodeJS.ProcessEnv {
   delete env.ALLOW_LIVE_DB_TESTS;
   env.TEST_ISOLATED = "true";
   env.CI = "true";
-  env.NEXT_PUBLIC_SITE_URL = "https://madebyai.work";
+  env.NEXT_PUBLIC_SITE_URL = "https://madebyaigames.work";
   return env;
 }
 

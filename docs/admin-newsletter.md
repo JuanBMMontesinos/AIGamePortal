@@ -52,7 +52,7 @@ ON CONFLICT (id) DO NOTHING;
 
 ### 2.2 Diagnóstico de Conexão com o Resend
 - Verifica automaticamente se a variável `RESEND_API_KEY` está configurada no ambiente e se possui o formato oficial (`re_...`).
-- Exibe o e-mail de remetente resolvido por `resolveNewsletterFromAddress(settings)`: prioriza `sender_name` e `sender_email` configurados em `newsletter_settings` (quando válidos e não-legados) e aplica fallback para `RESEND_FROM_EMAIL` e `"Made By AI Games <newsletter@madebyai.work>"`.
+- Exibe o e-mail de remetente resolvido por `resolveNewsletterFromAddress(settings)`: prioriza `sender_name` e `sender_email` configurados em `newsletter_settings` (quando válidos e não-legados) e aplica fallback para `RESEND_FROM_EMAIL` e `"Made By AI Games <newsletter@madebyaigames.work>"`.
 
 ### 2.3 Métricas & KPIs em Tempo Real
 - **Assinantes Ativos (Confirmados)**: Quantidade de e-mails confirmados via Double Opt-In que receberão a próxima edição, acompanhada da contagem de **pendentes de Opt-In**.

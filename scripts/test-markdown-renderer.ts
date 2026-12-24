@@ -290,7 +290,7 @@ function runTests() {
       sanitizeHref("//evil.com/phish").isSafe === false &&
       sanitizeHref("https://evil.com/\x00test").isSafe === false &&
       sanitizeHref("/api/out/prod-1").isSafe === true &&
-      sanitizeHref("https://madebyai.work/noticias/abc").isSafe === true,
+      sanitizeHref("https://madebyaigames.work/noticias/abc").isSafe === true,
     "6.1 sanitizeHref bloqueia esquemas maliciosos, protocol-relative e caracteres de controle"
   );
 

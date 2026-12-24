@@ -359,6 +359,7 @@ async function runTests() {
     );
     assert(
       !adminViewSrc.includes("aigameportal.com") &&
+        !adminViewSrc.includes("madebyai.work") &&
         adminViewSrc.includes("Auditado") &&
         adminViewSrc.includes("Estimativa") &&
         adminViewSrc.includes("Não integrado"),

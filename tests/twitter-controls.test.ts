@@ -54,7 +54,7 @@ function restoreTwitterEnv() {
 const samplePayload: SocialArticlePayload = {
   title: "PlayStation anuncia novo console PS6 para 2027 oficialmente",
   slug: "playstation-anuncia-novo-console-ps6-oficialmente",
-  url: "https://madebyai.work/noticias/playstation-anuncia-novo-console-ps6-oficialmente",
+  url: "https://madebyaigames.work/noticias/playstation-anuncia-novo-console-ps6-oficialmente",
   tldr: [
     "Sony confirma lançamento global do novo hardware.",
     "Retrocompatibilidade completa garantida no lançamento.",
@@ -258,6 +258,7 @@ describe("Controles Avançados do X / Twitter (@MadeByAiGames)", () => {
       const copyNoUrl = generateSocialCopy(samplePayload, { twitterIncludeUrl: false });
       expect(copyNoUrl.twitter).not.toContain("http://");
       expect(copyNoUrl.twitter).not.toContain("https://");
+      expect(copyNoUrl.twitter).not.toContain("madebyaigames.work");
       expect(copyNoUrl.twitter).not.toContain("madebyai.work");
       expect(copyNoUrl.twitter).not.toContain("aigameportal.com");
       expect(copyNoUrl.twitter).toContain("link da bio");
@@ -271,6 +272,7 @@ describe("Controles Avançados do X / Twitter (@MadeByAiGames)", () => {
         includeUrl: false,
       });
       expect(longNoUrl).not.toContain("http");
+      expect(longNoUrl).not.toContain("madebyaigames.work");
       expect(longNoUrl).not.toContain("madebyai.work");
       expect(longNoUrl).toContain("link da bio");
       expect(longNoUrl.length).toBeLessThanOrEqual(280);

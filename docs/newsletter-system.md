@@ -8,7 +8,7 @@ Este documento documenta os fluxos, arquitetura de dados e políticas de seguran
 
 - **Método**: `POST`
 - **Rate Limit**: Máximo de 3 inscrições por IP por minuto + **2 envios de confirmação por e-mail a cada 5 minutos** (`Sliding Window`).
-- **Proteção CSRF Same-Site**: Validação estrita de `Origin`/`Referer` para o domínio canônico (`madebyai.work` e `www.madebyai.work`) via `isAllowedSameSiteOrigin`.
+- **Proteção CSRF Same-Site**: Validação estrita de `Origin`/`Referer` para o domínio canônico (`madebyaigames.work` e `www.madebyaigames.work`) via `isAllowedSameSiteOrigin`.
 - **Bloqueio de Domínios de Teste**: E-mails de domínios reservados (`@example.com`, `@example.org`, `@example.net`, `@test.com`, `@madebyai.games`, `.test`, `.invalid`, `.example`, `.localhost`) são rejeitados com **HTTP 400** (`isBlockedTestEmail`), evitando poluição da base e *hard bounces* na Resend.
 - **Double Opt-In Obrigatório**:
   - Novos cadastros são gravados inicialmente como **pendentes** (`is_active: false`, `status: 'pending'`, `unsubscribed_at: null`).
@@ -36,7 +36,7 @@ Para conformidade com as normas internacionais (RFC 8058, CAN-SPAM) e a LGPD, o 
 2. **Camada de Mutação Autenticada (POST)**:
    - Rota: `POST /api/newsletter/unsubscribe`
    - **Autenticação Criptográfica**: Exige um token HMAC-SHA256 gerado exclusivamente pelo servidor a partir do e-mail do assinante (`NEWSLETTER_UNSUBSCRIBE_SECRET` ou fallback configurado).
-   - **Proteção CSRF Same-Site**: Validação estrita em `isAllowedSameSiteOrigin` permitindo o domínio apex (`madebyai.work`) e `www.madebyai.work` (sem bypass por substring `localhost`), além de chamadas RFC 8058 One-Click sem `Origin`/`Referer`.
+   - **Proteção CSRF Same-Site**: Validação estrita em `isAllowedSameSiteOrigin` permitindo o domínio apex (`madebyaigames.work`) e `www.madebyaigames.work` (sem bypass por substring `localhost`), além de chamadas RFC 8058 One-Click sem `Origin`/`Referer`.
    - **Rate Limiting**: Máximo de 5 requisições por minuto por IP.
    - **Efeito no Banco (`service_role` obrigatório)**: Usa exclusivamente `createAdminClient()` (HTTP 503 se indisponível), atualiza `is_active = false` e `unsubscribed_at = now()` com `.select("id")` e registra sucesso/falha/idempotência em `ai_system_logs`.
 

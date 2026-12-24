@@ -62,7 +62,7 @@ export function ensureIsolatedTestEnv(
 
   process.env.TEST_ISOLATED = "true";
   if (!process.env.NEXT_PUBLIC_SITE_URL) {
-    process.env.NEXT_PUBLIC_SITE_URL = "https://madebyai.work";
+    process.env.NEXT_PUBLIC_SITE_URL = "https://madebyaigames.work";
   }
 
   if (options?.requireLiveDb) {

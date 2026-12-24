@@ -23,6 +23,7 @@ import { AdminNav } from "@/components/admin/admin-nav";
 import { SocialSettings, TwitterPriorityMode } from "@/types/database";
 import type { SocialAdminKPIs } from "@/lib/data/social-admin";
 import { TWITTER_CATEGORY_OPTIONS } from "@/lib/utils/news-priority";
+import { getSiteDomain } from "@/lib/utils";
 
 interface AdminSocialViewProps {
   initialSettings: SocialSettings;
@@ -139,11 +140,12 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
   };
 
   // Prévia ilustrativa do formato do tweet (com vs. sem URL)
+  const sampleArticleUrl = `https://${getSiteDomain()}/noticias/state-of-play-2026`;
   const sampleTweetPreview = twitterIncludeUrl
     ? [
         "🎮 PlayStation anuncia novo State of Play com grandes novidades para 2026",
         "▪️ Transmissão focada em jogos exclusivos do PS5.\n▪️ Estreias mundiais confirmadas para quinta-feira às 18h BRT.",
-        "👉 https://madebyai.work/noticias/state-of-play-2026",
+        `👉 ${sampleArticleUrl}`,
         "#PlayStation #PS5 #Games #Gaming",
       ].join("\n\n")
     : [
@@ -155,7 +157,7 @@ export function AdminSocialView({ initialSettings, initialKpis }: AdminSocialVie
 
   const sampleTweetLength = twitterIncludeUrl
     ? sampleTweetPreview.replace(
-        "https://madebyai.work/noticias/state-of-play-2026",
+        sampleArticleUrl,
         "x".repeat(23)
       ).length
     : sampleTweetPreview.length;

@@ -8,6 +8,7 @@ import { generateMetadata } from "../app/noticias/[slug]/page";
 import { buildNewsArticleGraph } from "../lib/seo/structured-data";
 import { MOCK_POSTS } from "../lib/data/mock-news";
 import {
+  getSiteDomain,
   getSiteUrl,
   isUnconfirmedPlaceholder,
   sanitizeMetadataText,
@@ -16,14 +17,18 @@ import {
 import { sanitizeDiscoverTitle } from "./sync-news";
 
 async function verify() {
-  console.log("=== 0. TESTANDO FALLBACK CANÔNICO (madebyai.work) ===");
+  console.log("=== 0. TESTANDO FALLBACK CANÔNICO (madebyaigames.work) ===");
   const prevSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;
   delete process.env.NEXT_PUBLIC_SITE_URL;
   const fallbackUrl = getSiteUrl();
-  if (fallbackUrl !== "https://madebyai.work") {
-    throw new Error(`Fallback de getSiteUrl() deveria ser https://madebyai.work, recebeu: ${fallbackUrl}`);
+  if (fallbackUrl !== "https://madebyaigames.work") {
+    throw new Error(`Fallback de getSiteUrl() deveria ser https://madebyaigames.work, recebeu: ${fallbackUrl}`);
   }
-  console.log(`✓ Fallback getSiteUrl() verificado: ${fallbackUrl}`);
+  const fallbackDomain = getSiteDomain();
+  if (fallbackDomain !== "madebyaigames.work") {
+    throw new Error(`Fallback de getSiteDomain() deveria ser madebyaigames.work, recebeu: ${fallbackDomain}`);
+  }
+  console.log(`✓ Fallback getSiteUrl() / getSiteDomain() verificado: ${fallbackUrl} (${fallbackDomain})`);
   if (prevSiteUrl !== undefined) {
     process.env.NEXT_PUBLIC_SITE_URL = prevSiteUrl;
   }

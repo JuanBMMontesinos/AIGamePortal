@@ -38,6 +38,7 @@ import {
 import { enrichGameMetadata } from "../lib/services/game-enricher";
 import {
   decodeHtmlEntitiesInUrl,
+  getSiteDomain,
   getSiteUrl,
   isValidImageUrl,
   isAllowedImageHost,
@@ -1275,7 +1276,7 @@ export async function runNewsSync() {
   // 4. Inicialização do Parser RSS
   const parser = new Parser({
     headers: {
-      "User-Agent": `MadeByAIGames/1.0 (Gaming News Portal; +https://madebyai.work; ${EDITORIAL_CONTACT_EMAIL})`,
+      "User-Agent": `MadeByAIGames/1.0 (Gaming News Portal; +https://${getSiteDomain()}; ${EDITORIAL_CONTACT_EMAIL})`,
       Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml, */*",
     },
     customFields: {

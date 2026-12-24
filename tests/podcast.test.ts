@@ -62,14 +62,14 @@ function makeEpisode(overrides?: Partial<PodcastEpisode>): PodcastEpisode {
     title: "PlayStation & Xbox: resumo de sábado",
     slug: "edicao-2026-12-19-playstation-xbox",
     summary: "Destaques de PS5, Game Pass & lançamentos <2026>.",
-    show_notes_markdown: "## Destaques\n- [Matéria](https://madebyai.work/noticias/teste) — resumo",
+    show_notes_markdown: "## Destaques\n- [Matéria](https://madebyaigames.work/noticias/teste) — resumo",
     script_json: [],
     source_post_ids: ["p1"],
-    audio_url: "https://podcast.madebyai.work/episodes/2026/12/ep-1.mp3",
+    audio_url: "https://podcast.madebyaigames.work/episodes/2026/12/ep-1.mp3",
     audio_object_key: "episodes/2026/12/ep-1.mp3",
     audio_size_bytes: 5_242_880,
     duration_seconds: 425,
-    cover_image_url: "https://madebyai.work/podcast-cover.jpg",
+    cover_image_url: "https://madebyaigames.work/podcast-cover.jpg",
     spotify_episode_url: "https://open.spotify.com/episode/abc123XYZ",
     status: "published",
     published_at: "2026-12-19T22:00:00Z",
@@ -90,7 +90,7 @@ describe("Cloudflare R2 storage helpers", () => {
       R2_ACCESS_KEY_ID: "valid-key",
       R2_SECRET_ACCESS_KEY: "valid-secret",
       R2_BUCKET_NAME: "madebyaigames-podcast",
-      R2_PUBLIC_BASE_URL: "http://podcast.madebyai.work",
+      R2_PUBLIC_BASE_URL: "http://podcast.madebyaigames.work",
     });
 
     expect(config.isConfigured).toBe(false);
@@ -106,17 +106,17 @@ describe("Cloudflare R2 storage helpers", () => {
       R2_ACCESS_KEY_ID: "ak123456",
       R2_SECRET_ACCESS_KEY: "sk123456",
       R2_BUCKET_NAME: "madebyaigames-podcast",
-      R2_PUBLIC_BASE_URL: "https://podcast.madebyai.work/",
+      R2_PUBLIC_BASE_URL: "https://podcast.madebyaigames.work/",
     });
 
     expect(config.isConfigured).toBe(true);
-    expect(config.publicBaseUrl).toBe("https://podcast.madebyai.work");
+    expect(config.publicBaseUrl).toBe("https://podcast.madebyaigames.work");
     expect(
       resolveConfiguredR2MediaOrigin({
         NODE_ENV: "test",
-        R2_PUBLIC_BASE_URL: "https://podcast.madebyai.work/prefix",
+        R2_PUBLIC_BASE_URL: "https://podcast.madebyaigames.work/prefix",
       })
-    ).toBe("https://podcast.madebyai.work");
+    ).toBe("https://podcast.madebyaigames.work");
   });
 
   it("gera chaves imutáveis únicas para evitar cache travado no Spotify", () => {
@@ -209,7 +209,7 @@ describe("Seleção de notícias e validação de roteiro", () => {
           reliabilityScore: 2,
           viewsCount: 10,
           publishedAt: "2026-12-19T12:00:00Z",
-          url: "https://madebyai.work/noticias/rumor-console",
+          url: "https://madebyaigames.work/noticias/rumor-console",
           sourceName: "Fórum",
         },
       ],
@@ -217,7 +217,7 @@ describe("Seleção de notícias e validação de roteiro", () => {
       "Made By AI Games Diário"
     );
     expect(notes).toContain("**[Rumor]**");
-    expect(notes).toContain("https://madebyai.work/noticias/rumor-console");
+    expect(notes).toContain("https://madebyaigames.work/noticias/rumor-console");
     expect(notes).toContain("inteligência artificial");
   });
 });
@@ -260,7 +260,7 @@ describe("Copy cross-post e guarda de segurança admin", () => {
         episodeNumber: 42,
         title: "Um título bem longo sobre PlayStation 5 Pro, Xbox Game Pass, Nintendo Switch 2 e novos jogos AAA no Brasil em 2026",
         slug: "ep-42",
-        url: "https://madebyai.work/podcast/ep-42",
+        url: "https://madebyaigames.work/podcast/ep-42",
         summary: "Resumo completo.",
         highlights: ["Destaque 1 bem detalhado para o ouvinte acompanhar", "Destaque 2 relevante"],
         durationFormatted: "7:05",
@@ -273,7 +273,7 @@ describe("Copy cross-post e guarda de segurança admin", () => {
         episodeNumber: 42,
         title: "Resumo gamer do dia",
         slug: "ep-42",
-        url: "https://madebyai.work/podcast/ep-42",
+        url: "https://madebyaigames.work/podcast/ep-42",
         summary: "Resumo completo.",
         highlights: ["Destaque 1"],
         durationFormatted: "7:05",
@@ -283,7 +283,7 @@ describe("Copy cross-post e guarda de segurança admin", () => {
     );
 
     const normalizedLen = withUrl.twitter.replace(
-      "https://madebyai.work/podcast/ep-42",
+      "https://madebyaigames.work/podcast/ep-42",
       "x".repeat(23)
     ).length;
     expect(normalizedLen).toBeLessThanOrEqual(280);

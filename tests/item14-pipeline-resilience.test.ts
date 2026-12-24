@@ -12,6 +12,7 @@ import {
   mergeHybridFeedSources,
 } from "@/lib/services/news-dedup";
 import {
+  buildInstagramCopy,
   classifyMetaApiError,
   getMetaGraphApiVersion,
   sendToFacebook,
@@ -218,7 +219,7 @@ describe("Item 14 - Resiliência do Pipeline, SSRF, DLQ, Instagram e Escaping", 
         {
           title: "Teste Instagram",
           slug: "teste-instagram",
-          url: "https://madebyai.work/noticias/teste-instagram",
+          url: "https://madebyaigames.work/noticias/teste-instagram",
           tldr: ["Ponto 1"],
           category: "geral",
           coverImageUrl: "https://images.unsplash.com/photo-1542751371-adc38448a05e",
@@ -251,6 +252,27 @@ describe("Item 14 - Resiliência do Pipeline, SSRF, DLQ, Instagram e Escaping", 
       expect(metadata.space).toBe("srgb");
     });
 
+    it("gera legenda do Instagram com domínio canônico madebyaigames.work inclusive em fallback de localhost", () => {
+      prevEnv.NEXT_PUBLIC_SITE_URL = process.env.NEXT_PUBLIC_SITE_URL;
+      process.env.NEXT_PUBLIC_SITE_URL = "https://madebyaigames.work";
+      const prodCaption = buildInstagramCopy({
+        hook: "🎮 Novo trailer revelado",
+        bullets: ["Resumo 1"],
+        hashtagsLine: "#Games #PS5",
+      });
+      expect(prodCaption).toContain("(madebyaigames.work)");
+      expect(prodCaption).not.toContain("(madebyai.work)");
+
+      process.env.NEXT_PUBLIC_SITE_URL = "http://localhost:3000";
+      const localCaption = buildInstagramCopy({
+        hook: "🎮 Novo trailer revelado",
+        bullets: ["Resumo 1"],
+        hashtagsLine: "#Games #PS5",
+      });
+      expect(localCaption).toContain("(madebyaigames.work)");
+      expect(localCaption).not.toContain("localhost");
+    });
+
     it("resolve URL do Card Editorial no Instagram, usa Graph API v25.0 (sem v19.0) e classifica erro 190 como não-retryable", async () => {
       prevEnv.INSTAGRAM_ACCESS_TOKEN = process.env.INSTAGRAM_ACCESS_TOKEN;
       prevEnv.INSTAGRAM_BUSINESS_ACCOUNT_ID = process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID;
@@ -263,10 +285,10 @@ describe("Item 14 - Resiliência do Pipeline, SSRF, DLQ, Instagram e Escaping", 
       expect(
         resolveInstagramEditorialCardUrl({
           slug: "gta-vi-trailer",
-          url: "https://madebyai.work/noticias/gta-vi-trailer",
+          url: "https://madebyaigames.work/noticias/gta-vi-trailer",
           coverImageUrl: "https://images.unsplash.com/photo-1542751371-adc38448a05e",
         })
-      ).toBe("https://madebyai.work/api/social/instagram-card/gta-vi-trailer");
+      ).toBe("https://madebyaigames.work/api/social/instagram-card/gta-vi-trailer");
 
       expect(
         classifyMetaApiError("instagram", 190, undefined, "Session has expired")
@@ -311,7 +333,7 @@ describe("Item 14 - Resiliência do Pipeline, SSRF, DLQ, Instagram e Escaping", 
           {
             title: "Notícia Teste IG",
             slug: "noticia-teste-ig",
-            url: "https://madebyai.work/noticias/noticia-teste-ig",
+            url: "https://madebyaigames.work/noticias/noticia-teste-ig",
             tldr: ["Resumo 1"],
             category: "geral",
             coverImageUrl: "https://images.unsplash.com/photo-1542751371-adc38448a05e",
@@ -325,7 +347,7 @@ describe("Item 14 - Resiliência do Pipeline, SSRF, DLQ, Instagram e Escaping", 
         expect(calls[0].url).toContain("https://graph.facebook.com/v25.0/17841400000001/media");
         expect(calls[0].url).not.toContain("v19.0");
         expect(calls[0].body.image_url).toBe(
-          "https://madebyai.work/api/social/instagram-card/noticia-teste-ig"
+          "https://madebyaigames.work/api/social/instagram-card/noticia-teste-ig"
         );
       } finally {
         globalThis.fetch = originalFetch;
@@ -344,7 +366,7 @@ describe("Item 14 - Resiliência do Pipeline, SSRF, DLQ, Instagram e Escaping", 
         {
           title: "Notícia FB",
           slug: "noticia-fb",
-          url: "https://madebyai.work/noticias/noticia-fb",
+          url: "https://madebyaigames.work/noticias/noticia-fb",
           tldr: ["Ponto 1"],
           category: "xbox",
         },
@@ -367,7 +389,7 @@ describe("Item 14 - Resiliência do Pipeline, SSRF, DLQ, Instagram e Escaping", 
           {
             title: "Notícia FB",
             slug: "noticia-fb",
-            url: "https://madebyai.work/noticias/noticia-fb",
+            url: "https://madebyaigames.work/noticias/noticia-fb",
             tldr: ["Ponto 1"],
             category: "xbox",
           },
@@ -377,7 +399,7 @@ describe("Item 14 - Resiliência do Pipeline, SSRF, DLQ, Instagram e Escaping", 
         expect(okRes.success).toBe(true);
         expect(okRes.postId).toBe("123456789012345_998877");
         expect(capturedUrl).toBe("https://graph.facebook.com/v25.0/123456789012345/feed");
-        expect(capturedBody.link).toBe("https://madebyai.work/noticias/noticia-fb");
+        expect(capturedBody.link).toBe("https://madebyaigames.work/noticias/noticia-fb");
         expect(capturedBody.message).toBe("Texto FB");
       } finally {
         globalThis.fetch = originalFetch;
@@ -474,7 +496,7 @@ describe("Item 14 - Resiliência do Pipeline, SSRF, DLQ, Instagram e Escaping", 
         secondaryPosts: [xssPost],
         deals: [deal],
         subscriberEmail: `gamer"<script>@example.org`,
-        siteUrl: "https://madebyai.work",
+        siteUrl: "https://madebyaigames.work",
         unsubscribeToken: "tok123",
       });
 
@@ -484,8 +506,8 @@ describe("Item 14 - Resiliência do Pipeline, SSRF, DLQ, Instagram e Escaping", 
 
       const doubleOpt = buildDoubleOptInEmailTemplate({
         subscriberEmail: `user"<script>@example.org`,
-        confirmUrl: "https://madebyai.work/newsletter/confirm?token=abc",
-        siteUrl: "https://madebyai.work",
+        confirmUrl: "https://madebyaigames.work/newsletter/confirm?token=abc",
+        siteUrl: "https://madebyaigames.work",
       });
       expect(doubleOpt.html).not.toContain("<script>");
       expect(doubleOpt.html).toContain("&lt;script&gt;");
