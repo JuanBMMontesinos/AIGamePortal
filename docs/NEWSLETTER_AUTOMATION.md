@@ -174,10 +174,10 @@ O workflow [`.github/workflows/cron-weekly-newsletter.yml`](../.github/workflows
 - **Segurança no Acesso ao Banco**: `scripts/send-weekly-newsletter.ts` e `lib/data/newsletter-admin.ts` exigem estritamente `SUPABASE_SERVICE_ROLE_KEY` (`createAdminClient()`), sem fallback silencioso para `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 - **Segredos e Variáveis no GitHub (`Environment: Production` ou `Repository Secrets/Variables`)**:
   - `RESEND_API_KEY` (`secrets`): Chave de API gerada no painel da Resend.
-  - `RESEND_FROM_EMAIL` (`secrets` ou `vars`): E-mail remetente autenticado (ex: `Made By AI Games <newsletter@madebyaigames.work>`).
+  - `RESEND_FROM_EMAIL` (`vars` prioritário, com fallback `secrets`): E-mail remetente autenticado (ex: `Made By AI Games <newsletter@madebyaigames.work>`).
   - `SUPABASE_URL` (`secrets` ou `vars`): URL do projeto Supabase.
   - `SUPABASE_SERVICE_ROLE_KEY` (`secrets`): Chave de serviço para bypass de RLS na leitura de inscritos.
-  - `NEXT_PUBLIC_SITE_URL` (`secrets` ou `vars`): Domínio público do portal (ex: `https://madebyaigames.work`).
+  - `NEXT_PUBLIC_SITE_URL` (`vars` prioritário, com fallback `secrets`): Domínio público do portal (ex: `https://madebyaigames.work`).
   - `NEWSLETTER_UNSUBSCRIBE_SECRET` (`secrets`, **Obrigatório**): Deve ser **idêntico** ao configurado na Vercel para que os tokens gerados pelo cron validem no endpoint `/api/newsletter/unsubscribe`.
 
 ---

@@ -44,13 +44,12 @@ Para conformidade com as normas internacionais (RFC 8058, CAN-SPAM) e a LGPD, o 
 
 ## 3. Acesso a Dados & Políticas RLS no Supabase
 
-- **Tabela `newsletter_subscribers`**:
-  - `INSERT`: Liberado para usuários anônimos e autenticados (inscrição pública).
-  - `SELECT`, `UPDATE`, `DELETE`: **Restritos exclusivamente à role `service_role`**.
+- **Tabela `newsletter_subscribers`** (endurecida pela migration [`20261213000003_harden_newsletter_subscribers_rls.sql`](../supabase/migrations/20261213000003_harden_newsletter_subscribers_rls.sql)):
+  - `SELECT`, `INSERT`, `UPDATE`, `DELETE`: **estritamente restritos à role `service_role`**, com privilégios revogados de `PUBLIC`, `anon` e `authenticated` (impedindo bypass de Double Opt-In, rate limit ou honeypot via `anon` key) e defaults seguros (`is_active = false`, `status = 'pending'`).
 - **Painel Administrativo (`/admin/newsletter`)**:
-  - A camada de dados [`lib/data/newsletter-admin.ts`](../lib/data/newsletter-admin.ts) utiliza `createAdminClient() || createServerClient()`.
-  - Operações administrativas utilizam a chave `SUPABASE_SERVICE_ROLE_KEY` do ambiente, contornando com segurança o bloqueio de RLS.
-  - Caso a chave administrativa não esteja configurada no ambiente local, um fallback resiliente apresenta a contagem de demonstração sem quebrar a interface.
+  - A camada de dados [`lib/data/newsletter-admin.ts`](../lib/data/newsletter-admin.ts) utiliza estritamente `createAdminClient()` (`SUPABASE_SERVICE_ROLE_KEY` ou fallback `SUPABASE_SECRET_KEY`), sem fallback para `createServerClient()` / `anon` key.
+  - Em modo *fail-closed*, caso a URL do Supabase esteja configurada sem chave administrativa (`service_role`), as operações administrativas retornam **HTTP 503** e o painel exibe um banner explícito de diagnóstico (`serverConfigError`).
+  - O modo de demonstração offline só é ativado fora de produção (`NODE_ENV !== "production"`) quando não há URL do Supabase configurada.
 
 ---
 
