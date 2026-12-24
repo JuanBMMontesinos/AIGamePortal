@@ -282,7 +282,7 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
 - **Funcionalidades (LCP, CLS = 0 & Transparência Editorial)**:
   - Renderiza um `<figure>` envolvendo a capa da matéria em `next/image` com `fill`, `priority` e `fetchPriority="high"` dentro de um contêiner fixo `aspect-[16/9]`.
   - Caso `src` seja inválido segundo `isValidImageUrl()` ou dispare `onError`, realiza fallback imediato para `/og-image.png` (`1200x630`) sem retornar `null` e sem colapsar a altura do layout.
-  - Quando `isAiGenerated === true` (determinado em `app/noticias/[slug]/page.tsx` por `post.cover_source === "ai_generated" || isAiGeneratedCoverUrl(post.cover_image_url)`), exibe uma legenda discreta `<figcaption>` abaixo da capa — *"Ilustração editorial gerada por IA — Made By AI Games"* — exclusivamente na página da matéria, sem poluir `NewsCard` ou `HeroFeatured` na Home.
+  - Quando `isAiGenerated === true` (determinado em `app/(editorial)/noticias/[slug]/page.tsx` por `post.cover_source === "ai_generated" || isAiGeneratedCoverUrl(post.cover_image_url)`), exibe uma legenda discreta `<figcaption>` abaixo da capa — *"Ilustração editorial gerada por IA — Made By AI Games"* — exclusivamente na página da matéria, sem poluir `NewsCard` ou `HeroFeatured` na Home.
 
 ---
 
@@ -431,6 +431,27 @@ Este documento detalha todos os componentes visuais desenvolvidos para o **AIGam
 - **Variantes**:
   * `full`: Player completo utilizado em `/podcast` e `/podcast/[slug]` com `preload="metadata"`, botão Play/Pause, barra de progresso interativa (`input[type="range"]`), avanço/retrocesso de ±15s, seletor de velocidade (`1x`, `1.25x`, `1.5x`, `2x`), botão **"Ouvir no Spotify"** (quando houver URL válida `open.spotify.com`) e link para `/podcast.xml`.
   * `compact`: Card compacto exibido automaticamente na `Sidebar` ([components/sidebar.tsx](file:///h:/IAProjects/AIGamePortal/components/sidebar.tsx)) com `preload="none"` sempre que houver ao menos um episódio publicado.
-- **Segurança & Performance**: Reproduz MP3 direto do Cloudflare R2 (sem `iframe` externo nem scripts de terceiros), respeitando `media-src` na CSP de [next.config.ts](file:///h:/IAProjects/AIGamePortal/next.config.ts) e preservando Core Web Vitals.
+- **Segurança & Performance**: Reproduz MP3 direto do Cloudflare R2 (sem `iframe` externo nem scripts de terceiros), respeitando `media-src` na CSP de [next.config.ts](../next.config.ts) e preservando Core Web Vitals.
+
+---
+
+## 7. Componentes de Privacidade, Consentimento e Contato Institucional
+
+### `<CookieConsentBanner />`
+- **Arquivo**: [components/cookie-consent-banner.tsx](../components/cookie-consent-banner.tsx)
+- **Tipo**: Client Component (`"use client"`)
+- **Funcionalidades**:
+  - Integrado ao módulo [lib/config/consent.ts](../lib/config/consent.ts) (`CONSENT_STORAGE_KEY` e `applyConsentModeUpdate()`), disparando `gtag("consent", "update", ...)` do **Google Consent Mode v2** e sincronizando `window.adsbygoogle.requestNonPersonalizedAds` ao aceitar, recusar ou salvar preferências.
+  - Oculta-se automaticamente em rotas `/admin/*` via `usePathname()`.
+  - Acessibilidade: `role="dialog"`, `aria-modal="false"`, `aria-labelledby="cookie-consent-title"` e suporte à tecla `Escape` (fecha o painel de personalização ou dispensa mantendo apenas cookies essenciais).
+  - Reaberto sob demanda pelo evento customizado `open-cookie-preferences` (emitido por `<CookieSettingsButton />` no rodapé e em `/privacidade`).
+
+### `<CopyEmailButton email={email} className={className} />`
+- **Arquivo**: [components/copy-email-button.tsx](../components/copy-email-button.tsx)
+- **Tipo**: Client Component (`"use client"`)
+- **Funcionalidades**:
+  - Utilizado em `/contato` (`app/(editorial)/contato/page.tsx`) para cópia rápida do e-mail editorial oficial com `navigator.clipboard.writeText()` (e fallback resiliente via `textarea` + `execCommand`).
+  - Exibe feedback visual temporário (`"Copiado!"` por 2,5s) acompanhado de região acessível `<span className="sr-only" aria-live="polite">`.
+
 
 

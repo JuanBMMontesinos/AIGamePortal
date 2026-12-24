@@ -11,6 +11,16 @@ export default function robots(): MetadataRoute.Robots {
         allow: "/",
         disallow: ["/api/", "/admin/", "/newsletter/"],
       },
+      {
+        userAgent: "Mediapartners-Google",
+        allow: "/",
+        disallow: ["/api/", "/admin/", "/newsletter/"],
+      },
+      {
+        userAgent: "Google-Display-Ads-Bot",
+        allow: "/",
+        disallow: ["/api/", "/admin/", "/newsletter/"],
+      },
     ],
     sitemap: [
       `${siteUrl}/sitemap.xml`,

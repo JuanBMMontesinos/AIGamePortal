@@ -329,18 +329,18 @@ async function runTests() {
       "4.1 AdBanner.tsx usa <a> nativo (zero prefetch em /api/out) e aceita prop postId"
     );
 
-    const newsPageSrc = fs.readFileSync(path.resolve("app/noticias/[slug]/page.tsx"), "utf8");
+    const newsPageSrc = fs.readFileSync(path.resolve("app/(editorial)/noticias/[slug]/page.tsx"), "utf8");
     const adBannerWithPostIdCount = (newsPageSrc.match(/<AdBanner[\s\S]*?postId=\{post\.id\}/g) || []).length;
     assert(
       adBannerWithPostIdCount === 3,
-      "4.2 app/noticias/[slug]/page.tsx repassa postId={post.id} para todos os 3 <AdBanner>"
+      "4.2 app/(editorial)/noticias/[slug]/page.tsx repassa postId={post.id} para todos os 3 <AdBanner>"
     );
 
-    const hubPageSrc = fs.readFileSync(path.resolve("app/jogos/[slug]/page.tsx"), "utf8");
+    const hubPageSrc = fs.readFileSync(path.resolve("app/(editorial)/jogos/[slug]/page.tsx"), "utf8");
     assert(
       hubPageSrc.includes("href={`/api/out/${encodeURIComponent(product.id)}?ref=${encodeURIComponent(`/jogos/${hub.slug}`)}`}") &&
         !hubPageSrc.includes("href={product.affiliate_url}"),
-      "4.3 app/jogos/[slug]/page.tsx usa /api/out/<id>?ref=/jogos/<slug> em 'Onde Comprar'"
+      "4.3 app/(editorial)/jogos/[slug]/page.tsx usa /api/out/<id>?ref=/jogos/<slug> em 'Onde Comprar'"
     );
 
     const dealSample = MOCK_AFFILIATE_PRODUCTS[0];

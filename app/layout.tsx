@@ -8,6 +8,8 @@ import { CookieConsentBanner } from "@/components/cookie-consent-banner";
 import { getCategories } from "@/lib/data/api";
 import { getPublicDiscordInviteUrl } from "@/lib/data/discord-admin";
 import { getSiteUrl } from "@/lib/utils";
+import { resolveAdsenseClientId } from "@/lib/config/adsense";
+import { buildConsentBootstrapScript } from "@/lib/config/consent";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -30,15 +32,7 @@ const orbitron = Orbitron({
 
 const siteUrl = getSiteUrl();
 
-const DEFAULT_ADSENSE_CLIENT_ID = "ca-pub-5055819087281911";
-const rawAdsenseClientId = process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID?.trim();
-const ADSENSE_CLIENT_ID = rawAdsenseClientId
-  ? rawAdsenseClientId.startsWith("ca-pub-")
-    ? rawAdsenseClientId
-    : rawAdsenseClientId.startsWith("pub-")
-    ? `ca-${rawAdsenseClientId}`
-    : `ca-pub-${rawAdsenseClientId}`
-  : DEFAULT_ADSENSE_CLIENT_ID;
+const ADSENSE_CLIENT_ID = resolveAdsenseClientId();
 
 export const metadata: Metadata = {
   title: {
@@ -125,9 +119,8 @@ export default async function RootLayout({
     <html lang="pt-BR" suppressHydrationWarning>
       <head>
         <script
-          async
-          src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT_ID}`}
-          crossOrigin="anonymous"
+          id="consent-mode-bootstrap"
+          dangerouslySetInnerHTML={{ __html: buildConsentBootstrapScript() }}
         />
       </head>
       <body

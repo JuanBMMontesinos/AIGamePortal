@@ -35,7 +35,8 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 | `AMAZON_PAAPI_ACCESS_KEY` | **Privado** (Pipeline / Script) | Opcional (Fase 3) | Access Key da Amazon PA-API 5.0 para verificação diária automática de estoque e preço via `sync:affiliates`. | `AKIA...` |
 | `AMAZON_PAAPI_SECRET_KEY` | **Privado** (Pipeline / Script) | Opcional (Fase 3) | Secret Key da Amazon PA-API 5.0 usada na assinatura AWS SigV4 das requisições `GetItems`. | `wJalrXUtnFEMI...` |
 | `ADMIN_SECRET_KEY` | **Privado** (Servidor / Admin) | Sim (Fase 3) | Senha/chave mestra exigida para login no painel `/admin/afiliados` e endpoints administrativos. | `aigameportal_admin_2026` |
-| `NEXT_PUBLIC_ADSENSE_CLIENT_ID` | Público (Browser & Server) | Opcional (Fase 3) | ID da conta do Google AdSense (`ca-pub-XXXXXXXXXXXXXXXX`). Se omitido, ativa o Fallback Inteligente. | `ca-pub-1234567890123456` |
+| `NEXT_PUBLIC_ADSENSE_CLIENT_ID` | Público (Browser & Server) | Opcional (Fase 3) | ID da conta do Google AdSense (`ca-pub-<16 dígitos>`). Validado em `lib/config/adsense.ts` com fallback canônico para `ca-pub-5055819087281911`. | `ca-pub-5055819087281911` |
+| `MIN_ARTICLE_WORD_COUNT` | **Privado / Var** (Pipeline / Cron) | Opcional | Gate mínimo de profundidade editorial em `scripts/sync-news.ts` (padrão `400`; `0` desativa). Matérias curtas recebem 1 retry de expansão e, se permanecerem abaixo do limiar, são salvas em `draft`. | `400` |
 | `NEXT_PUBLIC_ADSENSE_SLOT_TOP` | Público (Browser & Server) | Opcional (Fase 3) | ID do slot de anúncio AdSense para o banner superior horizontal (`in-article-top`). | `1234567890` |
 | `NEXT_PUBLIC_ADSENSE_SLOT_MID` | Público (Browser & Server) | Opcional (Fase 3) | ID do slot de anúncio AdSense para o bloco no meio do texto (`in-article-mid`). | `1234567891` |
 | `NEXT_PUBLIC_ADSENSE_SLOT_SIDEBAR` | Público (Browser & Server) | Opcional (Fase 3) | ID do slot de anúncio AdSense para o banner lateral sticky (`sidebar-sticky`). | `1234567892` |
@@ -178,16 +179,17 @@ Este documento detalha todas as variáveis de ambiente necessárias para o funci
 ---
 
 ### 2.10 `NEXT_PUBLIC_ADSENSE_CLIENT_ID` (Fase 3)
-- **Utilizada em**: [app/layout.tsx](file:///d:/IAProjects/AIGamePortal/app/layout.tsx) e [components/AdBanner.tsx](file:///d:/IAProjects/AIGamePortal/components/AdBanner.tsx).
+- **Utilizada em**: [lib/config/adsense.ts](../lib/config/adsense.ts), [app/layout.tsx](../app/layout.tsx), [app/(editorial)/layout.tsx](../app/(editorial)/layout.tsx) e [components/AdBanner.tsx](../components/AdBanner.tsx).
 - **Provedor**: Google AdSense / Google Publisher Tag.
 - **Formato Canônico**: `ca-pub-XXXXXXXXXXXXXXXX` (16 dígitos numéricos do **ID do Publisher**).
 - **Atenção — Diferença Crítica de IDs no Painel do Google**:
   - **ID do Publisher (`pub-5055819087281911`)**: É o identificador correto a ser usado nas tags web.
   - **ID do Cliente (`3781269196`)**: É apenas o Customer ID administrativo de 10 dígitos para faturamento e suporte do Google, **não deve ser usado no AdSense web**.
-- **Normalização Automática**: O portal possui guarda defensiva: se informado como `pub-XXXXXXXXXXXXXXXX` ou apenas os dígitos numéricos, ele automaticamente prefixa com `ca-pub-` antes de injetar os scripts.
-- **Comportamento e Resiliência**:
-  - Quando preenchida, o Next.js injeta globalmente a biblioteca `adsbygoogle.js` no `app/layout.tsx` com `strategy="afterInteractive"`.
-  - Como o Google AdSense **não entrega anúncios reais em `localhost`** ou em domínios pendentes de aprovação, o portal detecta a ausência do criativo via `MutationObserver` e mantém o **Fallback Inteligente** ("Destaques Gamer" da Amazon e Telegram) sempre visível, sem exibir caixas vazias ou quebrar o layout.
+- **Normalização e Validação Estrita (`lib/config/adsense.ts`)**: `normalizeAdsenseClientId()` aceita `ca-pub-`, `pub-` ou 16 dígitos numéricos, rejeitando placeholders (`ca-pub-XXXXXXXXXXXXXXXX`, `1234567890123456`, `0000000000000000`) e Customer IDs de 10 dígitos, fazendo fallback seguro para `ca-pub-5055819087281911`.
+- **Isolamento de Rotas e Consent Mode v2**:
+  - `app/layout.tsx` emite a metatag `<meta name="google-adsense-account">` e o micro-script síncrono de bootstrap do **Google Consent Mode v2** (`lib/config/consent.ts`) no `<head>`.
+  - `app/(editorial)/layout.tsx` injeta o `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5055819087281911" crossOrigin="anonymous" />` nativo **exclusivamente** nas rotas editoriais públicas (excluindo `/admin/*`, `/busca`, `/newsletter/*`, `404` e `error`).
+  - Em `localhost`, redes com bloqueador ou domínios em revisão, o portal mantém o funcionamento estável sem quebrar o layout.
 
 ---
 

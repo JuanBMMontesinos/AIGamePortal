@@ -1,5 +1,10 @@
 import type { MetadataRoute } from "next";
-import { getAllPostsForSitemap, getCategories, getGameHubs, getGameHubPostCounts } from "@/lib/data/api";
+import {
+  getAllPostsForSitemap,
+  getCategories,
+  getGameHubs,
+  getGameHubPostCounts,
+} from "@/lib/data/api";
 import { getAllPodcastEpisodeSlugs } from "@/lib/data/podcast";
 import { getSiteUrl } from "@/lib/utils";
 import { MIN_INDEXABLE_HUB_POSTS } from "@/lib/constants/contact";
@@ -9,7 +14,14 @@ export const revalidate = 3600; // Revalida o sitemap geral a cada 1 hora (3600s
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl();
 
-  // 1. Rotas estáticas principais
+  const [categories, gameHubs, posts, podcastSlugs] = await Promise.all([
+    getCategories(),
+    getGameHubs(),
+    getAllPostsForSitemap(),
+    getAllPodcastEpisodeSlugs(),
+  ]);
+
+  // 1. Rotas estáticas principais (inclui /podcast apenas quando há episódios publicados)
   const staticRoutes: MetadataRoute.Sitemap = [
     {
       url: siteUrl,
@@ -23,11 +35,27 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "daily",
       priority: 0.9,
     },
+    ...(podcastSlugs.length > 0
+      ? [
+          {
+            url: `${siteUrl}/podcast`,
+            lastModified: new Date(),
+            changeFrequency: "daily" as const,
+            priority: 0.85,
+          },
+        ]
+      : []),
     {
-      url: `${siteUrl}/podcast`,
+      url: `${siteUrl}/sobre`,
       lastModified: new Date(),
-      changeFrequency: "daily",
-      priority: 0.85,
+      changeFrequency: "monthly",
+      priority: 0.6,
+    },
+    {
+      url: `${siteUrl}/contato`,
+      lastModified: new Date(),
+      changeFrequency: "monthly",
+      priority: 0.5,
     },
     {
       url: `${siteUrl}/transparencia-editorial`,
@@ -50,7 +78,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
 
   // 2. Rotas de categorias (PlayStation, Xbox, Nintendo, PC Gaming, Hardware, etc.)
-  const categories = await getCategories();
   const categoryRoutes: MetadataRoute.Sitemap = categories.map((cat) => ({
     url: `${siteUrl}/categoria/${cat.slug}`,
     lastModified: new Date(),
@@ -59,14 +86,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   // 3. Rotas de Centrais de Jogos com cobertura relevante (>= MIN_INDEXABLE_HUB_POSTS)
-  const gameHubs = await getGameHubs();
+  // Nunca inclui hubs abaixo do limiar (que emitem robots: noindex)
   const hubPostCounts = await getGameHubPostCounts(gameHubs);
   const indexableHubs = gameHubs.filter(
     (hub) => (hubPostCounts[hub.id] || 0) >= MIN_INDEXABLE_HUB_POSTS
   );
-  const gameHubRoutes: MetadataRoute.Sitemap = (
-    indexableHubs.length > 0 ? indexableHubs : gameHubs
-  ).map((hub) => ({
+  const gameHubRoutes: MetadataRoute.Sitemap = indexableHubs.map((hub) => ({
     url: `${siteUrl}/jogos/${hub.slug}`,
     lastModified: new Date(hub.updated_at || hub.created_at || new Date()),
     changeFrequency: "daily",
@@ -74,10 +99,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   // 4. Todas as matérias publicadas no portal
-  const [posts, podcastSlugs] = await Promise.all([
-    getAllPostsForSitemap(),
-    getAllPodcastEpisodeSlugs(),
-  ]);
   const postRoutes: MetadataRoute.Sitemap = posts.map((post) => {
     let lastModified: Date;
     try {

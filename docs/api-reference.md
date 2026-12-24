@@ -901,6 +901,31 @@ Consome `parseMarkdownBlocks(content)` para contar exclusivamente blocos `paragr
 - **`PATCH /api/admin/posts`**: Além de `title`, `excerpt`, `tldr`, `content` e `status`, aceita `cover_image_url` (validado via `isValidImageUrl` + `!isThirdPartyPressImageHost`, gravando `cover_source = 'manual'`) e `cover_image_alt`, revalidando cache ISR automaticamente.
 - **`POST /api/admin/posts`**: Protegido por `enforceAdminApiGuard` + rate limit dedicado (`10 req/min`, prefixo `admin_posts_cover_resolve`). Aceita `{ action: "resolve_cover", id, mode: "official" | "ai" }` para buscar artwork oficial gratuita ou gerar/subir nova capa via Nano Banana 2.1 no R2 com revalidação ISR imediata.
 
+---
+
+## 18. Google AdSense, Consent Mode v2, Dados Estruturados Institucionais & Gate de Profundidade
+
+### `lib/config/adsense.ts`
+- `DEFAULT_ADSENSE_CLIENT_ID` (`"ca-pub-5055819087281911"`), `DEFAULT_ADSENSE_PUBLISHER_ID` (`"pub-5055819087281911"`), `ADSENSE_CERTIFICATION_AUTHORITY_ID` (`"f08c47fec0942fa0"`), `ADSENSE_ADS_TXT_LINE` e `ADSENSE_SCRIPT_BASE_URL`.
+- `normalizeAdsenseClientId(raw?: string | null): string | null`: Normaliza e valida estritamente IDs no formato `ca-pub-<16 dígitos>`, rejeitando placeholders (`ca-pub-XXXXXXXXXXXXXXXX`, `1234567890123456`, `0000000000000000`, dígitos repetidos) e Customer IDs de 10 dígitos (`3781269196`).
+- `resolveAdsenseClientId(raw?: string | null): string`: Resolve o client ID a partir do override ou `NEXT_PUBLIC_ADSENSE_CLIENT_ID` com fallback canônico para `DEFAULT_ADSENSE_CLIENT_ID`.
+- `getAdsenseScriptSrc(raw?: string | null): string`: Retorna a URL completa de `adsbygoogle.js?client=...` consumida em `app/(editorial)/layout.tsx`.
+
+### `lib/config/consent.ts`
+- `CONSENT_STORAGE_KEY` (`"madebyai_cookie_consent_v1"`).
+- `buildConsentBootstrapScript(): string`: Gera o micro-script síncrono inline injetado no `<head>` de `app/layout.tsx` para inicializar `window.dataLayer`/`gtag("consent", "default", ...)` (Google Consent Mode v2) e `window.adsbygoogle.requestNonPersonalizedAds` antes de o AdSense executar.
+- `applyConsentModeUpdate(adsAndAnalytics: boolean): void`: Emite `gtag("consent", "update", ...)` e sincroniza `requestNonPersonalizedAds` no cliente.
+
+### `lib/seo/structured-data.ts` (Páginas Institucionais)
+- `buildInstitutionalPageGraph({ type, title, description, path, siteUrl })`: Gera grafo JSON-LD `@graph` contendo `AboutPage` ou `ContactPage`, `Organization` (com `founder` e `contactPoint` usando `EDITORIAL_CONTACT_EMAIL`) e `BreadcrumbList`, utilizado em `/sobre` e `/contato`.
+
+### `lib/utils/markdown-sanitizer.ts` (Gate de Profundidade Editorial)
+- `DEFAULT_MIN_EDITORIAL_WORDS` (`400`).
+- `countEditorialWords(content?: string | null): number`: Remove code fences, URLs brutas, linhas separadoras de tabela e pontuação Markdown, contabilizando apenas palavras editoriais reais (com suporte a acentuação pt-BR).
+- `evaluateArticleDepth(content?: string | null, minWords?: number): ArticleDepthEvaluation`: Retorna `{ wordCount, minWords, meetsDepth }`.
+- `resolvePostPublishStatus(configuredMode: "draft" | "published", meetsDepth: boolean): PostPublishResolution`: Retorna `{ status, heldForDepth }`, retendo automaticamente em `"draft"` matérias abaixo do limiar de palavras mesmo quando `PUBLISH_MODE="published"`.
+
+
 
 
 

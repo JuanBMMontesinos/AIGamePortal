@@ -1,10 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Cookie, SlidersHorizontal, Check, X } from "lucide-react";
-
-const CONSENT_STORAGE_KEY = "madebyai_cookie_consent_v1";
+import {
+  CONSENT_STORAGE_KEY,
+  applyConsentModeUpdate,
+} from "@/lib/config/consent";
 
 interface CookieConsentState {
   version: number;
@@ -13,48 +16,15 @@ interface CookieConsentState {
   updatedAt: string;
 }
 
-function syncAdsenseConsentFlag(adsAndAnalytics: boolean) {
-  if (typeof window === "undefined") return;
-  const w = window as unknown as {
-    adsbygoogle?: Array<unknown> & { requestNonPersonalizedAds?: number };
-  };
-  w.adsbygoogle = w.adsbygoogle || [];
-  w.adsbygoogle.requestNonPersonalizedAds = adsAndAnalytics ? 0 : 1;
-}
-
 export function CookieConsentBanner() {
+  const pathname = usePathname();
+  const isAdminRoute = Boolean(pathname?.startsWith("/admin"));
+
   const [visible, setVisible] = useState(false);
   const [showCustomize, setShowCustomize] = useState(false);
   const [adsAndAnalytics, setAdsAndAnalytics] = useState(true);
 
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(CONSENT_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as Partial<CookieConsentState>;
-        const adsAllowed = Boolean(parsed?.adsAndAnalytics);
-        setAdsAndAnalytics(adsAllowed);
-        syncAdsenseConsentFlag(adsAllowed);
-        setVisible(false);
-      } else {
-        setVisible(true);
-      }
-    } catch {
-      setVisible(true);
-    }
-
-    const handleOpenPreferences = () => {
-      setShowCustomize(true);
-      setVisible(true);
-    };
-
-    window.addEventListener("open-cookie-preferences", handleOpenPreferences);
-    return () => {
-      window.removeEventListener("open-cookie-preferences", handleOpenPreferences);
-    };
-  }, []);
-
-  const persistConsent = (allowAdsAndAnalytics: boolean) => {
+  const persistConsent = useCallback((allowAdsAndAnalytics: boolean) => {
     const payload: CookieConsentState = {
       version: 1,
       essential: true,
@@ -69,17 +39,66 @@ export function CookieConsentBanner() {
     }
 
     setAdsAndAnalytics(allowAdsAndAnalytics);
-    syncAdsenseConsentFlag(allowAdsAndAnalytics);
+    applyConsentModeUpdate(allowAdsAndAnalytics);
     setVisible(false);
     setShowCustomize(false);
-  };
+  }, []);
 
-  if (!visible) return null;
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(CONSENT_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<CookieConsentState>;
+        const adsAllowed = Boolean(parsed?.adsAndAnalytics);
+        setAdsAndAnalytics(adsAllowed);
+        applyConsentModeUpdate(adsAllowed);
+        setVisible(false);
+      } else if (!isAdminRoute) {
+        setVisible(true);
+      }
+    } catch {
+      if (!isAdminRoute) {
+        setVisible(true);
+      }
+    }
+
+    const handleOpenPreferences = () => {
+      if (isAdminRoute) return;
+      setShowCustomize(true);
+      setVisible(true);
+    };
+
+    window.addEventListener("open-cookie-preferences", handleOpenPreferences);
+    return () => {
+      window.removeEventListener("open-cookie-preferences", handleOpenPreferences);
+    };
+  }, [isAdminRoute]);
+
+  useEffect(() => {
+    if (!visible || isAdminRoute) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (showCustomize) {
+        setShowCustomize(false);
+      } else {
+        persistConsent(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [visible, isAdminRoute, showCustomize, persistConsent]);
+
+  if (!visible || isAdminRoute) return null;
 
   return (
     <aside
       role="dialog"
-      aria-label="Preferências de Cookies e Privacidade"
+      aria-modal="false"
+      aria-labelledby="cookie-consent-title"
       className="fixed bottom-4 left-4 right-4 z-50 max-w-4xl mx-auto rounded-2xl border border-zinc-200 dark:border-gamer-700 bg-white/95 dark:bg-gamer-950/95 backdrop-blur-xl shadow-2xl p-4 sm:p-6 text-zinc-900 dark:text-zinc-100"
     >
       <div className="flex flex-col gap-4">
@@ -89,7 +108,10 @@ export function CookieConsentBanner() {
               <Cookie className="w-4 h-4" />
             </div>
             <div className="space-y-1">
-              <h2 className="text-sm sm:text-base font-black tracking-tight">
+              <h2
+                id="cookie-consent-title"
+                className="text-sm sm:text-base font-black tracking-tight"
+              >
                 Sua privacidade e cookies no Made By AI Games
               </h2>
               <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">

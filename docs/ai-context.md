@@ -50,6 +50,10 @@ Ao criar ou modificar código neste repositório, o agente deve seguir:
    - Qualquer componente que leia o tema (`next-themes`) ou dados exclusivos do cliente deve esperar a montagem no DOM através de um estado `mounted` com `useEffect`.
 5. **Resiliência da Camada de Dados**:
    - Nunca force a quebra de renderização caso o Supabase falhe ou esteja vazio. Mantenha o fallback para `lib/data/mock-news.ts`.
+6. **Isolamento do AdSense (`app/(editorial)/`) & Consent Mode v2**:
+   - **Nunca** coloque `<script src="...adsbygoogle.js">` no `app/layout.tsx` raiz nem chame `headers()`/`cookies()` nele (isso quebraria o ISR e vazaria anúncios em `/admin/*`, `/busca`, `/newsletter/*` e `404`). O script do AdSense deve permanecer restrito a `app/(editorial)/layout.tsx`, utilizando `getAdsenseScriptSrc()` (`lib/config/adsense.ts`), enquanto o layout raiz emite apenas a metatag `google-adsense-account` e o bootstrap síncrono do Google Consent Mode v2 (`lib/config/consent.ts`).
+7. **Gate de Profundidade Editorial (`MIN_ARTICLE_WORD_COUNT`)**:
+   - Matérias geradas pelo pipeline (`scripts/sync-news.ts`) devem visar **450–650 palavras** com seção H2 dedicada ao contexto brasileiro e passam por `evaluateArticleDepth()` (`lib/utils/markdown-sanitizer.ts`, padrão `400` palavras). Abaixo do mínimo, o pipeline realiza 1 retry automático de expansão e, se ainda ficar curta, retém automaticamente como `status: "draft"` via `resolvePostPublishStatus()` sem disparar ISR ou redes sociais.
 
 ---
 

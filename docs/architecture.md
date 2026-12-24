@@ -73,16 +73,16 @@ O portal atinge notas **95+ em Core Web Vitals** (LCP < 1.2s, CLS = 0, FID/INP i
 
 ### 2.1 Static Site Generation (SSG)
 - **Como funciona**: No momento da compilação (`npm run build`), o Next.js executa a função `generateStaticParams()` declarada em:
-  - `app/noticias/[slug]/page.tsx`: Pré-renderiza todas as notícias cadastradas no acervo.
-  - `app/categoria/[slug]/page.tsx`: Pré-renderiza os canais de todas as plataformas cadastradas (`playstation`, `xbox`, `nintendo`, etc.).
+  - `app/(editorial)/noticias/[slug]/page.tsx`: Pré-renderiza todas as notícias cadastradas no acervo.
+  - `app/(editorial)/categoria/[slug]/page.tsx`: Pré-renderiza os canais de todas as plataformas cadastradas (`playstation`, `xbox`, `nintendo`, etc.).
 - **Resultado**: Todas as páginas são exportadas como arquivos estáticos (HTML + JSON de dados), servíveis instantaneamente a partir de CDNs sem tocar no banco de dados para leituras de usuários.
 
 ### 2.2 Incremental Static Regeneration (ISR)
 O projeto implementa duas camadas complementares de ISR:
 
 1. **Revalidação Periódica de Fundo (Fallback)**:
-   - Homepage (`app/page.tsx`): `export const revalidate = 120;` (a cada 2 minutos).
-   - Páginas de Notícia (`app/noticias/[slug]/page.tsx`), Categorias e Hubs: `export const revalidate = 1800;` (30 minutos, alinhado ao Edge Caching).
+   - Homepage (`app/(editorial)/page.tsx`): `export const revalidate = 120;` (a cada 2 minutos).
+   - Páginas de Notícia (`app/(editorial)/noticias/[slug]/page.tsx`), Categorias e Hubs: `export const revalidate = 1800;` (30 minutos, alinhado ao Edge Caching).
    - Caso nenhum webhook seja disparado, o Next.js regenera a página em background de forma assíncrona após o intervalo estabelecido, garantindo que o cache nunca fique obsoleto.
 
 2. **Revalidação Sob Demanda via Webhook (Instantânea)**:
@@ -91,7 +91,7 @@ O projeto implementa duas camadas complementares de ISR:
    - O endpoint invoca `revalidatePath()` para `/noticias/{slug}`, `/`, `/sitemap.xml`, `/news-sitemap.xml`, `/feed.xml`, além das rotas de categoria e hub correspondentes.
 
 3. **Paralelização de Consultas no Render da Matéria**:
-   - Em `app/noticias/[slug]/page.tsx`, `getLatestPosts(4)` e `getActiveAffiliateProducts()` são executados em paralelo via `Promise.all()`, reduzindo o TTFB.
+   - Em `app/(editorial)/noticias/[slug]/page.tsx`, `getRelatedPosts()`, `getActiveAffiliateProducts()` e `getPublicDiscordInviteUrl()` são executados em paralelo via `Promise.all()`, reduzindo o TTFB.
 
 ---
 
@@ -101,9 +101,10 @@ Para garantir que o bundle de JavaScript baixado pelo navegador do leitor seja m
 
 | Componente | Tipo | Justificativa Técnica |
 | :--- | :---: | :--- |
-| `app/layout.tsx` | **Server** | Busca categorias no banco e injeta metadados sem código no cliente. |
-| `app/page.tsx` | **Server** | Monta Hero, Grid e Sidebar estaticamente. |
-| `app/noticias/[slug]/page.tsx` | **Server** | Renderiza conteúdo em Markdown e gera JSON-LD estruturado sem overhead de runtime. |
+| `app/layout.tsx` | **Server** | Busca categorias no banco, injeta metadados globais (`google-adsense-account`) e bootstrap síncrono Consent Mode v2 sem código no cliente. |
+| `app/(editorial)/layout.tsx` | **Server** | Injeta `<script async src="...adsbygoogle.js">` exclusivamente para rotas editoriais. |
+| `app/(editorial)/page.tsx` | **Server** | Monta Hero, Grid e Sidebar estaticamente. |
+| `app/(editorial)/noticias/[slug]/page.tsx` | **Server** | Renderiza conteúdo em Markdown e gera JSON-LD estruturado sem overhead de runtime. |
 | `components/hero-featured.tsx` | **Server** | Renderiza imagens e metadados estáticos. |
 | `components/news-card.tsx` | **Server** | Markup estático com classes de hover via Tailwind puro. |
 | `components/tldr-box.tsx` | **Server** | Lista estática de bullets formatados. |
@@ -230,7 +231,7 @@ Enquanto o `social-publisher.ts` cuida do broadcast autônomo da redação por b
 1. **Nas Miniaturas e Feeds (`NewsCard` e `HeroFeatured`)**:
    - Botão flutuante na thumbnail com efeito vidro fosco (`backdrop-blur-md bg-black/60`) que revela um menu popover suspenso sem redirecionar o usuário para a matéria, graças ao isolamento rigoroso de eventos de clique (`stopPropagation` e `preventDefault`).
    - Permite que o leitor compartilhe uma notícia impactante instantaneamente sem a fricção de carregar a página inteira.
-2. **Na Leitura da Matéria (`app/noticias/[slug]/page.tsx`)**:
+2. **Na Leitura da Matéria (`app/(editorial)/noticias/[slug]/page.tsx`)**:
    - Barra compacta no topo editorial e barra expandida no rodapé pós-artigo com foco em conversão e engajamento comunitário.
 3. **Mecanismo de Conteúdo Enriquecido (Payload Builder)**:
    - **WhatsApp**: Mensagem pré-formatada em Markdown do WhatsApp com emojis temáticos, título em negrito (`*título*`), resumo/gancho editorial (`post.excerpt` ou `post.tldr[0]`) e chamada de ação clara antes da URL canônica absoluta.
@@ -304,9 +305,9 @@ O sistema foi arquitetado para **nunca deixar espaços pretos/brancos vazios** n
 - **Tratamento de Ambientes Restritos**: Em `localhost`, redes com bloqueador de anúncios (AdBlock) ou em contas do AdSense com domínios pendentes de aprovação pelo Google, o AdSense não entrega criativos. O sistema detecta esse comportamento em 1.2 segundos (ou instantaneamente em erros/unfilled) e mantém a exibição do Fallback sem qualquer falha visual.
 - **Roteamento Comissionado Protegido**: Todos os cliques em produtos no fallback trafegam por `/api/out/[id]` usando tags `<a>` nativas (sem prefetch automático do App Router), propagando `postId` nas páginas de notícia e gravando telemetria via `after()` de `next/server`.
 
-### 8.4 Carregamento Não-Bloqueante de Scripts ([app/layout.tsx](file:///d:/IAProjects/AIGamePortal/app/layout.tsx))
-- A biblioteca `pagead2.googlesyndication.com/pagead/js/adsbygoogle.js` é carregada via `<Script strategy="afterInteractive" />` do Next.js.
-- Isso assegura que o download da biblioteca externa não bloqueie o parser HTML nem penalize as métricas **First Contentful Paint (FCP)** e **Largest Contentful Paint (LCP)**.
+### 8.4 Isolamento de Rotas Editoriais, Consent Mode v2 e Carregamento Assíncrono ([app/layout.tsx](../app/layout.tsx) & [app/(editorial)/layout.tsx](../app/(editorial)/layout.tsx))
+- O layout raiz (`app/layout.tsx`) emite a metatag `google-adsense-account` validada por `resolveAdsenseClientId()` (`lib/config/adsense.ts`) e executa no `<head>` o bootstrap síncrono do **Google Consent Mode v2** (`lib/config/consent.ts`), definindo defaults seguros (`denied` + `requestNonPersonalizedAds = 1` antes do consentimento) sem realizar requisições de rede.
+- A tag nativa `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5055819087281911" crossOrigin="anonymous" />` é renderizada exclusivamente em `app/(editorial)/layout.tsx`, isolando rotas editoriais das rotas sem conteúdo de publisher (`/admin/*`, `/busca`, `/newsletter/*`, `404` e `error`) sem quebrar o ISR nem adicionar atributos `data-nscript`.
 
 ---
 
@@ -365,7 +366,7 @@ flowchart LR
 
 ### 10.2 Contagem de Visualizações Compatível com ISR & Edge Caching
 Para medir audiência real das matérias sem desativar o cache estático/CDN (`Cache-Control: public, s-maxage=1800`) das páginas públicas:
-- A página da notícia ([app/noticias/[slug]/page.tsx](file:///h:/IAProjects/AIGamePortal/app/noticias/[slug]/page.tsx)) renderiza o componente invisível `<PostViewTracker slug={post.slug} />`.
+- A página da notícia ([app/(editorial)/noticias/[slug]/page.tsx](../app/(editorial)/noticias/[slug]/page.tsx)) renderiza o componente invisível `<PostViewTracker slug={post.slug} />`.
 - No navegador do leitor, `PostViewTracker` deduplica o evento por sessão via `sessionStorage` e dispara `POST /api/posts/[slug]/view` com `keepalive: true`.
 - O endpoint [app/api/posts/[slug]/view/route.ts](file:///h:/IAProjects/AIGamePortal/app/api/posts/[slug]/view/route.ts) descarta crawlers conhecidos via `User-Agent`, aplica rate limit de `1` req/`300s` por IP + slug e executa a RPC atômica `increment_post_views(post_slug)` no Supabase.
 - Na sidebar, o ranking **Mais Lidas da Semana** exibe a contagem de views apenas quando `post.views_count > 100`.
