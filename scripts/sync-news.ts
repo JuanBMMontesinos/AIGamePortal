@@ -1374,7 +1374,11 @@ export async function runNewsSync() {
     process.env.REVALIDATE_SECRET ||
     process.env.REVALIDATION_SECRET ||
     "";
-  const siteUrl = process.env.SITE_URL || getSiteUrl();
+  const siteUrl = (
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+    process.env.SITE_URL?.trim() ||
+    getSiteUrl()
+  ).replace(/\/+$/, "");
 
   if (!supabaseUrl || !supabaseKey) {
     console.error("❌ ERRO CRÍTICO: Credenciais do Supabase ausentes (SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY).");

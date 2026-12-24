@@ -1,6 +1,8 @@
 import {
   formatPodcastDuration,
   getPublicPodcastShowMeta,
+  normalizeLegacyPodcastUrl,
+  rewriteLegacyPortalLinks,
 } from "@/lib/data/podcast";
 import { PodcastEpisode } from "@/types/database";
 
@@ -117,12 +119,13 @@ export function buildPodcastRssXml(params: {
   const itemsXml = publishedOnly
     .map((episode) => {
       const episodeUrl = `${showMeta.siteUrl}/podcast/${episode.slug}`;
-      const coverUrl = (episode.cover_image_url?.trim() || showMeta.coverImageUrl).replace(
-        /^http:\/\//i,
-        "https://"
-      );
+      const coverUrl =
+        normalizeLegacyPodcastUrl(episode.cover_image_url, showMeta.siteUrl) ||
+        showMeta.coverImageUrl;
       const audioUrl = episode.audio_url.replace(/^http:\/\//i, "https://");
-      const contentHtml = markdownShowNotesToSafeHtml(episode.show_notes_markdown || episode.summary);
+      const contentHtml = markdownShowNotesToSafeHtml(
+        rewriteLegacyPortalLinks(episode.show_notes_markdown || episode.summary, showMeta.siteUrl)
+      );
 
       return `  <item>
     <title>${escapeXml(episode.title)}</title>

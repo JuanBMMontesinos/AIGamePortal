@@ -46,6 +46,56 @@ export function isValidSpotifyPodcastUrl(rawUrl?: string | null): boolean {
   }
 }
 
+const LEGACY_PORTAL_HOSTS = new Set(["madebyai.work", "www.madebyai.work"]);
+
+/**
+ * Normaliza URLs absolutas ou relativas de capa/mídia do podcast,
+ * reescrevendo o domínio legado `madebyai.work` para `siteUrl` e garantindo HTTPS.
+ */
+export function normalizeLegacyPodcastUrl(
+  rawUrl?: string | null,
+  siteUrl: string = getSiteUrl()
+): string {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) return "";
+
+  const cleanSiteUrl = siteUrl.replace(/\/+$/, "");
+
+  if (trimmed.startsWith("/")) {
+    return `${cleanSiteUrl}${trimmed}`;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return "";
+    }
+    if (LEGACY_PORTAL_HOSTS.has(parsed.hostname.toLowerCase())) {
+      const suffix = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+      return `${cleanSiteUrl}${suffix === "/" ? "" : suffix}`;
+    }
+    return trimmed.replace(/^http:\/\//i, "https://");
+  } catch {
+    return `${cleanSiteUrl}/${trimmed.replace(/^\/+/, "")}`;
+  }
+}
+
+/**
+ * Reescreve referências legadas ao domínio `madebyai.work` em show notes Markdown
+ * para o domínio canônico atual (`siteUrl`).
+ */
+export function rewriteLegacyPortalLinks(
+  markdown: string,
+  siteUrl: string = getSiteUrl()
+): string {
+  if (!markdown) return "";
+  const cleanSiteUrl = siteUrl.replace(/\/+$/, "");
+  return markdown.replace(
+    /https?:\/\/(?:www\.)?madebyai\.work(?=[/"'\s)\]]|$)/gi,
+    cleanSiteUrl
+  );
+}
+
 /**
  * Resolve metadados públicos do programa sem tocar em tabelas restritas (RLS).
  */
@@ -59,11 +109,9 @@ export function getPublicPodcastShowMeta(overrides?: {
   spotifyShowUrl?: string | null;
 }): PublicPodcastShowMeta {
   const siteUrl = getSiteUrl();
-  const rawCover =
-    overrides?.coverImageUrl?.trim() || `${siteUrl}${DEFAULT_PODCAST_COVER_PATH}`;
-  const coverImageUrl = rawCover.startsWith("http")
-    ? rawCover.replace(/^http:\/\//i, "https://")
-    : `${siteUrl}${rawCover.startsWith("/") ? rawCover : `/${rawCover}`}`;
+  const coverImageUrl =
+    normalizeLegacyPodcastUrl(overrides?.coverImageUrl, siteUrl) ||
+    `${siteUrl}${DEFAULT_PODCAST_COVER_PATH}`;
 
   const rawSpotify =
     overrides?.spotifyShowUrl?.trim() ||

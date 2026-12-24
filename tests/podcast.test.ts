@@ -9,6 +9,8 @@ import {
   formatPodcastDuration,
   getPublicPodcastShowMeta,
   isValidSpotifyPodcastUrl,
+  normalizeLegacyPodcastUrl,
+  rewriteLegacyPortalLinks,
 } from "@/lib/data/podcast";
 import {
   buildShowNotesMarkdown,
@@ -250,6 +252,64 @@ describe("Feed RSS /podcast.xml e JSON-LD", () => {
     const epGraph = buildPodcastEpisodeGraph(showMeta, makeEpisode());
     expect(seriesGraph["@graph"][0]["@type"]).toBe("PodcastSeries");
     expect(epGraph["@graph"][0]["@type"]).toBe("PodcastEpisode");
+  });
+
+  it("normaliza URLs e links legados de madebyai.work em capas, show notes e RSS", () => {
+    expect(
+      normalizeLegacyPodcastUrl(
+        "https://madebyai.work/podcast-cover.jpg",
+        "https://madebyaigames.work"
+      )
+    ).toBe("https://madebyaigames.work/podcast-cover.jpg");
+    expect(
+      normalizeLegacyPodcastUrl(
+        "http://www.madebyai.work/podcast-cover.jpg?v=2",
+        "https://madebyaigames.work/"
+      )
+    ).toBe("https://madebyaigames.work/podcast-cover.jpg?v=2");
+    expect(
+      normalizeLegacyPodcastUrl(
+        "https://madebyaigames.work/podcast-cover.jpg",
+        "https://madebyaigames.work"
+      )
+    ).toBe("https://madebyaigames.work/podcast-cover.jpg");
+    expect(
+      normalizeLegacyPodcastUrl(
+        "https://cdn.example.com/cover.jpg",
+        "https://madebyaigames.work"
+      )
+    ).toBe("https://cdn.example.com/cover.jpg");
+
+    const rewritten = rewriteLegacyPortalLinks(
+      "- [Silksong](https://madebyai.work/noticias/silksong) e [Portal](http://www.madebyai.work/podcast) e https://example.com/ok",
+      "https://madebyaigames.work"
+    );
+    expect(rewritten).toContain("https://madebyaigames.work/noticias/silksong");
+    expect(rewritten).toContain("https://madebyaigames.work/podcast");
+    expect(rewritten).toContain("https://example.com/ok");
+    expect(rewritten).not.toContain("madebyai.work");
+
+    const showMeta = getPublicPodcastShowMeta({
+      coverImageUrl: "https://madebyai.work/podcast-cover.jpg",
+    });
+    expect(showMeta.coverImageUrl).toBe("https://madebyaigames.work/podcast-cover.jpg");
+
+    const xml = buildPodcastRssXml({
+      showMeta,
+      episodes: [
+        makeEpisode({
+          id: "ep-legacy-5",
+          episode_number: 5,
+          cover_image_url: "https://madebyai.work/podcast-cover.jpg",
+          show_notes_markdown:
+            "## Notícias\n- [Patch Silksong](https://madebyai.work/noticias/silksong) — correções",
+        }),
+      ],
+    });
+
+    expect(xml).toContain('<itunes:image href="https://madebyaigames.work/podcast-cover.jpg" />');
+    expect(xml).toContain('href="https://madebyaigames.work/noticias/silksong"');
+    expect(xml).not.toContain("madebyai.work");
   });
 });
 

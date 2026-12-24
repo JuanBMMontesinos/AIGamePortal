@@ -8,6 +8,8 @@ import {
   getPodcastEpisodeBySlug,
   getPodcastSourcePosts,
   getPublicPodcastShowMeta,
+  normalizeLegacyPodcastUrl,
+  rewriteLegacyPortalLinks,
 } from "@/lib/data/podcast";
 import { formatDate } from "@/lib/utils";
 import {
@@ -42,7 +44,9 @@ export async function generateMetadata({
 
   const showMeta = getPublicPodcastShowMeta();
   const episodeUrl = `${showMeta.siteUrl}/podcast/${episode.slug}`;
-  const imageUrl = episode.cover_image_url || showMeta.coverImageUrl;
+  const imageUrl =
+    normalizeLegacyPodcastUrl(episode.cover_image_url, showMeta.siteUrl) ||
+    showMeta.coverImageUrl;
 
   return {
     title: `Ep. #${episode.episode_number}: ${episode.title} | ${showMeta.title}`,
@@ -54,6 +58,7 @@ export async function generateMetadata({
       title: `Ep. #${episode.episode_number}: ${episode.title}`,
       description: episode.summary,
       url: episodeUrl,
+      siteName: "Made By AI Games",
       type: "article",
       locale: "pt_BR",
       images: [{ url: imageUrl, width: 1200, height: 1200 }],
@@ -144,7 +149,9 @@ export default async function PodcastEpisodePage({
           Notas do Episódio
         </h2>
         <div className="prose prose-zinc dark:prose-invert max-w-none text-sm leading-relaxed">
-          <ParsedArticleContent content={episode.show_notes_markdown} />
+          <ParsedArticleContent
+            content={rewriteLegacyPortalLinks(episode.show_notes_markdown, showMeta.siteUrl)}
+          />
         </div>
       </section>
 

@@ -137,6 +137,7 @@ Passo 3: Aplicar Correção de Acordo com a Causa-Raiz
 
 Passo 4: Reprocessar Tarefa Falha (DLQ / Retry)
          ├─ Pelo Painel: clicar no botão "Reprocessar" na tabela ou modal de detalhes (logs sociais com `task_completed = false` e `is_retryable = true`)
+         ├─ Cobertura (`lib/services/dlq-reprocessor.ts`): suporta tanto matérias (`posts`) quanto episódios de podcast (`metadata.slug` com prefixo `podcast/`, consultando `podcast_episodes` e gerando copy via `buildPodcastSocialCopy` para Facebook, Telegram e X; Instagram não é suportado para episódios)
          └─ Via Terminal/CLI: `npm run reprocess:dlq -- --dry-run` e `npm run reprocess:dlq`
 
 Passo 5: Concluir o Atendimento
