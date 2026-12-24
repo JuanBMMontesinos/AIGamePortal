@@ -402,7 +402,7 @@ Extrai o texto higienizado e a imagem de capa priorizando **Google Discover (≥
 3. `article.image` via `@extractus/article-extractor`;
 4. `enclosure` (rejeitando áudios/vídeos);
 5. `media:thumbnail` e `<img>` inline do feed como último recurso antes do fallback temático `w=1200`.
-Cada candidato é validado por `isValidImageUrl()`, `isLikelyLowResOrLogoUrl()`, `isAllowedImageHost()` e `probeImageWidth()` (inspeção de cabeçalho PNG/JPEG/WebP via `Range: bytes=0-65535`).
+Cada candidato é validado por `isValidImageUrl()`, `isLikelyLowResOrLogoUrl()`, `isAllowedImageHost()`, `!isThirdPartyPressImageHost()` e `probeRemoteImage()` (inspeção de cabeçalho PNG/JPEG/WebP via `Range: bytes=0-65535`, priorizando `>= 1200px` e aceitando `>= 800px` em segunda passagem em canais oficiais).
 - **Retorno**: Objeto `{ title, cleanText, imageUrl, canonicalUrl }`.
 
 ### `generateEmbedding(ai, text)`

@@ -125,7 +125,7 @@ images: {
 
 Além da barreira do Next.js, implementamos validação ativa de segurança em código TypeScript em [`lib/utils.ts`](../../lib/utils.ts):
 
-No [`lib/utils.ts`](../../lib/utils.ts), `ALLOWED_IMAGE_HOST_PATTERNS` inclui explicitamente `"*.madebyai.work"` (domínio first-party do Cloudflare R2, permitindo validação idêntica em Client Components como `NewsCard` e `ArticleCoverImage`), `gamerpower.com` e `*.gamerpower.com` (em paridade com `next.config.ts`). Além disso, `isAllowedImageHost()` aceita apenas o hostname exato configurado em `NEXT_PUBLIC_R2_COVERS_BASE_URL` / `R2_COVERS_PUBLIC_BASE_URL` / `R2_PUBLIC_BASE_URL`, **sem** abrir wildcard permissivo para `*.r2.dev` (evitando SSRF contra buckets de terceiros).
+No [`lib/utils.ts`](../../lib/utils.ts), `ALLOWED_IMAGE_HOST_PATTERNS` inclui explicitamente `"*.madebyai.work"` (domínio first-party do Cloudflare R2, permitindo validação idêntica em Client Components como `NewsCard` e `ArticleCoverImage`), `gamerpower.com` e `*.gamerpower.com` (em paridade com `next.config.ts`). Além disso, `isAllowedImageHost()` aceita apenas o hostname exato configurado em `NEXT_PUBLIC_R2_COVERS_BASE_URL` / `R2_COVERS_PUBLIC_BASE_URL` / `R2_PUBLIC_BASE_URL` — com exposição automática no build apenas da origin HTTPS validada via `resolvePublicR2CoversOrigin()` em `next.config.ts` (sem placeholders, sem `localhost` e **sem** abrir wildcard permissivo para `*.r2.dev`, evitando SSRF contra buckets de terceiros).
 
 1. **`isAllowedImageHost(urlOrHost: string): boolean`**:
    - Bloqueia explicitamente:
@@ -254,7 +254,7 @@ A prática recomendada pelo GitHub Security Lab consiste em **nunca interpolar v
 
 ### 2.3 Auditoria dos Workflows de Automação e CI
 
-Auditoria completa realizada em todos os 5 workflows em `.github/workflows/`:
+Auditoria completa realizada em todos os 7 workflows em `.github/workflows/`:
 
 | Workflow | Arquivo | Inputs Externos | Interpolação no `run:` | Gatilhos & Permissões | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -268,11 +268,11 @@ Auditoria completa realizada em todos os 5 workflows em `.github/workflows/`:
 
 ### 2.4 Hardening de Gatilhos (Remoção de `on: push` nos crons), Least-Privilege e Isolamento de Testes
 
-- **Remoção de `on: push` em produção**: Nenhum dos 4 workflows de automação (`cron-*.yml`) possui gatilho `push` ou `pull_request`. Isso impede que commits administrativos, merges ou ajustes de código na `main` disparem e-mails, alertas no Discord/Telegram, publicação de notícias ou auditorias de afiliados fora da janela de agendamento.
-- **Execução exclusiva dos crons**: Os 4 pipelines rodam estritamente nos horários programados (`schedule`) ou quando acionados manualmente (`workflow_dispatch`, com opção `dry_run` tanto na newsletter quanto no rastreador de jogos grátis do Discord).
+- **Remoção de `on: push` em produção**: Nenhum dos 6 workflows de produção (5 `cron-*.yml` + `backfill-editorial-covers.yml`) possui gatilho `push` ou `pull_request`. Isso impede que commits administrativos, merges ou ajustes de código na `main` disparem e-mails, alertas no Discord/Telegram, publicação de notícias, podcast, backfill de capas ou auditorias de afiliados fora da janela de execução.
+- **Execução exclusiva dos crons e backfills**: Os 5 pipelines agendados rodam estritamente nos horários programados (`schedule`) ou quando acionados manualmente (`workflow_dispatch`, com opção `dry_run`), e `backfill-editorial-covers.yml` roda exclusivamente via `workflow_dispatch`.
 - **CI de Qualidade Sem Segredos**: O workflow `.github/workflows/ci.yml` executa `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:scripts` e `npm run build` em `push` / `pull_request` para `main` sem acesso a `environment: Production` nem segredos sensíveis.
 - **Guardrails de Isolamento em Testes**: Tanto `tests/setup-isolation.ts` (Vitest) quanto `scripts/lib/test-env-guard.ts` (scripts em `scripts/test-*.ts`) removem credenciais de Supabase, Upstash, Resend, Telegram, Discord, X e Gemini por padrão — scripts que gravam em banco real exigem explicitamente `ALLOW_LIVE_DB_TESTS=true`.
-- **Menor Privilégio e Isolamento**: Todos os 5 workflows declaram explicitamente `permissions: contents: read` no nível raiz, e os 4 crons isolam credenciais em `environment: Production` no job.
+- **Menor Privilégio e Isolamento**: Todos os 7 workflows declaram explicitamente `permissions: contents: read` no nível raiz, e os 6 workflows de produção isolam credenciais em `environment: Production` no job.
 
 ---
 

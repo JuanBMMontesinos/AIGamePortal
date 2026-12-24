@@ -67,7 +67,7 @@ Módulo: [lib/services/r2-storage.ts](../lib/services/r2-storage.ts)
 - **Chaves Imutáveis (`buildCoverObjectKey`)**: objetos gravados em `covers/YYYY/MM/<slug>-<6hex>.jpg` com `Cache-Control: public, max-age=31536000, immutable`, evitando cache obsoleto em CDNs e crawlers sociais ao regenerar capas.
 - **Segurança & Allowlist**:
   - `ALLOWED_IMAGE_HOST_PATTERNS` ([lib/utils.ts](../lib/utils.ts)) inclui estaticamente `"*.madebyai.work"` (funcionando em Client Components como `NewsCard` e `ArticleCoverImage`, onde env vars privadas não existem) e valida o hostname exato configurado em `NEXT_PUBLIC_R2_COVERS_BASE_URL` / `R2_COVERS_PUBLIC_BASE_URL` / `R2_PUBLIC_BASE_URL` — sem abrir wildcard inseguro para `*.r2.dev`.
-  - [next.config.ts](../next.config.ts) libera `*.madebyai.work` e a origin pública R2 configurada em `images.remotePatterns` e na diretiva `img-src` da CSP.
+  - [next.config.ts](../next.config.ts) libera `*.madebyai.work` e a origin pública R2 configurada em `images.remotePatterns` e na diretiva `img-src` da CSP, além de expor automaticamente no build a origin HTTPS validada em `env.NEXT_PUBLIC_R2_COVERS_BASE_URL` via `resolvePublicR2CoversOrigin()` (dispensando duplicar manualmente a variável para buckets fora de `*.madebyai.work`, como `pub-xxx.r2.dev`).
 
 ---
 
