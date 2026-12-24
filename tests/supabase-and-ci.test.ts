@@ -66,4 +66,27 @@ describe("Supabase Client Hardening & GitHub Actions Workflows", () => {
       expect(content).toMatch(/^permissions\s*:\s*\r?\n\s+contents\s*:\s*read\b/m);
     }
   });
+
+  it("prioritizes vars.NEXT_PUBLIC_SITE_URL over secrets.NEXT_PUBLIC_SITE_URL in production workflows", () => {
+    const workflowsWithSiteUrl = [
+      "cron-sync-news.yml",
+      "cron-daily-podcast.yml",
+      "cron-discord-deals.yml",
+      "cron-weekly-newsletter.yml",
+      "backfill-editorial-covers.yml",
+    ];
+
+    for (const file of workflowsWithSiteUrl) {
+      const content = fs.readFileSync(
+        path.resolve(process.cwd(), ".github/workflows", file),
+        "utf8"
+      );
+      expect(content).toContain(
+        "NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || secrets.NEXT_PUBLIC_SITE_URL }}"
+      );
+      expect(content).not.toContain(
+        "NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL || vars.NEXT_PUBLIC_SITE_URL }}"
+      );
+    }
+  });
 });

@@ -26,7 +26,7 @@ import {
   resolveInstagramEditorialCardUrl,
 } from "@/lib/services/instagram-card";
 import { sanitizeLogPayload, sanitizeSingleLine } from "@/lib/services/logger";
-import { isLogEligibleForAutoRetry } from "@/lib/services/dlq-reprocessor";
+import { isLogEligibleForAutoRetry, reprocessFailedLogTask } from "@/lib/services/dlq-reprocessor";
 import {
   buildDoubleOptInEmailTemplate,
   buildWeeklyNewsletterTemplate,
@@ -34,7 +34,7 @@ import {
 } from "@/lib/services/newsletter-email";
 import { serializeJsonLd } from "@/lib/seo/structured-data";
 import { DEFAULT_SOCIAL_SETTINGS } from "@/lib/data/social-admin";
-import type { Post, AffiliateProduct } from "@/types/database";
+import type { AISystemLog, Post, AffiliateProduct } from "@/types/database";
 
 describe("Item 14 - Resiliência do Pipeline, SSRF, DLQ, Instagram e Escaping", () => {
   const prevEnv: Record<string, string | undefined> = {};
@@ -464,6 +464,128 @@ describe("Item 14 - Resiliência do Pipeline, SSRF, DLQ, Instagram e Escaping", 
           metadata: { slug: "gta-vi-trailer" },
         })
       ).toBe(false);
+    });
+
+    it("reprocessFailedLogTask reprocessa log social_facebook de episódio de podcast em dry-run e envio real", async () => {
+      prevEnv.FACEBOOK_PAGE_ID = process.env.FACEBOOK_PAGE_ID;
+      prevEnv.FACEBOOK_PAGE_ACCESS_TOKEN = process.env.FACEBOOK_PAGE_ACCESS_TOKEN;
+      prevEnv.NEXT_PUBLIC_SITE_URL = process.env.NEXT_PUBLIC_SITE_URL;
+      process.env.FACEBOOK_PAGE_ID = "123456789012345";
+      process.env.FACEBOOK_PAGE_ACCESS_TOKEN =
+        "EAABFakePageToken1234567890123456789012345678901234567890";
+      process.env.NEXT_PUBLIC_SITE_URL = "https://madebyaigames.work";
+
+      const podcastLog = {
+        id: "11111111-2222-4333-8444-555555555555",
+        service: "social_facebook",
+        action: "publish_post",
+        level: "error",
+        status: "failed",
+        task_completed: false,
+        is_retryable: true,
+        resolved_at: null,
+        message: "Timeout ao publicar episódio no Facebook",
+        metadata: { slug: "podcast/ep-5-silksong" },
+      } as unknown as AISystemLog;
+
+      let updatedLogPayload: Record<string, any> | null = null;
+      let updatedLogId: string | null = null;
+
+      const mockSupabase = {
+        from(table: string) {
+          if (table === "podcast_episodes") {
+            return {
+              select() {
+                return {
+                  eq(_col: string, value: string) {
+                    return {
+                      async maybeSingle() {
+                        if (value !== "ep-5-silksong") {
+                          return { data: null, error: null };
+                        }
+                        return {
+                          data: {
+                            episode_number: 5,
+                            title: "Patch em Silksong e novidades do PS Plus",
+                            slug: "ep-5-silksong",
+                            summary: "Resumo diário das notícias gamer.",
+                            duration_seconds: 499,
+                            cover_image_url: "https://madebyai.work/podcast-cover.jpg",
+                            source_post_ids: ["post-a"],
+                          },
+                          error: null,
+                        };
+                      },
+                    };
+                  },
+                };
+              },
+            };
+          }
+          if (table === "posts") {
+            return {
+              select() {
+                return {
+                  async in() {
+                    return {
+                      data: [{ id: "post-a", title: "Silksong recebe patch 1.1" }],
+                      error: null,
+                    };
+                  },
+                };
+              },
+            };
+          }
+          if (table === "ai_system_logs") {
+            return {
+              update(payload: Record<string, any>) {
+                updatedLogPayload = payload;
+                return {
+                  async eq(_col: string, id: string) {
+                    updatedLogId = id;
+                    return { error: null };
+                  },
+                };
+              },
+            };
+          }
+          throw new Error(`Tabela inesperada no mock: ${table}`);
+        },
+      } as any;
+
+      const dryRes = await reprocessFailedLogTask(podcastLog, {
+        dryRun: true,
+        supabase: mockSupabase,
+      });
+      expect(dryRes.success).toBe(true);
+      expect(dryRes.dryRun).toBe(true);
+      expect(dryRes.message).toContain('"/podcast/ep-5-silksong"');
+
+      const originalFetch = globalThis.fetch;
+      let capturedUrl = "";
+      let capturedBody: any = null;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        capturedUrl = String(input);
+        capturedBody = init?.body ? JSON.parse(String(init.body)) : null;
+        return new Response(JSON.stringify({ id: "123456789012345_554433" }), { status: 200 });
+      }) as any;
+
+      try {
+        const liveRes = await reprocessFailedLogTask(podcastLog, {
+          supabase: mockSupabase,
+          socialSettings: { ...DEFAULT_SOCIAL_SETTINGS, is_facebook_enabled: true },
+        });
+        expect(liveRes.success).toBe(true);
+        expect(liveRes.message).toContain('"/podcast/ep-5-silksong"');
+        expect(capturedUrl).toBe("https://graph.facebook.com/v25.0/123456789012345/feed");
+        expect(capturedBody.link).toBe("https://madebyaigames.work/podcast/ep-5-silksong");
+        expect(capturedBody.message).toContain("Ep. #5");
+        expect(capturedBody.message).toContain("Silksong recebe patch 1.1");
+        expect(updatedLogPayload).toEqual({ task_completed: true });
+        expect(updatedLogId).toBe(podcastLog.id);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
     });
 
     it("escapa XSS/HTML em templates de newsletter e caracteres '<' em JSON-LD", () => {
