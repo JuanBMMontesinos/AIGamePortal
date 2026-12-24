@@ -151,7 +151,7 @@ npm run deals:discord
 ## 8. Agendamento no GitHub Actions
 
 - **Jogos Grátis (`.github/workflows/cron-discord-deals.yml`)**:
-  - **Environment & Permissões**: Executa no `environment: Production` com `permissions: contents: read`, recebendo `DISCORD_WEBHOOK_FREE_GAMES`, `SUPABASE_SERVICE_ROLE_KEY` de `secrets.*` e `SUPABASE_URL` / `NEXT_PUBLIC_SITE_URL` com fallback `secrets.* || vars.*`.
+  - **Environment & Permissões**: Executa no `environment: Production` com `permissions: contents: read`, recebendo `DISCORD_WEBHOOK_FREE_GAMES`, `SUPABASE_SERVICE_ROLE_KEY` de `secrets.*`, `NEXT_PUBLIC_SITE_URL` com precedência `vars.* || secrets.*` e `SUPABASE_URL` com fallback `secrets.* || vars.*`.
   - **Gatilhos**: Exclusivamente via `schedule` (a cada 2 horas, `0 */2 * * *`) e `workflow_dispatch` (sem `on: push`, evitando disparos automáticos ao commitar na `main`).
   - **Disparo Manual (`workflow_dispatch`)**: Suporte ao botão `Run workflow` na interface do GitHub Actions com opção booleana `dry_run` (`default: false`), mapeada de forma segura via `env: INPUT_DRY_RUN` para acionar `--dry-run` sem enviar alertas reais ao Discord.
   - **Prevenção de Colisão**: Concorrência configurada para impedir duas execuções simultâneas.

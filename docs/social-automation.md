@@ -221,6 +221,7 @@ A função `generateSocialCopy(payload)` transforma os metadados brutos do artig
    INSTAGRAM_BUSINESS_ACCOUNT_ID=seu_ig_business_account_id
    INSTAGRAM_ACCESS_TOKEN=seu_token_meta_permanente
    ```
+   > **Precedência de `NEXT_PUBLIC_SITE_URL` no GitHub Actions (`Environment: Production`):** os workflows `.github/workflows/cron-sync-news.yml` e `.github/workflows/cron-daily-podcast.yml` resolvem `NEXT_PUBLIC_SITE_URL` como `${{ vars.NEXT_PUBLIC_SITE_URL || secrets.NEXT_PUBLIC_SITE_URL }}`. Assim, atualizar o domínio em **Variables** do ambiente `Production` prevalece sobre qualquer secret legado, evitando erros `INSTAGRAM_MEDIA_ERROR` (`code 9004 / subcode 2207052`) causados por URLs de card apontando para domínio antigo.
 
 ---
 
