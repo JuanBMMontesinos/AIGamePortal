@@ -51,12 +51,12 @@ Configurados em `next.config.ts` no hook `async headers()` para a rota global `/
 
 ```text
 default-src 'self';
-script-src 'self' 'unsafe-inline' 'unsafe-eval' https://pagead2.googlesyndication.com https://adservice.google.com https://www.googletagservices.com https://tpc.googlesyndication.com https://ep1.adtrafficquality.google;
-style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
+script-src 'self' 'unsafe-inline' 'unsafe-eval' https://pagead2.googlesyndication.com https://adservice.google.com https://www.googletagservices.com https://tpc.googlesyndication.com https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google https://fundingchoicesmessages.google.com https://partner.googleadservices.com https://securepubads.g.doubleclick.net https://googleads.g.doubleclick.net https://www.google.com;
+style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://fundingchoicesmessages.google.com;
 font-src 'self' https://fonts.gstatic.com data:;
-img-src 'self' data: blob: https://*.madebyaigames.work https://*.madebyai.work https://images.unsplash.com https://*.steamstatic.com https://*.steampowered.com https://*.playstation.com https://*.xbox.com https://*.s-microsoft.com https://*.thesourcemediaassets.com https://*.nintendo.com https://*.nintendolife.com https://nintendoeverything.com https://*.nintendoeverything.com https://m.media-amazon.com https://images-na.ssl-images-amazon.com https://*.media-amazon.com https://*.kabum.com.br https://*.nuuvem.com https://*.epicgames.com https://media.rawg.io https://images.igdb.com https://pcgamer.com https://*.pcgamer.com https://*.futurecdn.net https://*.eurogamer.net https://*.gamesindustry.biz https://*.reedpopservices.com https://*.gnwcdn.com https://*.ign.com https://*.ignimgs.com https://*.gamespot.com https://*.polygon.com https://videogameschronicle.com https://*.videogameschronicle.com https://gematsu.com https://*.gematsu.com https://rockpapershotgun.com https://*.rockpapershotgun.com https://destructoid.com https://*.destructoid.com https://preview.redd.it https://i.redd.it https://external-preview.redd.it https://*.redd.it https://gamespress.com https://*.gamespress.com https://gamerpower.com https://*.gamerpower.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com;
-connect-src 'self' https://*.supabase.co https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://ep1.adtrafficquality.google https://rawg.io https://api.rawg.io;
-frame-src 'self' https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://www.google.com https://pagead2.googlesyndication.com;
+img-src 'self' data: blob: https://*.madebyaigames.work https://*.madebyai.work https://images.unsplash.com https://*.steamstatic.com https://*.steampowered.com https://*.playstation.com https://*.xbox.com https://*.s-microsoft.com https://*.thesourcemediaassets.com https://*.nintendo.com https://*.nintendolife.com https://nintendoeverything.com https://*.nintendoeverything.com https://m.media-amazon.com https://images-na.ssl-images-amazon.com https://*.media-amazon.com https://*.kabum.com.br https://*.nuuvem.com https://*.epicgames.com https://media.rawg.io https://images.igdb.com https://pcgamer.com https://*.pcgamer.com https://*.futurecdn.net https://*.eurogamer.net https://*.gamesindustry.biz https://*.reedpopservices.com https://*.gnwcdn.com https://*.ign.com https://*.ignimgs.com https://*.gamespot.com https://*.polygon.com https://videogameschronicle.com https://*.videogameschronicle.com https://gematsu.com https://*.gematsu.com https://rockpapershotgun.com https://*.rockpapershotgun.com https://destructoid.com https://*.destructoid.com https://preview.redd.it https://i.redd.it https://external-preview.redd.it https://*.redd.it https://gamespress.com https://*.gamespress.com https://gamerpower.com https://*.gamerpower.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://*.googlesyndication.com https://*.doubleclick.net https://*.gstatic.com https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google https://fundingchoicesmessages.google.com https://www.google.com https://www.google.com.br;
+connect-src 'self' https://*.supabase.co https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google https://fundingchoicesmessages.google.com https://adservice.google.com https://csi.gstatic.com https://tpc.googlesyndication.com https://*.googlesyndication.com https://*.doubleclick.net https://rawg.io https://api.rawg.io;
+frame-src 'self' https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://www.google.com https://pagead2.googlesyndication.com https://*.safeframe.googlesyndication.com https://*.googlesyndication.com https://*.doubleclick.net https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google https://fundingchoicesmessages.google.com;
 object-src 'none';
 base-uri 'self';
 form-action 'self';
@@ -67,26 +67,26 @@ upgrade-insecure-requests;
 1. **`default-src 'self'`**: Qualquer recurso não explicitado tem como padrão o bloqueio ou permissão estrita apenas da própria origem.
 2. **`script-src`**:
    - `'self'`: Permite scripts compilados do Next.js.
-   - `'unsafe-inline'` / `'unsafe-eval'`: Necessário para scripts de hidratação do React, temas (next-themes) e bibliotecas de runtime.
-   - `https://pagead2.googlesyndication.com`, `https://adservice.google.com`, `https://www.googletagservices.com`, `https://tpc.googlesyndication.com`, `https://ep1.adtrafficquality.google`: SDK do Google AdSense, telemetria de qualidade de anúncios e Google Publisher Tags.
+   - `'unsafe-inline'` / `'unsafe-eval'`: Necessário para scripts de hidratação do React, Consent Mode v2 bootstrap, temas (next-themes) e bibliotecas de runtime.
+   - `https://pagead2.googlesyndication.com`, `https://adservice.google.com`, `https://www.googletagservices.com`, `https://tpc.googlesyndication.com`, `https://ep1.adtrafficquality.google`, `https://ep2.adtrafficquality.google`, `https://fundingchoicesmessages.google.com`, `https://partner.googleadservices.com`, `https://securepubads.g.doubleclick.net`, `https://googleads.g.doubleclick.net`, `https://www.google.com`: SDK do Google AdSense, telemetria Sodar/qualidade de tráfego, CMP (Funding Choices) e Google Publisher Tags.
 3. **`style-src`**:
    - `'self'`: Folhas de estilo da aplicação.
    - `'unsafe-inline'`: Estilos injetados em runtime pelo Next.js/Tailwind CSS e transições de tema escuro/claro.
-   - `https://fonts.googleapis.com`: Folhas de estilo de fontes do Google.
+   - `https://fonts.googleapis.com` e `https://fundingchoicesmessages.google.com`: Folhas de estilo de fontes e mensagens de consentimento do Google.
 4. **`font-src`**:
    - `'self'` e `https://fonts.gstatic.com`: Permite arquivos WOFF2 de fontes (`Inter`, `Outfit`).
    - `data:`: Fontes embutidas em base64.
 5. **`img-src`**:
    - `'self'`, `data:`, `blob:`: Imagens locais, ícones SVG em data-uri e miniaturas dinâmicas.
    - Allowlist estrita de CDNs e domínios raiz oficiais: Unsplash, Steam (`steamstatic.com`, `steampowered.com`), PlayStation, Xbox (`xbox.com`, `s-microsoft.com`, `thesourcemediaassets.com`), Nintendo (`nintendo.com`, `nintendolife.com`, `nintendoeverything.com`), lojas de afiliados (`media-amazon.com`, `kabum.com.br`, `nuuvem.com`), Epic Games, RAWG, IGDB, veículos editoriais (incluindo domínios raiz como `pcgamer.com`, `videogameschronicle.com`, `rockpapershotgun.com`, `destructoid.com`, `gamespress.com`) e GamerPower (`gamerpower.com`, `*.gamerpower.com`), necessários porque com `images.unoptimized: true` o navegador carrega as imagens diretamente das origens.
-   - `pagead2.googlesyndication.com`, `googleads.g.doubleclick.net`, `tpc.googlesyndication.com`: Pixels e criativos do AdSense.
+   - `*.googlesyndication.com`, `*.doubleclick.net`, `*.gstatic.com`, `ep1/ep2.adtrafficquality.google`, `fundingchoicesmessages.google.com`, `www.google.com(.br)`: Pixels, ícones AdChoices e criativos do Google AdSense/CMP.
 6. **`connect-src`**:
    - `'self'`: APIs locais do Next.js.
    - `https://*.supabase.co`: Comunicação segura com o banco PostgreSQL / Supabase REST e Auth.
-   - Google AdSense: Telemetria de impressões e cliques.
+   - Google AdSense & CMP (`*.googlesyndication.com`, `*.doubleclick.net`, `ep1/ep2.adtrafficquality.google`, `fundingchoicesmessages.google.com`, `adservice.google.com`, `csi.gstatic.com`): Telemetria de impressões, cliques, qualidade de tráfego e consentimento.
    - `https://rawg.io`, `https://api.rawg.io`: Enriquecimento de metadados de jogos.
 7. **`frame-src`**:
-   - Permite os iframes de entrega de criativos do Google AdSense (`googleads.g.doubleclick.net`, `tpc.googlesyndication.com`, `www.google.com`, `pagead2.googlesyndication.com`).
+   - Permite os iframes de entrega de criativos SafeFrame, Sodar e CMP do Google AdSense (`*.safeframe.googlesyndication.com`, `*.googlesyndication.com`, `*.doubleclick.net`, `ep1/ep2.adtrafficquality.google`, `fundingchoicesmessages.google.com`, `www.google.com`).
 8. **`object-src 'none'`**:
    - Neutraliza completamente a execução de plugins legados do navegador (Flash, Java Applets).
 9. **`base-uri 'self'`**:

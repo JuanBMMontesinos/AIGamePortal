@@ -17,12 +17,23 @@ import { PodcastAudioPlayer } from "@/components/podcast-player";
 export const revalidate = 1800;
 
 export async function generateMetadata(): Promise<Metadata> {
-  const showMeta = getPublicPodcastShowMeta();
+  const [showMeta, episodes] = await Promise.all([
+    Promise.resolve(getPublicPodcastShowMeta()),
+    getPublishedPodcastEpisodes(1),
+  ]);
   const pageUrl = `${showMeta.siteUrl}/podcast`;
 
   return {
     title: `${showMeta.title} — Podcast Gamer`,
     description: showMeta.description,
+    ...(episodes.length === 0
+      ? {
+          robots: {
+            index: false,
+            follow: true,
+          },
+        }
+      : {}),
     alternates: {
       canonical: pageUrl,
       types: {
@@ -146,7 +157,7 @@ export default async function PodcastPage() {
       <section className="space-y-5">
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-black text-zinc-900 dark:text-white">
-            {episodes.length === 0 ? "Em Breve" : "Episódios Anteriores"}
+            {episodes.length === 0 ? "Acervo de Episódios" : "Episódios Anteriores"}
           </h2>
           {episodes.length > 0 && (
             <span className="text-xs font-medium text-zinc-500">
@@ -159,10 +170,10 @@ export default async function PodcastPage() {
           <div className="rounded-2xl border border-zinc-200 dark:border-gamer-800 bg-white dark:bg-gamer-900 p-8 text-center space-y-3">
             <Headphones className="w-10 h-10 text-[#1DB954] mx-auto" />
             <h3 className="font-bold text-lg text-zinc-900 dark:text-white">
-              O primeiro boletim diário está sendo preparado
+              Nenhum episódio publicado neste acervo no momento
             </h3>
             <p className="text-sm text-zinc-600 dark:text-zinc-400 max-w-md mx-auto">
-              Todos os dias às 19:00 (BRT), reuniremos as principais notícias gamer do portal em um resumo rápido em áudio para ouvir no portal ou no Spotify.
+              Acompanhe a cobertura completa de notícias na página inicial ou assine o feed RSS do programa para receber as próximas edições diárias em áudio.
             </p>
           </div>
         ) : previousEpisodes.length === 0 ? (

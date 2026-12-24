@@ -109,6 +109,16 @@ export function Footer({ discordInviteUrl }: FooterProps = {}) {
             </h4>
             <ul className="space-y-2 text-sm text-zinc-600 dark:text-zinc-400">
               <li>
+                <Link href="/sobre" className="hover:text-brand-purple transition-colors">
+                  Sobre Nós
+                </Link>
+              </li>
+              <li>
+                <Link href="/contato" className="hover:text-brand-purple transition-colors">
+                  Contato & Redação
+                </Link>
+              </li>
+              <li>
                 <Link href="/transparencia-editorial" className="hover:text-brand-purple transition-colors flex items-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5 text-brand-purple" />
                   Transparência Editorial
@@ -199,6 +209,14 @@ export function Footer({ discordInviteUrl }: FooterProps = {}) {
           <div className="flex items-center flex-wrap gap-4">
             <SocialLinks variant="footer-bottom" discordUrl={discordInviteUrl} />
             <span className="hidden sm:inline">•</span>
+            <Link href="/sobre" className="hover:underline">
+              Sobre
+            </Link>
+            <span>•</span>
+            <Link href="/contato" className="hover:underline">
+              Contato
+            </Link>
+            <span>•</span>
             <Link href="/termos" className="hover:underline">
               Termos de Uso
             </Link>

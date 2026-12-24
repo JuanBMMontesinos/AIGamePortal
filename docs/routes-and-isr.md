@@ -8,23 +8,26 @@ Este documento detalha o sistema de roteamento baseado no **Next.js App Router**
 
 | Rota HTTP | Arquivo no Projeto | Tipo de Renderização | Cache / Revalidação | Descrição |
 | :--- | :--- | :---: | :---: | :--- |
-| `GET /` | [app/page.tsx](file:///d:/IAProjects/AIGamePortal/app/page.tsx) | Estático (SSG + ISR) | `120s` ou via webhook | Homepage com Hero em destaque (Pág. 1), Grid de Notícias e Paginação clássica (`?page=X`). |
-| `GET /noticias/[slug]` | [app/noticias/[slug]/page.tsx](file:///d:/IAProjects/AIGamePortal/app/noticias/[slug]/page.tsx) | Estático (SSG + ISR) | `1800s` (30m Edge Cache) | Matéria completa com TL;DR, Ficha Técnica, Sentimento, E-E-A-T e JSON-LD. |
-| `GET /categoria/[slug]` | [app/categoria/[slug]/page.tsx](file:///d:/IAProjects/AIGamePortal/app/categoria/[slug]/page.tsx) | Estático (SSG + ISR) | `1800s` (30m Edge Cache) | Feed filtrado por plataforma com grid de 12 matérias e Paginação clássica (`?page=X`). |
-| `GET /jogos` | [app/jogos/page.tsx](file:///d:/IAProjects/AIGamePortal/app/jogos/page.tsx) | Estático (SSG + ISR) | `3600s` (1h) ou webhook | Diretório geral de Centrais de Jogos Permanentes (SEO Long-Tail). |
-| `GET /jogos/[slug]` | [app/jogos/[slug]/page.tsx](file:///d:/IAProjects/AIGamePortal/app/jogos/[slug]/page.tsx) | Estático (SSG + ISR) | `1800s` (30m Edge Cache) | Central do jogo com Hero, Ficha Técnica, Linha do Tempo, Onde Comprar e Schema VideoGame. |
-| `GET /podcast` | [app/podcast/page.tsx](file:///h:/IAProjects/AIGamePortal/app/podcast/page.tsx) | Estático (SSG + ISR) | `1800s` (30m Edge Cache) | Página oficial do Boletim Diário em Áudio com player HTML5 próprio, botões Spotify/RSS e JSON-LD `PodcastSeries`. |
-| `GET /podcast/[slug]` | [app/podcast/[slug]/page.tsx](file:///h:/IAProjects/AIGamePortal/app/podcast/[slug]/page.tsx) | Estático (SSG + ISR) | `1800s` (30m Edge Cache) | Episódio completo com player HTML5, show notes em Markdown sanitizado, matérias citadas e JSON-LD `PodcastEpisode`. |
+| `GET /` | [app/(editorial)/page.tsx](../app/(editorial)/page.tsx) | Estático (SSG + ISR) | `120s` ou via webhook | Homepage com Hero em destaque (Pág. 1), Grid de Notícias e Paginação canônica (`/pagina/N`). |
+| `GET /noticias/[slug]` | [app/(editorial)/noticias/[slug]/page.tsx](../app/(editorial)/noticias/[slug]/page.tsx) | Estático (SSG + ISR) | `1800s` (30m Edge Cache) | Matéria completa com TL;DR, Ficha Técnica, Sentimento, E-E-A-T e JSON-LD. |
+| `GET /categoria/[slug]` | [app/(editorial)/categoria/[slug]/page.tsx](../app/(editorial)/categoria/[slug]/page.tsx) | Estático (SSG + ISR) | `1800s` (30m Edge Cache) | Feed filtrado por plataforma com grid de 12 matérias (`noindex` se vazia). |
+| `GET /jogos` | [app/(editorial)/jogos/page.tsx](../app/(editorial)/jogos/page.tsx) | Estático (SSG + ISR) | `3600s` (1h) ou webhook | Diretório geral de Centrais de Jogos Permanentes. |
+| `GET /jogos/[slug]` | [app/(editorial)/jogos/[slug]/page.tsx](../app/(editorial)/jogos/[slug]/page.tsx) | Estático (SSG + ISR) | `1800s` (30m Edge Cache) | Central do jogo com Hero, Ficha Técnica, Linha do Tempo, Onde Comprar e Schema VideoGame. |
+| `GET /podcast` | [app/(editorial)/podcast/page.tsx](../app/(editorial)/podcast/page.tsx) | Estático (SSG + ISR) | `1800s` (30m Edge Cache) | Página oficial do Boletim Diário em Áudio com player HTML5 próprio, botões Spotify/RSS e JSON-LD `PodcastSeries` (`noindex` se vazia). |
+| `GET /podcast/[slug]` | [app/(editorial)/podcast/[slug]/page.tsx](../app/(editorial)/podcast/[slug]/page.tsx) | Estático (SSG + ISR) | `1800s` (30m Edge Cache) | Episódio completo com player HTML5, show notes em Markdown sanitizado, matérias citadas e JSON-LD `PodcastEpisode`. |
 | `GET /podcast.xml` | [app/podcast.xml/route.ts](file:///h:/IAProjects/AIGamePortal/app/podcast.xml/route.ts) | Route Handler RSS | `force-dynamic` (`s-maxage=300`) | Feed RSS 2.0 de podcast (`itunes:*` + `<enclosure type="audio/mpeg">`) para sincronização automática no Spotify for Creators. |
 | `GET /admin/podcast` | [app/admin/podcast/page.tsx](file:///h:/IAProjects/AIGamePortal/app/admin/podcast/page.tsx) | Privado (`noindex`) | `force-dynamic` | Painel administrativo do podcast (chave mestre, modo `published`/`draft`, vozes IA, Cloudflare R2 e episódios). |
 | `GET / PATCH / DELETE /api/admin/podcast` | [app/api/admin/podcast/route.ts](file:///h:/IAProjects/AIGamePortal/app/api/admin/podcast/route.ts) | Route Handler Privado | `no-store` | API autenticada (HMAC + rate limit) para configurações globais e CRUD de episódios (com remoção no R2 e revalidação ISR). |
 | `GET /api/metrics/summary` | [app/api/metrics/summary/route.ts](file:///d:/IAProjects/AIGamePortal/app/api/metrics/summary/route.ts) | Route Handler Privado | Privado (`no-store`) | Endpoint restrito a administradores (HMAC / x-admin-key) com telemetria completa. |
 | `GET /api/metrics/public` | [app/api/metrics/public/route.ts](file:///h:/IAProjects/AIGamePortal/app/api/metrics/public/route.ts) | Route Handler Público | `300s` (5m Edge Cache) | Endpoint público sanitizado expondo apenas contadores de posts e plataformas. |
 | `POST /api/posts/[slug]/view` | [app/api/posts/[slug]/view/route.ts](file:///h:/IAProjects/AIGamePortal/app/api/posts/[slug]/view/route.ts) | Route Handler Dinâmico | `no-store` | Contabiliza visualizações via RPC `increment_post_views` sem quebrar o cache ISR/CDN da página. |
-| `GET /transparencia-editorial`| [app/transparencia-editorial/page.tsx](file:///h:/IAProjects/AIGamePortal/app/transparencia-editorial/page.tsx) | Estático Puro | Permanente | Manifesto de IA, diretrizes anti-alucinação e lista de feeds oficiais. |
-| `GET /busca` | [app/busca/page.tsx](file:///h:/IAProjects/AIGamePortal/app/busca/page.tsx) | Dynamic (`noindex, follow`) | Sob demanda | Busca pública de matérias com filtro de categoria e paginação. |
-| `GET /privacidade` | [app/privacidade/page.tsx](file:///h:/IAProjects/AIGamePortal/app/privacidade/page.tsx) | Estático Puro | Permanente | Política de Privacidade (LGPD), Google AdSense, cookies e direitos dos titulares. |
-| `GET /termos` | [app/termos/page.tsx](file:///h:/IAProjects/AIGamePortal/app/termos/page.tsx) | Estático Puro | Permanente | Termos de Uso, governança editorial de IA, propriedade intelectual e links afiliados. |
+| `GET /sobre` | [app/(editorial)/sobre/page.tsx](../app/(editorial)/sobre/page.tsx) | Estático Puro | Permanente | Página institucional Sobre Nós (missão, supervisão editorial, independência e JSON-LD `AboutPage`). |
+| `GET /contato` | [app/(editorial)/contato/page.tsx](../app/(editorial)/contato/page.tsx) | Estático Puro | Permanente | Canais diretos de Redação, Correções, DMCA, LGPD e Imprensa com cópia rápida de e-mail e JSON-LD `ContactPage`. |
+| `GET /transparencia-editorial`| [app/(editorial)/transparencia-editorial/page.tsx](../app/(editorial)/transparencia-editorial/page.tsx) | Estático Puro | Permanente | Expediente, supervisão humana, processo editorial e fontes acompanhadas. |
+| `GET /busca` | [app/busca/page.tsx](../app/busca/page.tsx) | Dynamic (`noindex, follow`) | Sob demanda | Busca pública de matérias com filtro de categoria e paginação (fora do Route Group `(editorial)`, sem `adsbygoogle.js`). |
+| `GET /privacidade` | [app/(editorial)/privacidade/page.tsx](../app/(editorial)/privacidade/page.tsx) | Estático Puro | Permanente | Política de Privacidade (LGPD), Google AdSense, Google Consent Mode v2, links obrigatórios do Google e direitos dos titulares. |
+| `GET /termos` | [app/(editorial)/termos/page.tsx](../app/(editorial)/termos/page.tsx) | Estático Puro | Permanente | Termos de Uso, governança editorial, Google AdSense, DMCA/direitos autorais e links afiliados. |
+| `GET /ads.txt` | [public/ads.txt](../public/ads.txt) | Estático Puro | `3600s` (`text/plain; charset=utf-8`) | Declaração autorizada de publicador do Google AdSense (`pub-5055819087281911`). |
 | `POST /api/revalidate` | [app/api/revalidate/route.ts](file:///h:/IAProjects/AIGamePortal/app/api/revalidate/route.ts) | Dynamic Route Handler | Não aplicável | Endpoint de revalidação ISR para o pipeline `sync-news.ts` e **Supabase Database Webhooks**. |
 | `GET /sitemap.xml` | [app/sitemap.ts](file:///h:/IAProjects/AIGamePortal/app/sitemap.ts) | Dynamic / ISR | `3600s` (1h) ou webhook | Sitemap padrão com até 5.000 URLs de matérias, categorias, hubs e páginas estáticas. |
 | `GET /news-sitemap.xml` | [app/news-sitemap.xml/route.ts](file:///h:/IAProjects/AIGamePortal/app/news-sitemap.xml/route.ts) | Route Handler XML | `force-dynamic` (`s-maxage=300`) | Google News Sitemap exclusivo (janela 48h, `<news:language>pt</news:language>`, fuso `-03:00`). |
@@ -40,7 +43,7 @@ Este documento detalha o sistema de roteamento baseado no **Next.js App Router**
 
 As rotas dinâmicas utilizam a função nativa `generateStaticParams()` para gerar os arquivos HTML durante a execução do `npm run build`:
 
-### 2.1 Em `app/noticias/[slug]/page.tsx`:
+### 2.1 Em `app/(editorial)/noticias/[slug]/page.tsx`:
 ```typescript
 export async function generateStaticParams() {
   const slugs = await getAllPostSlugs();
@@ -52,7 +55,7 @@ export async function generateStaticParams() {
 - **Comportamento em Build**: Todas as matérias presentes no banco (ou na base mock) são convertidas em arquivos `.html` estáticos e colocados na pasta `.next/server/app/noticias/`.
 - **Novas Matérias após o Build**: Quando um usuário acessa um slug que ainda não existia durante o build, o Next.js renderiza a página sob demanda na primeira requisição e, em seguida, armazena em cache o HTML gerado para todas as requisições subsequentes.
 
-### 2.2 Em `app/categoria/[slug]/page.tsx`:
+### 2.2 Em `app/(editorial)/categoria/[slug]/page.tsx`:
 ```typescript
 export async function generateStaticParams() {
   const slugs = await getAllCategorySlugs();

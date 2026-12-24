@@ -14,7 +14,7 @@ O ecossistema do Made By AI Games utiliza 5 pilares técnicos para garantir esse
 2. **Sitemap Padrão (`/sitemap.xml`)**: Índice abrangente de até 5.000 matérias, categorias, hubs de jogos e páginas estáticas com `lastModified` atualizado.
 3. **Google News Sitemap Exclusivo (`/news-sitemap.xml`)**: Feed XML com janela temporal estrita de **48 horas**, `<news:language>pt</news:language>` e fuso horário `-03:00`.
 4. **Feed RSS 2.0 Oficial (`/feed.xml`)**: Feed completo com namespaces `atom`, `media`, `content` e `dc`, descoberta automática via `<link rel="alternate" type="application/rss+xml">` e link no rodapé.
-5. **Metadados Discover & Schema.org Rich Results**: Metatag `max-image-preview: large` global (`app/layout.tsx`) e por matéria (`app/noticias/[slug]/page.tsx`), imagens de capa ≥ 1200px verificadas via `probeImageWidth` e JSON-LD (`NewsArticle` e `BreadcrumbList`) em `lib/seo/structured-data.ts`.
+5. **Metadados Discover & Schema.org Rich Results**: Metatag `max-image-preview: large` global (`app/layout.tsx`) e por matéria (`app/(editorial)/noticias/[slug]/page.tsx`), imagens de capa ≥ 1200px verificadas via `probeImageWidth` e JSON-LD (`NewsArticle`, `AboutPage`/`ContactPage` e `BreadcrumbList`) em `lib/seo/structured-data.ts`.
 
 ```mermaid
 graph TD
@@ -34,7 +34,7 @@ graph TD
 
 ## 2. Dados Estruturados Schema.org (JSON-LD)
 
-Em [app/noticias/[slug]/page.tsx](file:///h:/IAProjects/AIGamePortal/app/noticias/[slug]/page.tsx), o grafo JSON-LD é construído por `buildNewsArticleGraph(post, siteUrl)` e serializado com segurança XSS (`<` escapado para `\u003c`) por `serializeJsonLd()` em [lib/seo/structured-data.ts](file:///h:/IAProjects/AIGamePortal/lib/seo/structured-data.ts).
+Em [app/(editorial)/noticias/[slug]/page.tsx](../app/(editorial)/noticias/[slug]/page.tsx), o grafo JSON-LD é construído por `buildNewsArticleGraph(post, siteUrl)` e serializado com segurança XSS (`<` escapado para `\u003c`) por `serializeJsonLd()` em [lib/seo/structured-data.ts](../lib/seo/structured-data.ts).
 
 ### 2.1 Schema `NewsArticle`
 
@@ -128,7 +128,7 @@ Gera a trilha de navegação estruturada reconhecida pela SERP do Google:
 
 ## 3. Diretivas OpenGraph, Twitter Cards & Google Discover
 
-Tanto o `metadata` raiz em [app/layout.tsx](file:///h:/IAProjects/AIGamePortal/app/layout.tsx) quanto o `generateMetadata` de [app/noticias/[slug]/page.tsx](file:///h:/IAProjects/AIGamePortal/app/noticias/[slug]/page.tsx) (além de categorias, transparência e hubs de jogos) definem as instruções essenciais para o rastreador de cards do Discover e auto-descoberta do RSS:
+Tanto o `metadata` raiz em [app/layout.tsx](../app/layout.tsx) quanto o `generateMetadata` de [app/(editorial)/noticias/[slug]/page.tsx](../app/(editorial)/noticias/[slug]/page.tsx) (além de categorias, `/sobre`, `/contato`, transparência e hubs de jogos) definem as instruções essenciais para o rastreador de cards do Discover e auto-descoberta do RSS:
 
 ```typescript
 alternates: {
@@ -152,7 +152,7 @@ robots: {
 }
 ```
 
-Nas matérias (`app/noticias/[slug]/page.tsx`), `generateMetadata` emite dinamicamente `og:title`, `og:description`, `og:image` (HTTPS absoluto `1200x630`), `article:published_time` / `article:modified_time` com `-03:00` e `article:author` apontando para `${siteUrl}/transparencia-editorial`.
+Nas matérias (`app/(editorial)/noticias/[slug]/page.tsx`), `generateMetadata` emite dinamicamente `og:title`, `og:description`, `og:image` (HTTPS absoluto `1200x630`), `article:published_time` / `article:modified_time` com `-03:00` e `article:author` apontando para `${siteUrl}/transparencia-editorial`.
 
 ### Por que `max-image-preview: large` é indispensável?
 Sem esta instrução no cabeçalho `<meta name="robots">`, o Google Discover renderiza apenas thumbnails pequenas ou descarta o artigo de feeds dinâmicos do aplicativo Google no Android/iOS. Com `large`, o card ocupa a largura total da tela do smartphone, aumentando o CTR em mais de 300%.
@@ -168,10 +168,10 @@ O portal expõe dois sitemaps complementares configurados no [app/robots.ts](fil
 - **Revalidação**: Cache a cada 1 hora (`revalidate = 3600`) ou sob demanda via `/api/revalidate`.
 - **Conteúdo indexado**:
   - `https://madebyaigames.work` (`priority: 1.0`, `changeFrequency: 'always'`)
-  - `https://madebyaigames.work/jogos` (`priority: 0.9`, `changeFrequency: 'daily'`) e `/jogos/{slug}` (`priority: 0.85`, `changeFrequency: 'daily'`)
-  - `https://madebyaigames.work/podcast` (`priority: 0.85`, `changeFrequency: 'daily'`) e `/podcast/{slug}` (`priority: 0.8`, `changeFrequency: 'weekly'`)
+  - `https://madebyaigames.work/jogos` (`priority: 0.9`, `changeFrequency: 'daily'`) e `/jogos/{slug}` apenas para hubs com `>= MIN_INDEXABLE_HUB_POSTS` (nunca inclui hubs `noindex`)
+  - `https://madebyaigames.work/podcast` (incluído somente quando há episódios publicados) e `/podcast/{slug}` (`priority: 0.8`, `changeFrequency: 'weekly'`)
   - `https://madebyaigames.work/categoria/{slug}` (`priority: 0.8`, `changeFrequency: 'hourly'`)
-  - `https://madebyaigames.work/transparencia-editorial` (`priority: 0.5`, `changeFrequency: 'monthly'`)
+  - `https://madebyaigames.work/sobre` (`priority: 0.6`), `/contato` (`priority: 0.5`), `/transparencia-editorial` (`priority: 0.5`), `/privacidade` (`priority: 0.4`) e `/termos` (`priority: 0.4`)
   - Até 5.000 matérias publicadas no Supabase com `lastModified` atualizado (`priority: 0.9`, `changeFrequency: 'daily'`).
 
 ---
@@ -243,7 +243,17 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/api/", "/admin/"],
+        disallow: ["/api/", "/admin/", "/newsletter/"],
+      },
+      {
+        userAgent: "Mediapartners-Google",
+        allow: "/",
+        disallow: ["/api/", "/admin/", "/newsletter/"],
+      },
+      {
+        userAgent: "Google-Display-Ads-Bot",
+        allow: "/",
+        disallow: ["/api/", "/admin/", "/newsletter/"],
       },
     ],
     sitemap: [

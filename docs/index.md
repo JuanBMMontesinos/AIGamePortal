@@ -64,9 +64,10 @@ O **AIGamePortal** resolve o gargalo de tempo na produção de notícias sobre j
     - **Monitoramento em Tempo Real**: Telemetria unificada de agentes (`ai_writer`, `ai_embedding`, `ai_hub`), scrapers de feeds e publicadores de redes sociais com RLS estrito.
     - **Rastreamento de Tarefas Não Concluídas**: Identificação instantânea e triagem operacional de matérias não publicadas (`task_completed = false`).
     - **Governança e Retenção**: Expurgo controlado com RPC `purge_old_system_logs`, de-duplicação de erros no mesmo minuto e conformidade com CWE-117 e CWE-532.
-13. **Boletim Diário em Podcast (`Spotify RSS + Cloudflare R2`)**:
-    - **Pipeline Desacoplado (19:00 BRT)**: Workflow diário `.github/workflows/cron-daily-podcast.yml` seleciona 2–6 matérias das últimas 24h com diversidade de categoria, gera roteiro multi-speaker (`gemini-3.8-flash`), sintetiza vozes via `gemini-3.8-flash-tts` (`v1beta` reaproveitando `GeminiPool`), masteriza em MP3 CBR 128 kbps `-16 LUFS` com `ffmpeg` e publica no Cloudflare R2 (`@aws-sdk/client-s3`).
-    - **Distribuição Automática & Player Próprio**: Feed RSS 2.0 compatível com Spotify for Creators em `/podcast.xml`, páginas `/podcast` e `/podcast/[slug]` com player HTML5 próprio (`PodcastAudioPlayer`), Schema.org `PodcastSeries`/`PodcastEpisode`, painel `/admin/podcast` e divulgação cruzada em Telegram, Discord, Facebook e X.
+14. **Conformidade Google AdSense, Privacidade & Profundidade Editorial (`madebyaigames.work`)**:
+    - **Validação Estrita & `ads.txt`**: `lib/config/adsense.ts` centraliza e valida `ca-pub-5055819087281911` (16 dígitos), rejeitando placeholders e Customer IDs de 10 dígitos, enquanto `public/ads.txt` é servido com `Content-Type: text/plain; charset=utf-8` e cache controlado.
+    - **Isolamento via Route Group `app/(editorial)/`**: `adsbygoogle.js` carrega exclusivamente nas rotas editoriais (excluindo `/admin/*`, `/busca`, `/newsletter/*`, `404` e `error`), enquanto `app/layout.tsx` mantém a metatag `google-adsense-account` e o bootstrap síncrono do **Google Consent Mode v2** (`lib/config/consent.ts`), aliado à CSP expandida para SafeFrame, Sodar e Funding Choices CMP.
+    - **Páginas Institucionais, Crawlers & Gate Editorial**: páginas dedicadas `/sobre` e `/contato` (com `CopyEmailButton` e JSON-LD), `/privacidade` com todos os links obrigatórios do AdSense, `/termos` com procedimento DMCA, liberação explícita de `Mediapartners-Google` e `Google-Display-Ads-Bot` em `robots.ts`, sitemap livre de hubs `noindex` e gate `MIN_ARTICLE_WORD_COUNT=400` em `scripts/sync-news.ts` (1 retry automático + fallback `draft`).
 
 ---
 
@@ -134,43 +135,47 @@ d:/IAProjects/AIGamePortal/
 │   │       ├── admin-view.tsx          # Dashboard forense com KPIs, filtros e modais
 │   │       ├── login-form.tsx          # Autenticação segura por cookie/chave
 │   │       └── page.tsx                # Rota administrativa protegida com noindex
-│   ├── categoria/
-│   │   └── [slug]/
-│   │       └── page.tsx                # Feed dinâmico por categoria/plataforma
+│   ├── (editorial)/                    # Route Group editorial (injeta adsbygoogle.js sem afetar admin/busca/newsletter/404)
+│   │   ├── layout.tsx                  # Script nativo <script async src="...adsbygoogle.js?client=ca-pub-5055819087281911" />
+│   │   ├── categoria/[slug]/page.tsx   # Feed dinâmico por categoria/plataforma (noindex se vazia)
+│   │   ├── contato/page.tsx            # Página institucional Contato (Redação, DMCA, LGPD, Imprensa + ContactPage JSON-LD)
+│   │   ├── jogos/                      # Diretório e Centrais de Jogos (/jogos e /jogos/[slug])
+│   │   ├── noticias/[slug]/page.tsx    # Página completa do artigo + JSON-LD NewsArticle
+│   │   ├── pagina/[page]/page.tsx      # Paginação canônica da homepage (/pagina/2, /pagina/3...)
+│   │   ├── podcast/                    # Diretório e episódios do podcast (/podcast e /podcast/[slug])
+│   │   ├── privacidade/page.tsx        # Política de Privacidade (LGPD + requisitos AdSense + Consent Mode v2)
+│   │   ├── sobre/page.tsx              # Página institucional Sobre Nós (missão, supervisão e AboutPage JSON-LD)
+│   │   ├── termos/page.tsx             # Termos de Uso, governança editorial, AdSense e procedimento DMCA
+│   │   ├── transparencia-editorial/    # Expediente, revisão humana e fontes acompanhadas
+│   │   └── page.tsx                    # Homepage (Hero, Grid e Sidebar)
+│   ├── busca/page.tsx                  # Busca pública (noindex, fora de (editorial))
+│   ├── newsletter/                     # Confirmação Double Opt-In e descadastro (fora de (editorial))
 │   ├── feed.xml/
 │   │   └── route.ts                    # Feed RSS 2.0 oficial (últimas 50 matérias)
 │   ├── news-sitemap.xml/
 │   │   └── route.ts                    # Google News Sitemap exclusivo (janela 48h, pt, -03:00)
-│   ├── noticias/
-│   │   └── [slug]/
-│   │       └── page.tsx                # Página completa do artigo + JSON-LD
-│   ├── podcast/
-│   │   ├── page.tsx                    # Diretório do podcast com player HTML5 e JSON-LD PodcastSeries
-│   │   └── [slug]/
-│   │       └── page.tsx                # Página individual de episódio, show notes e matérias citadas
 │   ├── podcast.xml/
 │   │   └── route.ts                    # Feed RSS 2.0 de Podcast (Spotify for Creators / itunes:*)
-│   ├── transparencia-editorial/
-│   │   └── page.tsx                    # Manifesto de transparência e IA
 │   ├── apple-icon.png                  # Apple Touch Icon iOS/Safari (180x180, fundo #0a0a0e)
 │   ├── favicon.ico                     # Favicon multi-resolução RGBA (16x16, 32x32, 48x48)
 │   ├── globals.css                     # Variáveis de tema e tipografia rica
 │   ├── icon.png                        # Ícone PNG transparente para navegadores/Google Search (192x192)
-│   ├── layout.tsx                      # RootLayout (Header, Footer, ThemeProvider)
+│   ├── layout.tsx                      # RootLayout (meta google-adsense-account, Consent Mode v2, Header, Footer, Banner)
 │   ├── loading.tsx                     # Skeleton screens de transição
-│   ├── not-found.tsx                   # Página 404 personalizada gamer
-│   ├── page.tsx                        # Homepage (Hero, Grid e Sidebar)
-│   ├── robots.ts                       # Diretivas crawler com apontamento de sitemaps
-│   └── sitemap.ts                      # Sitemap padrão completo do portal
+│   ├── not-found.tsx                   # Página 404 personalizada gamer (fora de (editorial))
+│   ├── robots.ts                       # Diretivas crawler (*, Mediapartners-Google, Google-Display-Ads-Bot)
+│   └── sitemap.ts                      # Sitemap padrão (inclui /sobre e /contato; exclui hubs noindex)
 ├── components/                         # Componentes de interface modulares
 │   ├── AdBanner.tsx                    # Bloco de anúncios AdSense + Fallback com CLS = 0
 │   ├── AffiliateDealCard.tsx           # Card gamer de oferta recomendada
 │   ├── article-cover-image.tsx         # Capa da matéria com priority, fetchPriority=high e fallback
 │   ├── community-sentiment-box.tsx     # Card de repercussão Reddit/X
+│   ├── cookie-consent-banner.tsx       # Banner LGPD + Google Consent Mode v2 (oculto em /admin/*)
+│   ├── copy-email-button.tsx           # Botão acessível para copiar e-mail com aria-live
 │   ├── eeat-attribution-box.tsx        # Box de transparência e link da fonte
-│   ├── footer.tsx                      # Rodapé institucional (inclui link para /feed.xml)
+│   ├── footer.tsx                      # Rodapé institucional (links /sobre, /contato, /privacidade, /termos, /feed.xml)
 │   ├── game-metadata-card.tsx          # Ficha técnica sanitizada do jogo (Metacritic, specs)
-│   ├── header.tsx                      # Header fixo com navegação e tema
+│   ├── header.tsx                      # Header fixo com navegação, links institucionais e tema
 │   ├── hero-featured.tsx               # Banner principal de destaque
 │   ├── markdown-content.tsx            # Renderizador Markdown com tabelas limpas e afiliados
 │   ├── news-card.tsx                   # Card de matéria no feed com TL;DR e tags sanitizadas
@@ -204,9 +209,14 @@ d:/IAProjects/AIGamePortal/
 │   ├── seo-and-indexing.md             # SEO Técnico, Schema.org e Google News/Discover
 │   └── social-automation.md            # Módulo de Distribuição Multi-canal
 ├── public/                             # Ativos estáticos públicos
+│   ├── ads.txt                         # Declaração Google AdSense (pub-5055819087281911)
 │   ├── logo.png                        # Logotipo retangular oficial (600x60)
 │   └── og-image.png                    # Fallback OpenGraph em alta resolução (1200x630)
 ├── lib/                                # Utilitários e camada de dados
+│   ├── config/
+│   │   ├── adsense.ts                  # Validação estrita e resolução canônica ca-pub-5055819087281911
+│   │   ├── consent.ts                  # Bootstrap síncrono e update do Google Consent Mode v2
+│   │   └── gemini-models.ts            # Modelos Gemini centralizados
 │   ├── data/
 │   │   ├── affiliates.ts               # Camada de dados e consultas de afiliados
 │   │   ├── api.ts                      # Funções de busca com fallback gracioso

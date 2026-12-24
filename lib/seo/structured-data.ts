@@ -2,6 +2,7 @@ import { PodcastEpisode, Post } from "@/types/database";
 import { formatIsoWithTimezoneOffset, isValidImageUrl } from "@/lib/utils";
 import { PublicPodcastShowMeta } from "@/lib/data/podcast";
 import {
+  EDITORIAL_CONTACT_EMAIL,
   EDITORIAL_RESPONSIBLE_NAME,
   EDITORIAL_RESPONSIBLE_ROLE,
 } from "@/lib/constants/contact";
@@ -199,6 +200,75 @@ export function buildPodcastEpisodeGraph(
           { "@type": "ListItem", position: 1, name: "Início", item: cleanSiteUrl },
           { "@type": "ListItem", position: 2, name: "Podcast", item: podcastPageUrl },
           { "@type": "ListItem", position: 3, name: episode.title, item: episodeUrl },
+        ],
+      },
+    ],
+  };
+}
+
+/**
+ * Builds Schema.org AboutPage or ContactPage JSON-LD with Organization & BreadcrumbList.
+ */
+export function buildInstitutionalPageGraph({
+  type,
+  title,
+  description,
+  path,
+  siteUrl,
+}: {
+  type: "AboutPage" | "ContactPage";
+  title: string;
+  description: string;
+  path: string;
+  siteUrl: string;
+}) {
+  const cleanSiteUrl = siteUrl.replace(/\/+$/, "");
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const pageUrl = `${cleanSiteUrl}${normalizedPath}`;
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": type,
+        "@id": `${pageUrl}#webpage`,
+        name: title,
+        description,
+        url: pageUrl,
+        inLanguage: "pt-BR",
+        isPartOf: {
+          "@type": "WebSite",
+          name: "Made By AI Games",
+          url: cleanSiteUrl,
+        },
+        mainEntity: {
+          "@type": "Organization",
+          name: "Made By AI Games",
+          url: cleanSiteUrl,
+          logo: {
+            "@type": "ImageObject",
+            url: `${cleanSiteUrl}/logo.png`,
+            width: 600,
+            height: 60,
+          },
+          founder: {
+            "@type": "Person",
+            name: EDITORIAL_RESPONSIBLE_NAME,
+            jobTitle: EDITORIAL_RESPONSIBLE_ROLE,
+          },
+          contactPoint: {
+            "@type": "ContactPoint",
+            contactType: "editorial",
+            email: EDITORIAL_CONTACT_EMAIL,
+            availableLanguage: ["pt-BR", "en"],
+          },
+        },
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Início", item: cleanSiteUrl },
+          { "@type": "ListItem", position: 2, name: title, item: pageUrl },
         ],
       },
     ],

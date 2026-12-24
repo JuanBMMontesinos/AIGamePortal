@@ -46,6 +46,16 @@ export async function generateMetadata({
   const pageParam = parseInt(resolvedSearchParams?.page || "1", 10);
   const currentPage = isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
   const siteUrl = getSiteUrl();
+  const { total } = await getPostsByCategory(slug, 1, 1);
+  const emptyRobots =
+    total === 0
+      ? {
+          robots: {
+            index: false,
+            follow: true,
+          },
+        }
+      : {};
 
   if (currentPage > 1) {
     const title = `${category.name} • Notícias e Lançamentos (Página ${currentPage})`;
@@ -55,6 +65,7 @@ export async function generateMetadata({
     return {
       title,
       description,
+      ...emptyRobots,
       alternates: {
         canonical,
       },
@@ -83,6 +94,7 @@ export async function generateMetadata({
   return {
     title,
     description,
+    ...emptyRobots,
     alternates: {
       canonical,
     },
@@ -142,7 +154,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
             {category.name}
           </h1>
           <p className="mt-2 text-sm sm:text-base text-zinc-600 dark:text-zinc-300 leading-relaxed">
-            Cobertura automatizada e sintetizada dos principais lançamentos, comunicados oficiais e repercussão para {category.name}.
+            Cobertura editorial dos principais lançamentos, comunicados oficiais, análises e novidades de {category.name} para jogadores no Brasil.
           </p>
         </div>
 
@@ -191,7 +203,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
               Nenhuma notícia publicada ainda nesta categoria
             </h3>
             <p className="text-sm text-zinc-500 max-w-md mx-auto">
-              Nossos agentes estão monitorando os feeds RSS oficiais desta plataforma. Novas atualizações aparecerão automaticamente em breve.
+              Ainda não há matérias publicadas nesta editoria. Enquanto preparamos novas coberturas de {category.name}, explore os destaques mais recentes na página inicial.
             </p>
             <div className="pt-2">
               <Link

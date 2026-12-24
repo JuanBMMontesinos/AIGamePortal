@@ -489,3 +489,79 @@ export function validateHubSynopsis(synopsis?: string | null): HubSynopsisValida
     reasons,
   };
 }
+
+export const DEFAULT_MIN_EDITORIAL_WORDS = 400;
+
+export interface ArticleDepthEvaluation {
+  wordCount: number;
+  minWords: number;
+  meetsDepth: boolean;
+}
+
+export interface PostPublishResolution {
+  status: "draft" | "published";
+  heldForDepth: boolean;
+}
+
+/**
+ * Conta palavras editoriais reais em um corpo Markdown, removendo blocos de código,
+ * URLs brutas, linhas separadoras de tabela e pontuação de formatação.
+ */
+export function countEditorialWords(content?: string | null): number {
+  if (!content || typeof content !== "string") return 0;
+
+  const cleaned = content
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/~~~[\s\S]*?~~~/g, " ")
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, " $1 ")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, " $1 ")
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/^\|(?:\s*:?-{2,}:?\s*\|)+\s*$/gm, " ")
+    .replace(/^ {0,3}#{1,6}\s+/gm, " ")
+    .replace(/[|*_~`>#]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!cleaned) return 0;
+
+  const tokens = cleaned
+    .split(/\s+/)
+    .map((t) => t.replace(/^[^A-Za-zÀ-ÖØ-öø-ÿ0-9]+|[^A-Za-zÀ-ÖØ-öø-ÿ0-9]+$/g, ""))
+    .filter((t) => /^[A-Za-zÀ-ÖØ-öø-ÿ0-9]{2,}$|^\d+$/.test(t));
+
+  return tokens.length;
+}
+
+/**
+ * Avalia se a matéria atinge a profundidade mínima recomendada para revisão do Google AdSense.
+ */
+export function evaluateArticleDepth(
+  content?: string | null,
+  minWords: number = DEFAULT_MIN_EDITORIAL_WORDS
+): ArticleDepthEvaluation {
+  const safeMin = Math.max(0, Math.floor(Number.isFinite(minWords) ? minWords : DEFAULT_MIN_EDITORIAL_WORDS));
+  const wordCount = countEditorialWords(content);
+  return {
+    wordCount,
+    minWords: safeMin,
+    meetsDepth: safeMin === 0 || wordCount >= safeMin,
+  };
+}
+
+/**
+ * Resolve o status efetivo de publicação de uma matéria considerando o PUBLISH_MODE
+ * configurado e o resultado do gate de profundidade editorial.
+ */
+export function resolvePostPublishStatus(
+  configuredMode: "draft" | "published",
+  meetsDepth: boolean
+): PostPublishResolution {
+  if (configuredMode === "draft") {
+    return { status: "draft", heldForDepth: false };
+  }
+  if (!meetsDepth) {
+    return { status: "draft", heldForDepth: true };
+  }
+  return { status: "published", heldForDepth: false };
+}
+

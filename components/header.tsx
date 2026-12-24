@@ -53,6 +53,20 @@ export function Header({ categories, discordInviteUrl }: HeaderProps) {
           </div>
           <div className="flex items-center gap-3 shrink-0">
             <Link
+              href="/sobre"
+              className="whitespace-nowrap text-zinc-600 dark:text-zinc-300 hover:text-brand-purple dark:hover:text-brand-purple transition-colors font-medium"
+            >
+              Sobre
+            </Link>
+            <span className="text-zinc-300 dark:text-zinc-700">•</span>
+            <Link
+              href="/contato"
+              className="whitespace-nowrap text-zinc-600 dark:text-zinc-300 hover:text-brand-purple dark:hover:text-brand-purple transition-colors font-medium"
+            >
+              Contato
+            </Link>
+            <span className="text-zinc-300 dark:text-zinc-700">•</span>
+            <Link
               href="/transparencia-editorial"
               className="inline-flex items-center gap-1.5 whitespace-nowrap text-zinc-600 dark:text-zinc-300 hover:text-brand-purple dark:hover:text-brand-purple transition-colors font-medium"
             >
@@ -294,6 +308,20 @@ export function Header({ categories, discordInviteUrl }: HeaderProps) {
                 <ShieldCheck className="w-4 h-4" />
                 Transparência Editorial
               </Link>
+              <div className="grid grid-cols-2 gap-1.5">
+                <Link
+                  href="/sobre"
+                  className="px-3 py-2 rounded-lg text-xs font-semibold text-center text-zinc-700 dark:text-zinc-200 bg-zinc-100 dark:bg-gamer-900 hover:bg-zinc-200 dark:hover:bg-gamer-800 border border-zinc-200 dark:border-gamer-800 transition-colors"
+                >
+                  Sobre Nós
+                </Link>
+                <Link
+                  href="/contato"
+                  className="px-3 py-2 rounded-lg text-xs font-semibold text-center text-zinc-700 dark:text-zinc-200 bg-zinc-100 dark:bg-gamer-900 hover:bg-zinc-200 dark:hover:bg-gamer-800 border border-zinc-200 dark:border-gamer-800 transition-colors"
+                >
+                  Contato
+                </Link>
+              </div>
 
               <SocialLinks variant="mobile" discordUrl={discordInviteUrl} />
             </div>

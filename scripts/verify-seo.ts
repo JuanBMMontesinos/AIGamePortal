@@ -4,7 +4,7 @@ import { GET as getNewsSitemap } from "../app/news-sitemap.xml/route";
 import { GET as getRssFeed } from "../app/feed.xml/route";
 import sitemap from "../app/sitemap";
 import robots from "../app/robots";
-import { generateMetadata } from "../app/noticias/[slug]/page";
+import { generateMetadata } from "../app/(editorial)/noticias/[slug]/page";
 import { buildNewsArticleGraph } from "../lib/seo/structured-data";
 import { MOCK_POSTS } from "../lib/data/mock-news";
 import {
@@ -39,33 +39,49 @@ async function verify() {
   if (!Array.isArray(robotsConfig.sitemap) || robotsConfig.sitemap.length !== 2) {
     throw new Error("Robots sitemap configuration is invalid");
   }
-  const rules = Array.isArray(robotsConfig.rules) ? robotsConfig.rules[0] : robotsConfig.rules;
+  const rulesList = Array.isArray(robotsConfig.rules) ? robotsConfig.rules : [robotsConfig.rules];
+  const rules = rulesList[0];
   const disallowList = Array.isArray(rules?.disallow) ? rules.disallow : [rules?.disallow];
   if (!disallowList.includes("/api/") || !disallowList.includes("/admin/")) {
     throw new Error(`Robots disallow deve conter /api/ e /admin/, recebeu: ${JSON.stringify(disallowList)}`);
   }
-  console.log("✓ Robots.ts configurado com sitemaps e disallow /api/ + /admin/.");
+  const hasMediapartners = rulesList.some((r) => r?.userAgent === "Mediapartners-Google");
+  if (!hasMediapartners) {
+    throw new Error("Robots.ts deve liberar explicitamente o crawler Mediapartners-Google.");
+  }
+  console.log("✓ Robots.ts configurado com sitemaps, Mediapartners-Google e disallow /api/ + /admin/.");
 
-  console.log("\n=== 2. TESTANDO LAYOUT.TSX METADATA ===");
+  console.log("\n=== 2. TESTANDO LAYOUT.TSX E (EDITORIAL)/LAYOUT.TSX METADATA ===");
   const layoutSource = fs.readFileSync(path.join(process.cwd(), "app", "layout.tsx"), "utf8");
+  const editorialLayoutSource = fs.readFileSync(
+    path.join(process.cwd(), "app", "(editorial)", "layout.tsx"),
+    "utf8"
+  );
   const requiredLayoutPatterns = [
     /["']max-image-preview["']\s*:\s*["']large["']/,
     /["']max-snippet["']\s*:\s*-1/,
     /googleBot\s*:\s*\{/,
     /["']application\/rss\+xml["']\s*:/,
+    /["']google-adsense-account["']\s*:/,
+    /buildConsentBootstrapScript/,
   ];
   for (const pattern of requiredLayoutPatterns) {
     if (!pattern.test(layoutSource)) {
       throw new Error(`Pattern obrigatório ausente em app/layout.tsx: ${pattern}`);
     }
   }
-  console.log("✓ app/layout.tsx possui max-image-preview: large, max-snippet: -1, googleBot e RSS alternate.");
+  if (!editorialLayoutSource.includes("getAdsenseScriptSrc()")) {
+    throw new Error("app/(editorial)/layout.tsx deve injetar getAdsenseScriptSrc().");
+  }
+  console.log("✓ app/layout.tsx e app/(editorial)/layout.tsx validados (Discover, RSS, Consent Mode v2 e AdSense isolado).");
 
   console.log("\n=== 3. TESTANDO SITEMAP.TS (PADRÃO) ===");
   const sitemapEntries = await sitemap();
   console.log(`Total de URLs no sitemap: ${sitemapEntries.length}`);
   const expectedBase = getSiteUrl();
   const homeEntry = sitemapEntries.find((e) => e.url === expectedBase || e.url === `${expectedBase}/`);
+  const sobreEntry = sitemapEntries.find((e) => e.url === `${expectedBase}/sobre`);
+  const contatoEntry = sitemapEntries.find((e) => e.url === `${expectedBase}/contato`);
   const newsEntries = sitemapEntries.filter((e) => e.url.includes("/noticias/"));
   const catEntries = sitemapEntries.filter((e) => e.url.includes("/categoria/"));
   console.log(`- Notícias indexadas: ${newsEntries.length}`);
@@ -73,6 +89,9 @@ async function verify() {
   console.log(`- Home priority: ${homeEntry?.priority}, freq: ${homeEntry?.changeFrequency}`);
   if (!homeEntry || !homeEntry.lastModified) {
     throw new Error(`Home entry ausente ou sem lastModified no sitemap para ${expectedBase}`);
+  }
+  if (!sobreEntry || !contatoEntry) {
+    throw new Error("Rotas institucionais /sobre e /contato devem constar no sitemap.ts");
   }
   if (newsEntries.length === 0 || catEntries.length === 0) {
     throw new Error("Sitemap.ts não retornou matérias ou categorias");

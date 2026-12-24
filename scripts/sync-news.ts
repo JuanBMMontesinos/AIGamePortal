@@ -57,7 +57,10 @@ import {
 import { resolveR2CoversConfig } from "../lib/services/r2-storage";
 import { evaluateEditorialRelevance } from "../lib/services/content-filter";
 import {
+  DEFAULT_MIN_EDITORIAL_WORDS,
+  evaluateArticleDepth,
   normalizeEscapedMarkdown,
+  resolvePostPublishStatus,
   validateArticleMarkdown,
 } from "../lib/utils/markdown-sanitizer";
 import { EDITORIAL_CONTACT_EMAIL } from "../lib/constants/contact";
@@ -192,6 +195,16 @@ const MAX_POSTS_PER_RUN = Number(process.env.MAX_POSTS_PER_RUN ?? 5);
 const MAX_POSTS_PER_DAY = Number(process.env.MAX_POSTS_PER_DAY ?? 30);
 const PUBLISH_MODE: "draft" | "published" =
   process.env.PUBLISH_MODE === "draft" ? "draft" : "published";
+const rawMinArticleWords = process.env.MIN_ARTICLE_WORD_COUNT?.trim();
+const MIN_ARTICLE_WORD_COUNT =
+  rawMinArticleWords === "0"
+    ? 0
+    : Math.max(
+        0,
+        Number.isFinite(Number(rawMinArticleWords)) && Number(rawMinArticleWords) > 0
+          ? Math.floor(Number(rawMinArticleWords))
+          : DEFAULT_MIN_EDITORIAL_WORDS
+      );
 const SIMILARITY_THRESHOLD = 0.82;
 const LOOKBACK_HOURS = 48;
 
@@ -218,7 +231,8 @@ Sua missão é atuar como um jornalista gamer profissional de elite, transforman
 
 - ESTRUTURAÇÃO DO CORPO EM MARKDOWN (campo 'content'):
   - Divida a matéria em seções utilizando cabeçalhos semânticos H2 (##) e H3 (###). NUNCA utilize H1 no corpo (o título já é o H1 da página).
-  - Crie entre 4 e 7 parágrafos robustos, divididos em subtítulos temáticos atraentes.
+  - Produza uma cobertura jornalística aprofundada entre **450 e 650 palavras** (5 a 8 parágrafos robustos), dividida em subtítulos temáticos atraentes. Evite notas curtas ou telegráficas.
+  - Inclua OBRIGATORIAMENTE uma seção H2 dedicada ao contexto e impacto para o jogador brasileiro (ex: "## O que isso muda para os jogadores no Brasil" ou "## Contexto na franquia e impacto no mercado"), relacionando histórico da franquia/estúdio, relevância técnica/plataformas, horários em BRT, localização em PT-BR e cenário nas lojas do Brasil sem inventar fatos não confirmados.
   - Use quebras de linha reais em Markdown válido (NUNCA escreva sequências escapadas literais como \\n\\n dentro do texto).
   - Inclua OBRIGATORIAMENTE uma TABELA MARKDOWN de "Ficha Técnica Rápida" dentro do 'content'.
   - Dedique os parágrafos finais à repercussão do anúncio (debates de jogadores, expectativas e controvérsias).
@@ -882,6 +896,120 @@ ${scraped.cleanText}`;
           error: mdCheck.issues.join(", "),
         });
         continue;
+      }
+
+      // 4. Gate de profundidade editorial (>= MIN_ARTICLE_WORD_COUNT): 1 retry automático de expansão se ficar curta
+      const depthCheck = evaluateArticleDepth(parsed.content, MIN_ARTICLE_WORD_COUNT);
+      if (MIN_ARTICLE_WORD_COUNT > 0 && !depthCheck.meetsDepth) {
+        console.warn(
+          `    ⚠️ [Gemini ${model}] Matéria curta (${depthCheck.wordCount}/${MIN_ARTICLE_WORD_COUNT} palavras). Executando 1 retry automático de aprofundamento editorial...`
+        );
+        try {
+          const expandPrompt = `${userPrompt}
+
+RASCUNHO ATUAL (muito curto — apenas ${depthCheck.wordCount} palavras):
+${JSON.stringify(parsed)}
+
+INSTRUÇÃO DE APROFUNDAMENTO OBRIGATÓRIA:
+Reescreva e expanda o campo 'content' para atingir entre 450 e 650 palavras reais (5 a 8 parágrafos desenvolvidos), acrescentando contexto jornalístico relevante sobre a franquia/estúdio, análise técnica das plataformas envolvidas e uma seção H2 dedicada ao impacto prático para jogadores no Brasil (fuso BRT, lojas e suporte PT-BR quando aplicável).
+REGRA INEGOCIÁVEL: NÃO invente datas, preços, especificações ou fatos que não estejam na fonte original. Retorne o mesmo schema JSON válido com Markdown bem formatado.`;
+
+          const expandRunner = async (client: GoogleGenAI) => {
+            return await client.models.generateContent({
+              model,
+              config: {
+                maxOutputTokens: 8192,
+                responseMimeType: "application/json",
+                systemInstruction: SYSTEM_INSTRUCTION,
+                responseSchema: {
+                  type: Type.OBJECT,
+                  required: [
+                    "title",
+                    "slug",
+                    "tldr",
+                    "excerpt",
+                    "content",
+                    "community_sentiment",
+                    "game_metadata",
+                    "suggested_category",
+                    "keywords",
+                    "is_rumor",
+                    "reliability_score",
+                    "rumor_warning",
+                  ],
+                  properties: {
+                    title: { type: Type.STRING },
+                    slug: { type: Type.STRING },
+                    tldr: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    excerpt: { type: Type.STRING },
+                    content: { type: Type.STRING },
+                    community_sentiment: { type: Type.STRING },
+                    game_metadata: {
+                      type: Type.OBJECT,
+                      required: ["game_name", "platforms", "release_date", "developer", "publisher"],
+                      properties: {
+                        game_name: { type: Type.STRING },
+                        platforms: { type: Type.ARRAY, items: { type: Type.STRING } },
+                        release_date: { type: Type.STRING },
+                        developer: { type: Type.STRING },
+                        publisher: { type: Type.STRING },
+                      },
+                    },
+                    suggested_category: {
+                      type: Type.STRING,
+                      enum: ["PlayStation", "Xbox", "Nintendo", "PC Gaming", "Hardware", "Indústria", "Geral"],
+                    },
+                    keywords: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    is_rumor: { type: Type.BOOLEAN },
+                    reliability_score: { type: Type.INTEGER },
+                    rumor_warning: { type: Type.STRING },
+                  },
+                },
+              },
+              contents: [{ role: "user", parts: [{ text: expandPrompt }] }],
+            });
+          };
+
+          const expandedResp =
+            ai instanceof GeminiPool
+              ? await ai.execute(expandRunner, {
+                  contextName: `RewriteExpand:${model}`,
+                  waitIfShortCooldown: true,
+                })
+              : await expandRunner(ai);
+
+          const expandedRaw = expandedResp.text
+            ?.replace(/^```json\s*/i, "")
+            .replace(/\s*```$/i, "")
+            .trim();
+
+          if (expandedRaw) {
+            const expandedParsed = JSON.parse(expandedRaw) as AIArticleOutput;
+            if (
+              expandedParsed?.title &&
+              expandedParsed?.content &&
+              Array.isArray(expandedParsed?.tldr) &&
+              expandedParsed.tldr.length > 0
+            ) {
+              expandedParsed.content = normalizeEscapedMarkdown(expandedParsed.content);
+              const expandedMdCheck = validateArticleMarkdown(expandedParsed.content);
+              const expandedDepth = evaluateArticleDepth(
+                expandedParsed.content,
+                MIN_ARTICLE_WORD_COUNT
+              );
+              if (expandedMdCheck.valid && expandedDepth.wordCount > depthCheck.wordCount) {
+                console.log(
+                  `    ✅ [Gemini ${model}] Aprofundamento concluído: ${depthCheck.wordCount} → ${expandedDepth.wordCount} palavras.`
+                );
+                return expandedParsed;
+              }
+            }
+          }
+        } catch (expandErr: any) {
+          console.warn(
+            `    ⚠️ [Gemini ${model}] Retry de aprofundamento falhou (${expandErr?.message || expandErr}); mantendo rascunho validado original.`
+          );
+        }
       }
 
       return parsed;
@@ -1885,11 +2013,18 @@ export async function runNewsSync() {
           generated.content
         );
 
+        const normalizedContent = normalizeEscapedMarkdown(generated.content);
+        const finalDepth = evaluateArticleDepth(normalizedContent, MIN_ARTICLE_WORD_COUNT);
+        const { status: effectiveStatus, heldForDepth } = resolvePostPublishStatus(
+          PUBLISH_MODE,
+          MIN_ARTICLE_WORD_COUNT === 0 || finalDepth.meetsDepth
+        );
+
         const newPost: Record<string, any> = {
           title: sanitizedTitle,
           slug: finalSlug,
           tldr: verifiedTldr,
-          content: normalizeEscapedMarkdown(generated.content),
+          content: normalizedContent,
           excerpt: generated.excerpt || scraped.cleanText.slice(0, 155),
           cover_image_url: safeCoverImageUrl,
           cover_image_alt: sanitizedTitle,
@@ -1905,7 +2040,7 @@ export async function runNewsSync() {
           is_rumor: isRumor,
           reliability_score: reliabilityScore,
           rumor_warning: rumorWarning,
-          status: PUBLISH_MODE,
+          status: effectiveStatus,
           views_count: 0,
           published_at: new Date().toISOString(),
         };
@@ -1975,11 +2110,15 @@ export async function runNewsSync() {
               game_hub_id: gameHubId,
               source_name: feedConfig.name,
               source_url: itemUrl,
+              word_count: finalDepth.wordCount,
+              min_required_words: MIN_ARTICLE_WORD_COUNT,
+              held_for_editorial_depth: heldForDepth,
+              effective_status: effectiveStatus,
             }
           );
         } catch {}
 
-        if (PUBLISH_MODE === "published") {
+        if (effectiveStatus === "published") {
           // ------------------------------------------------------------------
           // PASSO F: Revalidação On-Demand do Cache Next.js (ISR)
           // ------------------------------------------------------------------
@@ -2094,6 +2233,10 @@ export async function runNewsSync() {
               );
             }
           }
+        } else if (heldForDepth) {
+          console.log(
+            `     📝 [DEPTH_GATE] Matéria salva em rascunho (${finalDepth.wordCount}/${MIN_ARTICLE_WORD_COUNT} palavras) para revisão humana em /admin/materias.`
+          );
         } else {
           console.log(`     📝 [PUBLISH_MODE=draft] Matéria salva em rascunho para revisão humana em /admin/materias.`);
         }
