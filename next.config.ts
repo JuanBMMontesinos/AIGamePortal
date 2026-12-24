@@ -29,9 +29,49 @@ function resolveExtraR2ImageHosts(): string[] {
   return Array.from(hosts);
 }
 
+function resolvePublicR2CoversOrigin(): string | null {
+  for (const raw of [
+    process.env.NEXT_PUBLIC_R2_COVERS_BASE_URL,
+    process.env.R2_COVERS_PUBLIC_BASE_URL,
+    process.env.R2_PUBLIC_BASE_URL,
+  ]) {
+    if (!raw?.trim()) continue;
+    const lower = raw.trim().toLowerCase();
+    if (
+      lower.includes("_example") ||
+      lower.includes("placeholder") ||
+      lower.includes("your-r2")
+    ) {
+      continue;
+    }
+    try {
+      const parsed = new URL(raw.trim());
+      if (
+        parsed.protocol === "https:" &&
+        parsed.hostname &&
+        parsed.hostname !== "localhost" &&
+        parsed.hostname !== "127.0.0.1"
+      ) {
+        return parsed.origin;
+      }
+    } catch {
+      // ignora URL inválida
+    }
+  }
+  return null;
+}
+
 const extraR2ImageHosts = resolveExtraR2ImageHosts();
+const resolvedPublicR2CoversOrigin = resolvePublicR2CoversOrigin();
 
 const nextConfig: NextConfig = {
+  ...(resolvedPublicR2CoversOrigin
+    ? {
+        env: {
+          NEXT_PUBLIC_R2_COVERS_BASE_URL: resolvedPublicR2CoversOrigin,
+        },
+      }
+    : {}),
   serverExternalPackages: ["@supabase/supabase-js", "sharp"],
   outputFileTracingIncludes: {
     "/api/social/instagram-card/[slug]": [

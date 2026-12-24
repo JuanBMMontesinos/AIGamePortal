@@ -176,7 +176,7 @@ O AIGamePortal implementa uma arquitetura defensiva em **5 camadas** ([lib/servi
 
 Tanto no script de ingestão quanto no frontend ([lib/utils.ts](../lib/utils.ts)), as funções `isValidImageUrl` e `isAllowedImageHost` atuam como barreira defensiva mandatória:
 - **Mitigação Estrita de SSRF**: Bloqueia alvos locais e redes internas (`localhost`, `127.0.0.0/8`, `::1`, `169.254.169.254`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `metadata.google.internal`).
-- **Allowlist First-Party & R2**: Inclui estaticamente `"*.madebyaigames.work"` (garantindo validação em Client Components como `NewsCard` e `ArticleCoverImage` para domínios R2 como `podcast.madebyaigames.work` e `media.madebyaigames.work`, com `"*.madebyai.work"` mantido transitoriamente durante a migração) e autoriza apenas o hostname exato configurado em `NEXT_PUBLIC_R2_COVERS_BASE_URL` / `R2_COVERS_PUBLIC_BASE_URL` / `R2_PUBLIC_BASE_URL` (sem wildcard aberto `*.r2.dev`).
+- **Allowlist First-Party & R2**: Inclui estaticamente `"*.madebyaigames.work"` (garantindo validação em Client Components como `NewsCard` e `ArticleCoverImage` para domínios R2 como `podcast.madebyaigames.work` e `media.madebyaigames.work`, com `"*.madebyai.work"` mantido transitoriamente durante a migração) e autoriza apenas o hostname exato configurado em `NEXT_PUBLIC_R2_COVERS_BASE_URL` / `R2_COVERS_PUBLIC_BASE_URL` / `R2_PUBLIC_BASE_URL` (sem wildcard aberto `*.r2.dev`), com injeção automática de `env.NEXT_PUBLIC_R2_COVERS_BASE_URL` no build via `resolvePublicR2CoversOrigin()` em `next.config.ts`.
 - **Prevenção de Bypasses**: Validação com verificação de limites de domínio contra `ALLOWED_IMAGE_HOST_PATTERNS`, impedindo ataques de prefixo/sufixo falso (ex: `steamstatic.com.attacker.com`).
 - **Validação de Formato e Descarte Ativo**: Rejeita formatos de áudio (`.mp3`, etc.), SVGs com placeholders 1x1 e CDNs conhecidas por bloqueio Cloudflare Bot Challenge (`images.nintendolife.com`).
 
@@ -184,7 +184,7 @@ Tanto no script de ingestão quanto no frontend ([lib/utils.ts](../lib/utils.ts)
 
 O Next.js opera com `images.unoptimized: true` (evitando custos e gargalos de transformação em proxy serverless com múltiplas CDNs externas) e **whitelist estrita de domínios auditados**, eliminando por completo wildcards globais (`**`):
 - Array `images.remotePatterns` inclui o domínio próprio `*.madebyaigames.work` (mais compatibilidade transitória `*.madebyai.work` e eventual origin R2 customizada de capas), feeds oficiais (PlayStation, Xbox Wire, Nintendo, PC Gamer, Eurogamer, VGC, Gematsu, etc.), plataformas (Steam, Epic, RAWG, IGDB, GamerPower), e-commerces parceiros (Amazon, KaBuM!, Nuuvem) e CDNs editoriais (Unsplash, Reddit).
-- A Content Security Policy (CSP) na diretiva `img-src` reflete os mesmos provedores de mídia autorizados, incluindo `https://*.madebyaigames.work` (e `https://*.madebyai.work` durante a transição) e a origin pública configurada do Cloudflare R2.
+- A Content Security Policy (CSP) na diretiva `img-src` reflete os mesmos provedores de mídia autorizados, incluindo `https://*.madebyaigames.work` (e `https://*.madebyai.work` durante a transição) e a origin pública configurada do Cloudflare R2, enquanto `resolvePublicR2CoversOrigin()` expõe exclusivamente a origin HTTPS validada (sem placeholders/localhost) em `env.NEXT_PUBLIC_R2_COVERS_BASE_URL` para a allowlist client-side.
 
 ### 5.4 Proteção nos Componentes de Interface & Transparência IA
 

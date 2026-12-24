@@ -281,7 +281,7 @@ Consulte a pasta [docs/](file:///d:/IAProjects/AIGamePortal/docs):
 - [docs/gemini-key-pool.md](docs/gemini-key-pool.md): Arquitetura do Pool de Chaves Gemini, Priority-Tiered Round-Robin, criptografia AES-256-GCM e isolamento de chaves Paid Tier para imagens.
 - [docs/podcast-automation.md](docs/podcast-automation.md): Boletim Diário em Podcast (Spotify RSS + Cloudflare R2 + Gemini TTS).
 - [docs/security/hardening-phase8-logging.md](file:///d:/IAProjects/AIGamePortal/docs/security/hardening-phase8-logging.md): Hardening de Segurança (Fase 8) — Telemetria Segura, Mitigação de Log Injection (CWE-117), Sanitização Universal de Segredos (CWE-532) e RLS.
-- [docs/admin-logs.md](file:///d:/IAProjects/AIGamePortal/docs/admin-logs.md): Manual Operacional da Central de Logs & Auditoria de IA (/admin/logs), Triagem de Erros e Dicionário de 28 Códigos.
+- [docs/admin-logs.md](file:///d:/IAProjects/AIGamePortal/docs/admin-logs.md): Manual Operacional da Central de Logs & Auditoria de IA (/admin/logs), Triagem de Erros e Dicionário de Códigos de Erro (incl. `AI_COVER_*` e `PODCAST_*`).
 - [docs/security/hardening-phase7.md](file:///d:/IAProjects/AIGamePortal/docs/security/hardening-phase7.md): Hardening Final da Telemetria B2B, Autenticação de Métricas e Mitigação de DoS.
 - [docs/index.md](file:///d:/IAProjects/AIGamePortal/docs/index.md): Sumário executivo e guia geral do projeto.
 - [docs/b2b-metrics-and-sponsorship.md](file:///d:/IAProjects/AIGamePortal/docs/b2b-metrics-and-sponsorship.md): Guia de Métricas B2B, Metodologia de CAC e Pacotes de Patrocínio.
@@ -293,7 +293,7 @@ Consulte a pasta [docs/](file:///d:/IAProjects/AIGamePortal/docs):
 - [docs/admin-newsletter.md](file:///d:/IAProjects/AIGamePortal/docs/admin-newsletter.md): Guia operacional do Painel Administrativo da Newsletter.
 - [docs/game-hubs.md](file:///d:/IAProjects/AIGamePortal/docs/game-hubs.md): Arquitetura dos Hubs de Jogos Permanentes, SEO de Cauda Longa e Schema.org VideoGame.
 - [docs/NEWSLETTER_AUTOMATION.md](file:///d:/IAProjects/AIGamePortal/docs/NEWSLETTER_AUTOMATION.md): Guia completo da Newsletter Semanal Gamer, Resend e GitHub Actions.
-- [docs/architecture.md](file:///d:/IAProjects/AIGamePortal/docs/architecture.md): Arquitetura, Edge Caching, pipeline de imagens resiliente (7 etapas) e SSG + ISR.
+- [docs/architecture.md](file:///d:/IAProjects/AIGamePortal/docs/architecture.md): Arquitetura, Edge Caching, pipeline híbrido de capas (5 camadas) e SSG + ISR.
 - [docs/api-reference.md](file:///d:/IAProjects/AIGamePortal/docs/api-reference.md): Referência completa de APIs, funções utilitárias e pipeline autônomo.
 - [docs/components.md](file:///d:/IAProjects/AIGamePortal/docs/components.md): Catálogo de componentes UI e guardas defensivas.
 - [docs/database.md](file:///d:/IAProjects/AIGamePortal/docs/database.md): Modelagem relacional, índices HNSW e RPCs do pgvector.
